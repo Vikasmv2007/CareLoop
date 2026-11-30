@@ -1,0 +1,547 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  CalendarDays,
+  Phone,
+  Check,
+  ClipboardList,
+  ShieldCheck,
+  ShieldAlert,
+  Send,
+  UserPlus,
+  Clock,
+  Pencil,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { useCare } from "@/lib/careloop/store";
+import { doctors, demoDate, overbookSlots, breachRemaining } from "@/lib/careloop/data";
+import type { TextKey } from "@/lib/careloop/translations";
+import { PageHeading, Section, Note, Status, Empty, Field, Trust, Go } from "./shared";
+export function CalendarView() {
+  const { state, dispatch, t } = useCare();
+  const [date, setDate] = useState(demoDate);
+  const [walkin, setWalkin] = useState(false);
+  const [name, setName] = useState("");
+  const appts = state.appointments.filter((a) => a.date === date && a.status === "confirmed");
+  const atRisk = appts.filter((a) => a.risk >= 60).length;
+  return (
+    <>
+      <PageHeading
+        title={t("calendar")}
+        subtitle={t("calendarSub")}
+        action={
+          <Button onClick={() => setWalkin(true)}>
+            <UserPlus />
+            {t("addWalkin")}
+          </Button>
+        }
+      />
+      <div className="two-columns">
+        <Section
+          title={t("appointments")}
+          action={
+            <input
+              aria-label={t("date")}
+              type="date"
+              className="care-input max-w-40"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          }
+        >
+          {appts.length === 0 ? (
+            <Empty />
+          ) : (
+            appts.map((a) => (
+              <div className="list-row" key={a.id}>
+                <div>
+                  <h3>
+                    {a.slot} · {a.patient}
+                  </h3>
+                  <p>
+                    {doctors.find((d) => d.id === a.doctorId)?.name} · {a.mode}
+                  </p>
+                  <p>
+                    {t("risk")}: {a.risk}%
+                  </p>
+                  <p>{a.reasons.join(" · ")}</p>
+                  <Trust source={t("mockAttendanceSource")} />
+                </div>
+                <Status tone={a.risk >= 60 ? "amber" : "green"}>{a.risk}%</Status>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => dispatch({ type: "cancel", id: a.id })}
+                >
+                  {t("cancel")}
+                </Button>
+              </div>
+            ))
+          )}
+        </Section>
+        <div className="view-stack">
+          <Section title={t("token")}>
+            <div className="queue-token">
+              <strong>{state.token ? t("tokenValue") : "—"}</strong>
+              <p>{state.token ? t("position") : t("waiting")}</p>
+              <p>{state.token ? t("wait") : t("noCheckin")}</p>
+            </div>
+          </Section>
+          <Section title={t("waitlist")}>
+            {state.waitlist.map((p, i) => (
+              <div className="list-row" key={p}>
+                <div>
+                  <h3>
+                    {i + 1}. {p}
+                  </h3>
+                </div>
+                <Status tone="neutral">{t("waiting")}</Status>
+              </div>
+            ))}
+            <p className="small-copy mt-3">{t("autoFill")}</p>
+          </Section>
+          <Section title={t("overbook")}>
+            <h3>
+              {overbookSlots(atRisk)} {t("extraSlots")}
+            </h3>
+            <p className="muted-copy mt-2">
+              {atRisk} {t("atRiskCount")}
+            </p>
+            <Note>{t("riskRule")}</Note>
+            <Trust source={t("mockAttendanceSource")} />
+          </Section>
+        </div>
+      </div>
+      <Dialog open={walkin} onOpenChange={setWalkin}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("addWalkin")}</DialogTitle>
+            <DialogDescription>{t("calendarSub")}</DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              dispatch({
+                type: "appointment",
+                appointment: {
+                  id: crypto.randomUUID(),
+                  patient: name,
+                  doctorId: "meera",
+                  date,
+                  slot: "02:00 PM",
+                  status: "confirmed",
+                  mode: "Walk-in",
+                  risk: 0,
+                  reasons: [
+                    "Walk-in checked by reception",
+                    "On-site patient",
+                    "Staff-confirmed slot",
+                  ],
+                },
+              });
+              setWalkin(false);
+              toast.success(t("bookedToast"));
+            }}
+          >
+            <Field label={t("patientName")}>
+              <input required value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <p className="muted-copy mt-3">{t("doctorName")} · 02:00 PM</p>
+            <Button className="mt-4" type="submit">
+              {t("submit")}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+export function TasksView() {
+  const { state, dispatch, t } = useCare();
+  return (
+    <>
+      <PageHeading title={t("tasks")} subtitle={t("tasksSub")} />
+      <Section title={t("tasks")}>
+        {state.tasks.filter((task) => task.status === "open").length === 0 ? (
+          <Empty text={t("noTasks")} />
+        ) : (
+          state.tasks
+            .filter((task) => task.status === "open")
+            .map((task) => (
+              <div className="list-row" key={task.id}>
+                <span className="icon-tile">
+                  <ClipboardList />
+                </span>
+                <div>
+                  <h3>{task.patient}</h3>
+                  <p>{task.title}</p>
+                </div>
+                <Status tone={task.priority === "high" ? "red" : "neutral"}>
+                  {t(task.priority === "high" ? "high" : "routinePriority")}
+                </Status>
+                <Button
+                  variant="outline"
+                  onClick={() => dispatch({ type: "taskDone", id: task.id })}
+                >
+                  <Check />
+                  {t("done")}
+                </Button>
+              </div>
+            ))
+        )}
+      </Section>
+    </>
+  );
+}
+export function OverdueView() {
+  const { state, dispatch, t } = useCare();
+  const [called, setCalled] = useState<string[]>([]);
+  const patients = Array.from(
+    new Set([
+      "Lakshmi Nair",
+      ...state.tasks
+        .filter((task) => task.title.includes("follow-up") || task.title.includes("followup"))
+        .map((task) => task.patient),
+    ]),
+  );
+  return (
+    <>
+      <PageHeading title={t("followups")} subtitle={t("followupsSub")} />
+      <Section title={t("followups")}>
+        {patients.map((p) => (
+          <div className="list-row" key={p}>
+            <div>
+              <h3>{p}</h3>
+              <p>{t("followupVisit")} · 23 Nov 2026</p>
+              <p className="mt-3">{t("callScript")}</p>
+              <Trust source={t("approvedCallTemplate")} />
+            </div>
+            <div className="row-actions">
+              <Button
+                variant={called.includes(p) ? "secondary" : "outline"}
+                onClick={() => {
+                  setCalled([...called, p]);
+                  dispatch({ type: "log", message: `Reception marked follow-up call for ${p}` });
+                }}
+              >
+                <Phone />
+                {t("called")}
+              </Button>
+              <Button
+                onClick={() => {
+                  dispatch({
+                    type: "appointment",
+                    appointment: {
+                      id: crypto.randomUUID(),
+                      patient: p,
+                      doctorId: "meera",
+                      date: "2026-12-07",
+                      slot: "11:00 AM",
+                      status: "confirmed",
+                      mode: "In person",
+                      risk: 20,
+                      reasons: ["Reception follow-up", "Human confirmed", "Reminder scheduled"],
+                    },
+                  });
+                  toast.success(t("bookedToast"));
+                }}
+              >
+                <CalendarDays />
+                {t("rescheduled")}
+              </Button>
+            </div>
+          </div>
+        ))}
+      </Section>
+    </>
+  );
+}
+export function ApprovalsView() {
+  const { state, dispatch, t } = useCare();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(t("approvalBody"));
+  return (
+    <>
+      <PageHeading title={t("approvals")} subtitle={t("approvalsSub")} />
+      <Section
+        title={t("approvalTitle")}
+        action={
+          <Status tone={state.aiApproval === "pending" ? "amber" : "green"}>
+            {state.aiApproval}
+          </Status>
+        }
+      >
+        {editing ? (
+          <Field label={t("edit")}>
+            <textarea value={text} onChange={(e) => setText(e.target.value)} />
+          </Field>
+        ) : (
+          <p>{text}</p>
+        )}
+        <Trust source={t("approvedCallTemplate")} />
+        <div className="form-actions">
+          <Button
+            disabled={state.aiApproval === "approved"}
+            onClick={() => {
+              dispatch({ type: "approval", status: "approved" });
+              dispatch({
+                type: "task",
+                title: "Human-approved follow-up call for Lakshmi Nair",
+                priority: "routine",
+              });
+              toast.success(t("routedTask"));
+            }}
+          >
+            <Check />
+            {t("approve")}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (editing) {
+                dispatch({ type: "approval", status: "edited" });
+                dispatch({ type: "log", message: `Human edited call draft: ${text}` });
+                setEditing(false);
+              } else setEditing(true);
+            }}
+          >
+            <Pencil />
+            {t(editing ? "save" : "edit")}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => dispatch({ type: "approval", status: "rejected" })}
+          >
+            <X />
+            {t("reject")}
+          </Button>
+        </div>
+        <Note>{t("noAutomaticAction")}</Note>
+      </Section>
+    </>
+  );
+}
+export function PermissionsView() {
+  const { t } = useCare();
+  const rows: TextKey[][] = [
+    ["briefAgent", "rawIntake", "doctor", "readOnly"],
+    ["reminderAgent", "reminders", "admin", "approvalRequired"],
+    ["intakeAgent", "intake", "patient", "readOnly"],
+    ["briefAgent", "noPrescribe", "doctor", "denied"],
+    ["reminderAgent", "refills", "pharmacist", "denied"],
+  ];
+  return (
+    <>
+      <PageHeading title={t("permissions")} subtitle={t("permissionsSub")} />
+      <Section title={t("permissions")}>
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                {(["agent", "tool", "roleLabel", "permission"] as TextKey[]).map((k) => (
+                  <th key={k}>{t(k)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => (
+                <tr key={i}>
+                  {row.map((key, j) => (
+                    <td key={key}>
+                      {j === 3 ? (
+                        <Status tone={key === "denied" ? "red" : "amber"}>{t(key)}</Status>
+                      ) : (
+                        t(key)
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+    </>
+  );
+}
+export function RemindersView() {
+  const { state, dispatch, t } = useCare();
+  const [channel, setChannel] = useState<"care" | "marketing">("care");
+  const [marketingOptin, setMarketingOptin] = useState(false);
+  return (
+    <>
+      <PageHeading title={t("reminders")} subtitle={t("remindersSub")} />
+      <Section title={t("reminderPreview")}>
+        <div className="segmented">
+          <Button
+            variant={channel === "care" ? "default" : "ghost"}
+            onClick={() => setChannel("care")}
+          >
+            {t("careChannel")}
+          </Button>
+          <Button
+            variant={channel === "marketing" ? "default" : "ghost"}
+            onClick={() => setChannel("marketing")}
+          >
+            {t("marketingChannel")}
+          </Button>
+        </div>
+        {channel === "marketing" && (
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={marketingOptin}
+              onChange={(e) => {
+                setMarketingOptin(e.target.checked);
+                dispatch({
+                  type: "log",
+                  message: `Separate marketing demo opt-in: ${e.target.checked}`,
+                });
+              }}
+            />
+            {t("marketingConsent")}
+          </label>
+        )}
+        <div className="mock-phone">
+          <strong>{t(channel === "care" ? "careChannel" : "marketingChannel")}</strong>
+          <div className="mock-message">
+            {t(channel === "care" ? "reminderMessage" : "marketingMessage")}
+            <small>{t("automated")}</small>
+          </div>
+        </div>
+        <Button
+          disabled={channel === "care" ? !state.consent.reminders : !marketingOptin}
+          onClick={() => {
+            dispatch({ type: "reminder", channel });
+            toast.success(t("noSend"));
+          }}
+        >
+          <Send />
+          {t("simulate")}
+        </Button>
+        {((channel === "care" && !state.consent.reminders) ||
+          (channel === "marketing" && !marketingOptin)) && (
+          <Note>{t(channel === "care" ? "reminderOff" : "marketingOff")}</Note>
+        )}
+        <p className="small-copy mt-4">{t("noSend")}</p>
+        <Trust
+          source={t(channel === "care" ? "approvedReminderTemplate" : "approvedMarketingTemplate")}
+        />
+      </Section>
+    </>
+  );
+}
+export function AuditView() {
+  const { state, t } = useCare();
+  return (
+    <>
+      <PageHeading title={t("audit")} subtitle={t("auditSub")} />
+      <Section title={t("audit")}>
+        {state.audit.length === 0 ? (
+          <Empty text={t("noAudit")} />
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t("time")}</th>
+                  <th>{t("roleLabel")}</th>
+                  <th>{t("action")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.audit.map((a) => (
+                  <tr key={a.id}>
+                    <td>
+                      {new Date(a.time).toLocaleTimeString("en-IN", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit",
+                      })}
+                    </td>
+                    <td>
+                      <Status tone="neutral">{t(a.role)}</Status>
+                    </td>
+                    <td className="text-left!">{a.action}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+    </>
+  );
+}
+export function BreachesView() {
+  const { state, dispatch, t } = useCare();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <>
+      <PageHeading
+        title={t("breaches")}
+        subtitle={t("breachesSub")}
+        action={
+          <Button
+            variant="outline"
+            onClick={() => {
+              dispatch({ type: "breach", title: t("breachExample"), detected: Date.now() });
+            }}
+          >
+            <ShieldAlert />
+            {t("logBreach")}
+          </Button>
+        }
+      />
+      <Section title={t("breaches")}>
+        {state.breaches.length === 0 ? (
+          <Empty text={t("noBreach")} />
+        ) : (
+          state.breaches.map((b) => {
+            const remaining = breachRemaining(b.detected, now);
+            const h = Math.floor(remaining / 3600000);
+            const m = Math.floor((remaining % 3600000) / 60000);
+            const s = Math.floor((remaining % 60000) / 1000);
+            return (
+              <div className="list-row" key={b.id}>
+                <div>
+                  <h3>{b.title}</h3>
+                  <p>{new Date(b.detected).toLocaleString("en-IN")}</p>
+                  <p>{t("reportingDeadline")}</p>
+                  <div className="breach-timer">
+                    {h.toString().padStart(2, "0")}:{m.toString().padStart(2, "0")}:
+                    {s.toString().padStart(2, "0")}
+                  </div>
+                </div>
+                <Status tone={b.status === "reported" ? "green" : "amber"}>
+                  {t(b.status === "reported" ? "reported" : "investigating")}
+                </Status>
+                <Button
+                  variant="outline"
+                  disabled={b.status === "reported"}
+                  onClick={() => dispatch({ type: "breachReport", id: b.id })}
+                >
+                  {t("markReported")}
+                </Button>
+              </div>
+            );
+          })
+        )}
+      </Section>
+      <Note>{t("breachOnly")}</Note>
+    </>
+  );
+}
