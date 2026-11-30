@@ -1,9 +1,13 @@
 import { useState, type FormEvent } from "react";
 import {
   Activity,
+  ArrowRight,
   ArrowUpRight,
+  CalendarDays,
+  CheckCircle2,
   Eye,
   EyeOff,
+  FileCheck2,
   HeartHandshake,
   Hospital,
   Lock,
@@ -17,6 +21,8 @@ import { useCare } from "@/lib/careloop/store";
 import type { Role } from "@/lib/careloop/data";
 import type { Language, TextKey } from "@/lib/careloop/translations";
 import loginSanctuary from "@/assets/images/careloop_login_sanctuary_1796053703854.jpg";
+import doctorBriefImg from "@/assets/images/careloop_doctor_brief_1796053908866.jpg";
+import pharmacyCareImg from "@/assets/images/careloop_pharmacy_care_1796053908897.jpg";
 
 const roles: Role[] = ["patient", "doctor", "admin", "pharmacist", "walkin"];
 
@@ -44,6 +50,65 @@ const rolePresets: Record<Role, { persona: string; email: string }> = {
   walkin: { persona: "Guest Check-in", email: "walkin.guest@careloop.demo" },
 };
 
+const journeyStages = [
+  {
+    id: "before",
+    label: "01. Before Visit",
+    role: "patient" as Role,
+    cta: "Try Patient Intake",
+    headline: "Arrive prepared without clipboard friction.",
+    summary:
+      "Patients book verified slots with double-booking prevention, complete a 10-question pre-visit intake, upload PDF or JPG reports safely, and receive an instant queue token.",
+    points: [
+      "Waitlist patients automatically receive cancelled appointment slots",
+      "Editable health profile with allergies, conditions, routine, and optional ABHA ID",
+      "Walk-in guests check symptoms safely with department routing — never diagnosis",
+    ],
+  },
+  {
+    id: "consult",
+    label: "02. Consultation",
+    role: "doctor" as Role,
+    cta: "Open Doctor Workspace",
+    headline: "Structured briefs anchored to the patient's own words.",
+    summary:
+      "Doctors review a rule-based summary where every single line links back to intake answers or active charts, accept or edit the draft, and prescribe strictly within their medical system.",
+    points: [
+      "1:1 source verification & faithfulness checks with zero invented clinical facts",
+      "Deterministic interaction warnings across 20 seeded drug pairs plus unknown alerts",
+      "Cross-system Ayurveda visibility gated strictly by patient care-team consent",
+    ],
+  },
+  {
+    id: "after",
+    label: "03. Daily Care & Refills",
+    role: "pharmacist" as Role,
+    cta: "Open Pharmacy Workspace",
+    headline: "Continuous support between appointments and pharmacy counters.",
+    summary:
+      "Daily schedules break prescriptions into clear timings. Two consecutive missed doses trigger a gentle staff check-in, while eligible refills move through human doctor and pharmacist verification.",
+    points: [
+      "Pharmacist stock toggle prevents approving or dispensing out-of-stock medicines",
+      "Doctor dose re-authorization and pharmacist Ask Doctor / Reject workflows",
+      "Kannada & Hinglish voice check-ins with explicit AI disclosure and nurse callback",
+    ],
+  },
+  {
+    id: "ops",
+    label: "04. Reception & Safety",
+    role: "admin" as Role,
+    cta: "Open Coordinator Ops",
+    headline: "Keep follow-ups, billing tariffs, and AI guardrails accountable.",
+    summary:
+      "Coordinators monitor missed-visit risk scores, smart overbooking suggestions, overdue follow-up call scripts, fixed hospital billing checks, and an interactive 25-vector prompt-injection suite.",
+    points: [
+      "Overbooking suggests 1 extra slot per 6 high-risk appointments with staff sign-off",
+      "Isolated Care vs. Marketing reminder simulator respecting separate opt-ins",
+      "Live 72-hour breach reporting countdown, DPDP JSON export, and FHIR R4 bundles",
+    ],
+  },
+];
+
 export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
   const { t, language, setLanguage } = useCare();
   const [authMode, setAuthMode] = useState<"quick" | "credentials">("quick");
@@ -52,7 +117,12 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
   const [password, setPassword] = useState("CareLoop@2026");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [imgFailed, setImgFailed] = useState(false);
+  const [activeStage, setActiveStage] = useState(journeyStages[0]!.id);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [docImgFailed, setDocImgFailed] = useState(false);
+  const [pharmImgFailed, setPharmImgFailed] = useState(false);
+
+  const currentStage = journeyStages.find((s) => s.id === activeStage) ?? journeyStages[0]!;
 
   function selectPreset(role: Role) {
     setSelectedRole(role);
@@ -72,9 +142,9 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      {/* Three-zone Top Bar Contract */}
-      <header className="w-full border-b border-border bg-card/90 backdrop-blur-sm">
-        <div className="max-w-[1320px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
+      {/* Three-Zone Top Bar Contract */}
+      <header className="sticky top-0 z-30 w-full border-b border-border bg-card/95 backdrop-blur-sm">
+        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="#top"
             className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0"
@@ -92,28 +162,28 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
             className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground"
           >
             <a
-              href="#continuity"
+              href="#capabilities"
+              className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+            >
+              Capabilities
+            </a>
+            <a
+              href="#flow"
               className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
             >
               {t("loginNavContinuity")}
             </a>
             <a
-              href="#workspaces"
-              className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-            >
-              {t("loginNavWorkspaces")}
-            </a>
-            <a
-              href="#safety-consent"
+              href="#safety-standards"
               className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
             >
               {t("loginNavSafety")}
             </a>
             <a
-              href="#languages"
+              href="#signin"
               className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
             >
-              {t("loginNavLanguages")}
+              {t("loginNavWorkspaces")}
             </a>
           </nav>
 
@@ -129,300 +199,545 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
         </div>
       </header>
 
-      {/* Main Split Editorial & Workspace Auth Stage */}
-      <main
-        id="top"
-        className="flex-1 w-full max-w-[1320px] mx-auto px-5 sm:px-8 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch"
-      >
-        {/* Left Editorial Showcase */}
-        <section className="lg:col-span-7 flex flex-col justify-between gap-8 min-w-0">
-          <div className="space-y-4">
-            <p className="text-xs font-medium text-primary flex flex-wrap items-center gap-2">
-              <span>{t("hospital")}</span>
-              <span aria-hidden="true">·</span>
-              <span>Allopathy & Ayurveda</span>
-              <span aria-hidden="true">·</span>
-              <span>{t("demo")}</span>
-            </p>
+      <main id="top" className="flex-1">
+        {/* 1. HERO PROPOSITION + INTERACTIVE WORKSPACE SIGN-IN */}
+        <section className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-8 pb-14 lg:pt-12 lg:pb-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+          {/* Left Hero Column */}
+          <div className="lg:col-span-7 flex flex-col justify-between gap-7 min-w-0">
+            <div className="space-y-4">
+              <p className="text-xs font-medium text-primary flex flex-wrap items-center gap-2">
+                <span>{t("hospital")}</span>
+                <span aria-hidden="true">·</span>
+                <span>Bengaluru</span>
+                <span aria-hidden="true">·</span>
+                <span>Allopathy & Ayurveda</span>
+                <span aria-hidden="true">·</span>
+                <span>{t("demo")}</span>
+              </p>
 
-            <h1
-              className="text-[clamp(2.15rem,3.6vw,3.3rem)] font-bold leading-[1.12] tracking-[-0.025em] text-foreground max-w-[18ch]"
-              style={{ textWrap: "balance" }}
-            >
-              {t("loginHeadline")}
-            </h1>
+              <h1
+                className="text-[clamp(2.25rem,3.9vw,3.55rem)] font-bold leading-[1.08] tracking-[-0.025em] text-foreground max-w-[17ch]"
+                style={{ textWrap: "balance" }}
+              >
+                {t("loginHeadline")}
+              </h1>
 
-            <p className="text-[15px] leading-relaxed text-muted-foreground max-w-[62ch]">
-              {t("loginLead")}
-            </p>
-          </div>
+              <p className="text-[15px] sm:text-base leading-relaxed text-muted-foreground max-w-[62ch]">
+                {t("loginLead")}
+              </p>
 
-          {/* Architectural Hospital Sanctuary Visual */}
-          <div className="relative rounded-xl overflow-hidden border border-border bg-secondary/40 aspect-[16/9] w-full">
-            {!imgFailed ? (
-              <img
-                src={loginSanctuary}
-                alt="Sunlit outpatient hospital care lounge at Sanjeevani Hospital"
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-secondary via-background to-hero p-8 text-center">
-                <Hospital size={36} className="text-primary" />
-                <p className="text-sm font-medium text-foreground">{t("hospital")}</p>
+              {/* Unboxed Quantitative Summary Strip (tabular-nums, no pill clutter) */}
+              <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground tabular-nums">
+                <span>
+                  <strong className="text-sm font-semibold text-foreground">5</strong> Role
+                  Workspaces
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-sm font-semibold text-foreground">75</strong> Care
+                  Workflows
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-sm font-semibold text-foreground">3</strong> Languages (EN
+                  / KN / HI)
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-sm font-semibold text-foreground">0</strong>{" "}
+                  Auto-Prescribing
+                </span>
               </div>
-            )}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none"
-            />
-            <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-2 text-white">
-              <p className="text-xs sm:text-sm font-medium tracking-tight">
-                {t("loginHeroCaption")}
-              </p>
-              <span className="text-xs text-white/85 tabular-nums">Bengaluru · 24×7 Care</span>
+            </div>
+
+            {/* 16:9 Architectural Sanctuary Visual */}
+            <div className="relative rounded-xl overflow-hidden border border-border bg-secondary/40 aspect-[16/9] w-full">
+              {!heroImgFailed ? (
+                <img
+                  src={loginSanctuary}
+                  alt="Sunlit outpatient hospital care lounge at Sanjeevani Hospital"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroImgFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-secondary via-background to-hero p-8 text-center">
+                  <Hospital size={36} className="text-primary" />
+                  <p className="text-sm font-medium text-foreground">{t("hospital")}</p>
+                </div>
+              )}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none"
+              />
+              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-2 text-white">
+                <p className="text-xs sm:text-sm font-medium tracking-tight">
+                  {t("loginHeroCaption")}
+                </p>
+                <span className="text-xs text-white/85 tabular-nums">
+                  Outpatient 8 AM–8 PM · Emergency 24h
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Hairline-separated Continuity Highlights (no nested boxes) */}
+          {/* Right Sign-In & Role Portal Card (single elevation level) */}
           <div
-            id="continuity"
-            className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-border"
+            id="signin"
+            className="lg:col-span-5 flex flex-col justify-between bg-card border border-border rounded-xl p-6 sm:p-8 shadow-sm min-w-0"
           >
-            <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-foreground">{t("loginPillar1Title")}</h2>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t("loginPillar1Desc")}
-              </p>
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight text-foreground">
+                    {t("loginTitle")}
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-1">{t("loginSubtitle")}</p>
+                </div>
+
+                {/* Interactive Language Switcher */}
+                <div
+                  id="languages"
+                  role="group"
+                  aria-label={t("language")}
+                  className="inline-flex items-center gap-1 p-1 rounded-lg bg-muted"
+                >
+                  {(
+                    [
+                      { code: "en", label: "EN" },
+                      { code: "kn", label: "ಕನ್ನಡ" },
+                      { code: "hi", label: "हिन्दी" },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      onClick={() => setLanguage(item.code as Language)}
+                      className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        language === item.code
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Interactive Sign-in Mode Switcher */}
+              <div
+                role="tablist"
+                aria-label="Sign in mode"
+                className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === "quick"}
+                  onClick={() => {
+                    setAuthMode("quick");
+                    setError("");
+                  }}
+                  className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
+                    authMode === "quick"
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t("loginQuickTab")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === "credentials"}
+                  onClick={() => {
+                    setAuthMode("credentials");
+                    setError("");
+                  }}
+                  className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
+                    authMode === "credentials"
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t("loginCredentialsTab")}
+                </button>
+              </div>
+
+              {authMode === "quick" ? (
+                <div className="divide-y divide-border border-y border-border">
+                  {roles.map((r) => {
+                    const Icon = roleIcons[r];
+                    const preset = rolePresets[r];
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => onSelectRole(r)}
+                        className="w-full py-3.5 px-2 flex items-center gap-3.5 text-left transition-colors hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md group"
+                      >
+                        <span className="w-10 h-10 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
+                          <Icon size={19} />
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="flex items-center gap-2">
+                            <strong className="text-sm font-semibold text-foreground">
+                              {t(r)}
+                            </strong>
+                            <span aria-hidden="true" className="text-muted-foreground">
+                              ·
+                            </span>
+                            <span className="text-xs text-muted-foreground truncate">
+                              {preset.persona}
+                            </span>
+                          </span>
+                          <span className="block text-xs text-muted-foreground mt-0.5 truncate">
+                            {t(roleDescriptions[r])}
+                          </span>
+                        </span>
+                        <ArrowUpRight
+                          size={17}
+                          className="text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <form onSubmit={handleCredentialSubmit} className="space-y-4">
+                  <div>
+                    <span className="block text-xs font-medium text-muted-foreground mb-2">
+                      {t("loginSubtitle")}
+                    </span>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                      {roles.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => selectPreset(r)}
+                          className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate ${
+                            selectedRole === r
+                              ? "bg-secondary border-primary text-primary"
+                              : "bg-background border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {r === "admin"
+                            ? "Admin"
+                            : r === "walkin"
+                              ? "Walk-in"
+                              : t(r).split(" ")[0]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="care-field">
+                    <span>{t("loginEmailLabel")}</span>
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@careloop.demo"
+                    />
+                  </label>
+
+                  <label className="care-field">
+                    <span>{t("loginPasswordLabel")}</span>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="pr-10"
+                      />
+                      <button
+                        type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </label>
+
+                  {error && (
+                    <p role="alert" className="text-xs text-destructive font-medium">
+                      {error}
+                    </p>
+                  )}
+
+                  <Button type="submit" className="w-full h-11 text-sm font-semibold">
+                    <Lock size={15} />
+                    {t("loginSignInButton")} · {t(selectedRole)}
+                  </Button>
+                </form>
+              )}
             </div>
-            <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-foreground">{t("loginPillar2Title")}</h2>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t("loginPillar2Desc")}
-              </p>
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-foreground">{t("loginPillar3Title")}</h2>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t("loginPillar3Desc")}
-              </p>
+
+            <div className="mt-6 pt-4 border-t border-border flex items-start gap-2.5 text-xs text-muted-foreground">
+              <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" />
+              <p className="leading-relaxed">{t("roleNote")}</p>
             </div>
           </div>
         </section>
 
-        {/* Right Interactive Auth & Role Portal Card (single elevation level) */}
-        <section
-          id="workspaces"
-          className="lg:col-span-5 flex flex-col justify-between bg-card border border-border rounded-xl p-6 sm:p-8 shadow-sm min-w-0"
-        >
-          <div className="space-y-6">
-            {/* Header + Interactive Language Segmented Selector */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-foreground">
-                  {t("loginTitle")}
+        {/* 2. ASYMMETRIC BENTO CAPABILITIES SHOWCASE */}
+        <section id="capabilities" className="border-t border-border bg-card/40">
+          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
+            <div className="max-w-2xl space-y-3">
+              <p className="text-xs font-semibold text-primary">Core Outpatient Continuity</p>
+              <h2
+                className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground"
+                style={{ textWrap: "balance" }}
+              >
+                Designed around every handoff between home, clinic, and pharmacy.
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              {/* Marquee Bento Block (7 cols) */}
+              <article className="lg:col-span-7 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between">
+                <div className="aspect-[16/9] w-full overflow-hidden bg-muted">
+                  {!docImgFailed ? (
+                    <img
+                      src={doctorBriefImg}
+                      alt="Clinician reviewing structured patient brief on a tablet"
+                      referrerPolicy="no-referrer"
+                      onError={() => setDocImgFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-secondary/50">
+                      <Stethoscope size={32} className="text-primary" />
+                    </div>
+                  )}
+                </div>
+                <div className="p-6 sm:p-8 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      01 · Clinician Brief & Prescribing
+                    </span>
+                    <Button
+                      variant="link"
+                      className="px-0 h-auto text-xs font-semibold"
+                      onClick={() => onSelectRole("doctor")}
+                    >
+                      Open Doctor Workspace
+                      <ArrowRight size={14} />
+                    </Button>
+                  </div>
+                  <h3 className="text-xl font-bold tracking-tight text-foreground">
+                    Source-linked doctor briefs with system-isolated prescriptions.
+                  </h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    Physicians inspect pre-visit intake answers alongside verified medication charts
+                    before writing Allopathy or Ayurveda prescriptions—backed by deterministic
+                    severity alerts and explicit faithfulness checks.
+                  </p>
+                </div>
+              </article>
+
+              {/* Secondary Bento Block (5 cols) */}
+              <article className="lg:col-span-5 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between">
+                <div className="aspect-[4/3] w-full overflow-hidden bg-muted">
+                  {!pharmImgFailed ? (
+                    <img
+                      src={pharmacyCareImg}
+                      alt="Modern sunlit community pharmacy dispensing counter"
+                      referrerPolicy="no-referrer"
+                      onError={() => setPharmImgFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-secondary/50">
+                      <Pill size={32} className="text-primary" />
+                    </div>
+                  )}
+                </div>
+                <div className="p-6 sm:p-8 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      02 · Refills & Pharmacy Handoff
+                    </span>
+                    <Button
+                      variant="link"
+                      className="px-0 h-auto text-xs font-semibold"
+                      onClick={() => onSelectRole("pharmacist")}
+                    >
+                      Open Pharmacist Queue
+                      <ArrowRight size={14} />
+                    </Button>
+                  </div>
+                  <h3 className="text-xl font-bold tracking-tight text-foreground">
+                    Human-reviewed refills with live stock verification.
+                  </h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    Patients request refills only for active, doctor-authorized medicines.
+                    Pharmacists verify stock, consult doctors on interactions, and update Ready,
+                    Picked up, or Out for delivery states.
+                  </p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. INTERACTIVE CARE-CONTINUITY STAGE EXPLORER */}
+        <section id="flow" className="border-t border-border bg-background">
+          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-8">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <div className="space-y-2 max-w-xl">
+                <p className="text-xs font-semibold text-primary">End-to-End Care Loop</p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                  Follow a patient journey across every role.
                 </h2>
-                <p className="text-xs text-muted-foreground mt-1">{t("loginSubtitle")}</p>
               </div>
 
+              {/* Interactive Stage Selector Tabs */}
               <div
-                id="languages"
-                role="group"
-                aria-label={t("language")}
-                className="inline-flex items-center gap-1 p-1 rounded-lg bg-muted"
+                role="tablist"
+                aria-label="Care continuity stages"
+                className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-muted"
               >
-                {(
-                  [
-                    { code: "en", label: "EN" },
-                    { code: "kn", label: "ಕನ್ನಡ" },
-                    { code: "hi", label: "हिन्दी" },
-                  ] as const
-                ).map((item) => (
+                {journeyStages.map((stage) => (
                   <button
-                    key={item.code}
+                    key={stage.id}
                     type="button"
-                    onClick={() => setLanguage(item.code as Language)}
-                    className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                      language === item.code
+                    role="tab"
+                    aria-selected={activeStage === stage.id}
+                    onClick={() => setActiveStage(stage.id)}
+                    className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      activeStage === stage.id
                         ? "bg-card text-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    {item.label}
+                    {stage.label}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Interactive Sign-in Mode Switcher */}
-            <div
-              role="tablist"
-              aria-label="Sign in mode"
-              className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === "quick"}
-                onClick={() => {
-                  setAuthMode("quick");
-                  setError("");
-                }}
-                className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
-                  authMode === "quick"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t("loginQuickTab")}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === "credentials"}
-                onClick={() => {
-                  setAuthMode("credentials");
-                  setError("");
-                }}
-                className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
-                  authMode === "credentials"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t("loginCredentialsTab")}
-              </button>
+            <div className="bg-card border border-border rounded-xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-7 space-y-4">
+                <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                  {currentStage.headline}
+                </h3>
+                <p className="text-sm sm:text-[15px] leading-relaxed text-muted-foreground max-w-[62ch]">
+                  {currentStage.summary}
+                </p>
+                <div className="pt-2">
+                  <Button
+                    onClick={() => onSelectRole(currentStage.role)}
+                    className="whitespace-nowrap shrink-0"
+                  >
+                    {currentStage.cta}
+                    <ArrowUpRight size={16} />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 divide-y divide-border border-t lg:border-t-0 lg:border-l border-border pt-6 lg:pt-0 lg:pl-8">
+                {currentStage.points.map((point) => (
+                  <div key={point} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
+                    <CheckCircle2 size={17} className="text-primary shrink-0 mt-0.5" />
+                    <p className="text-xs sm:text-sm leading-relaxed text-foreground">{point}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. TRUST, PRIVACY & COMPLIANCE ARCHITECTURE */}
+        <section id="safety-standards" className="border-t border-border bg-card/40">
+          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-xs font-semibold text-primary">Privacy & Safety Architecture</p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                Consent-first engineering with verifiable clinical guardrails.
+              </h2>
             </div>
 
-            {authMode === "quick" ? (
-              /* 1-Click Workspace Selector (clean hairline-divided rows, zero nested cards) */
-              <div className="divide-y divide-border border-y border-border">
-                {roles.map((r) => {
-                  const Icon = roleIcons[r];
-                  const preset = rolePresets[r];
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => onSelectRole(r)}
-                      className="w-full py-3.5 px-2 flex items-center gap-3.5 text-left transition-colors hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md group"
-                    >
-                      <span className="w-10 h-10 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
-                        <Icon size={19} />
-                      </span>
-                      <span className="flex-1 min-w-0">
-                        <span className="flex items-center gap-2">
-                          <strong className="text-sm font-semibold text-foreground">{t(r)}</strong>
-                          <span aria-hidden="true" className="text-muted-foreground">
-                            ·
-                          </span>
-                          <span className="text-xs text-muted-foreground truncate">
-                            {preset.persona}
-                          </span>
-                        </span>
-                        <span className="block text-xs text-muted-foreground mt-0.5 truncate">
-                          {t(roleDescriptions[r])}
-                        </span>
-                      </span>
-                      <ArrowUpRight
-                        size={17}
-                        className="text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0"
-                      />
-                    </button>
-                  );
-                })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border border-y border-border">
+              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
+                <ShieldCheck size={20} className="text-primary" />
+                <h3 className="text-sm font-semibold text-foreground">5-Switch Consent Center</h3>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Independent controls for reminders, AI recording, care team sharing, pharmacy
+                  handoffs, and family helper alerts. Basic care stays uninterrupted.
+                </p>
               </div>
-            ) : (
-              /* Interactive Credentials Sign-In Form */
-              <form onSubmit={handleCredentialSubmit} className="space-y-4">
-                <div>
-                  <span className="block text-xs font-medium text-muted-foreground mb-2">
-                    {t("loginSubtitle")}
-                  </span>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                    {roles.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => selectPreset(r)}
-                        className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate ${
-                          selectedRole === r
-                            ? "bg-secondary border-primary text-primary"
-                            : "bg-background border-border text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {r === "admin" ? "Admin" : r === "walkin" ? "Walk-in" : t(r).split(" ")[0]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
-                <label className="care-field">
-                  <span>{t("loginEmailLabel")}</span>
-                  <input
-                    type="text"
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@careloop.demo"
-                  />
-                </label>
+              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
+                <FileCheck2 size={20} className="text-primary" />
+                <h3 className="text-sm font-semibold text-foreground">25-Vector Attack Guard</h3>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Prompt-injection and tool-poisoning attempts are blocked before keyword routing,
+                  backed by an interactive admin test suite and human approval queue.
+                </p>
+              </div>
 
-                <label className="care-field">
-                  <span>{t("loginPasswordLabel")}</span>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="pr-10"
-                    />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                    >
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </label>
+              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
+                <CalendarDays size={20} className="text-primary" />
+                <h3 className="text-sm font-semibold text-foreground">DPDP & ABDM FHIR R4</h3>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  One-click JSON data portability, session data erasure with minimal audit trail,
+                  72-hour breach tracking, and ABDM-compatible FHIR R4 Bundle export.
+                </p>
+              </div>
 
-                {error && (
-                  <p role="alert" className="text-xs text-destructive font-medium">
-                    {error}
-                  </p>
-                )}
+              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
+                <Hospital size={20} className="text-primary" />
+                <h3 className="text-sm font-semibold text-foreground">
+                  Multilingual & Installable
+                </h3>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Full workspace switching across English, Kannada, and Hindi, Hinglish voice &
+                  emergency detection (112), and installable PWA offline shell support.
+                </p>
+              </div>
+            </div>
 
-                <Button type="submit" className="w-full h-11 text-sm font-semibold">
-                  <Lock size={15} />
-                  {t("loginSignInButton")} · {t(selectedRole)}
+            {/* Final Conversion Band */}
+            <div className="flex flex-wrap items-center justify-between gap-6 pt-2">
+              <div className="space-y-1">
+                <h3 className="text-lg font-bold tracking-tight text-foreground">
+                  Ready to explore the live workspace?
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Actions you take in one role stay visible when you switch to another role.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="outline" onClick={() => onSelectRole("admin")}>
+                  Open Admin & Safety Suite
                 </Button>
-              </form>
-            )}
-          </div>
-
-          {/* Bottom Trust & Safety Strip */}
-          <div
-            id="safety-consent"
-            className="mt-6 pt-4 border-t border-border flex items-start gap-2.5 text-xs text-muted-foreground"
-          >
-            <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" />
-            <p className="leading-relaxed">{t("roleNote")}</p>
+                <Button onClick={() => onSelectRole("patient")}>
+                  {t("loginQuickPatient")}
+                  <ArrowUpRight size={16} />
+                </Button>
+              </div>
+            </div>
           </div>
         </section>
       </main>
 
-      {/* Quiet Single-Row Footer */}
-      <footer className="border-t border-border bg-card/50">
-        <div className="max-w-[1320px] mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+      {/* Quiet Footer */}
+      <footer className="border-t border-border bg-card">
+        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-5 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2 font-medium text-foreground">
+            <Activity size={15} className="text-primary" />
+            <span>
+              {t("app")} · {t("hospital")}
+            </span>
+          </div>
           <span>
-            {t("app")} · {t("footer")}
-          </span>
-          <span>
-            {t("privacyNote")} · {t("secure")}
+            {t("footer")} · {t("privacyNote")} · {t("secure")}
           </span>
         </div>
       </footer>
