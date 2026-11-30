@@ -30,6 +30,8 @@ import {
   demoDate,
   eligibleRefills,
   assistantReply,
+  hospitalHealthTips,
+  buildFhirBundle,
   type Appointment,
   type ConsentKey,
   type Patient,
@@ -389,6 +391,7 @@ export function PrescriptionsView() {
   const { state, dispatch, t } = useCare();
   const [explain, setExplain] = useState(false);
   const [refill, setRefill] = useState("");
+  const [preferredPharmacy, setPreferredPharmacy] = useState(t("pharmacy1"));
   const [photo, setPhoto] = useState("");
   const [extracted, setExtracted] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -459,11 +462,21 @@ export function PrescriptionsView() {
                 ))}
               </select>
             </Field>
+            <Field label={t("choosePharmacy")}>
+              <select
+                value={preferredPharmacy}
+                onChange={(e) => setPreferredPharmacy(e.target.value)}
+              >
+                <option value={t("pharmacy1")}>{t("pharmacy1")}</option>
+                <option value={t("pharmacy2")}>{t("pharmacy2")}</option>
+                <option value={t("pharmacy3")}>{t("pharmacy3")}</option>
+              </select>
+            </Field>
             <div className="form-actions">
               <Button
                 disabled={!refill || pending}
                 onClick={() => {
-                  dispatch({ type: "refill", medicineId: refill });
+                  dispatch({ type: "refill", medicineId: refill, pharmacy: preferredPharmacy });
                   toast.success(t("pendingReview"));
                 }}
               >
@@ -478,7 +491,7 @@ export function PrescriptionsView() {
                 <div className="list-row" key={r.id}>
                   <div>
                     <strong>{state.medicines.find((m) => m.id === r.medicineId)?.name}</strong>
-                    <p>{r.reason}</p>
+                    <p>{r.reason || r.preferredPharmacy}</p>
                   </div>
                   <Status
                     tone={
@@ -649,6 +662,8 @@ export function MedicinesView() {
 export function FollowupView() {
   const { state, dispatch, t } = useCare();
   const [missed, setMissed] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<"kn" | "hi">("kn");
+  const [voicePlayed, setVoicePlayed] = useState(false);
   const reasons: { label: TextKey; value: string }[] = [
     { label: "feelingFine", value: "feeling fine" },
     { label: "tooFar", value: "too far" },
@@ -731,6 +746,76 @@ export function FollowupView() {
             <ShieldCheck size={14} />
             {t("noOffers")}
           </div>
+        </Section>
+      </div>
+      <div className="two-columns mt-6">
+        <Section title={t("voice")} action={<Status tone="blue">{t("automatedLabel")}</Status>}>
+          <p className="muted-copy mb-3">{t("voiceSub")}</p>
+          <div className="segmented mb-4">
+            <Button
+              variant={voiceLang === "kn" ? "default" : "ghost"}
+              onClick={() => setVoiceLang("kn")}
+            >
+              ಕನ್ನಡ (Kannada)
+            </Button>
+            <Button
+              variant={voiceLang === "hi" ? "default" : "ghost"}
+              onClick={() => setVoiceLang("hi")}
+            >
+              Hinglish
+            </Button>
+          </div>
+          <div className="mock-phone">
+            <strong>
+              {voiceLang === "kn" ? "Kannada AI Voice Script" : "Hinglish AI Voice Script"}
+            </strong>
+            <div className="mock-message">
+              {voiceLang === "kn"
+                ? "Namaskara Ananya, idu Sanjeevani Hospital swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri."
+                : "Namaste Ananya, yeh Sanjeevani Hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein."}
+              <small>{t(state.consent.recording ? "voiceRecordingOn" : "voiceRecordingOff")}</small>
+            </div>
+          </div>
+          <div className="row-actions mt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setVoicePlayed(true);
+                dispatch({
+                  type: "log",
+                  message: `Previewed ${voiceLang.toUpperCase()} AI voice check-in (human option shown)`,
+                });
+              }}
+            >
+              {t("voicePlay")}
+            </Button>
+            <Button
+              onClick={() => {
+                dispatch({
+                  type: "task",
+                  title: "Patient requested human callback during voice check-in",
+                  priority: "high",
+                });
+                toast.success(t("routedTask"));
+              }}
+            >
+              {t("voiceHuman")}
+            </Button>
+          </div>
+          {voicePlayed && <Note>{t("noOffers")}</Note>}
+        </Section>
+        <Section title={t("healthTipsLibrary")}>
+          {hospitalHealthTips.map((tip) => (
+            <div className="list-row" key={tip.code}>
+              <div>
+                <h3>
+                  {tip.code} · {tip.title}
+                </h3>
+                <p>{tip.body}</p>
+                <Trust source={tip.approvedBy} reviewed />
+              </div>
+            </div>
+          ))}
         </Section>
       </div>
     </>
@@ -823,6 +908,18 @@ export function PrivacyView() {
     URL.revokeObjectURL(url);
     dispatch({ type: "log", message: "Patient exported demo data" });
   }
+  function exportFhir() {
+    const bundle = buildFhirBundle(state);
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(bundle, null, 2)], { type: "application/fhir+json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "careloop-fhir-r4-bundle.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    dispatch({ type: "log", message: "Patient exported ABDM FHIR R4 sample bundle" });
+  }
   return (
     <>
       <PageHeading title={t("privacy")} subtitle={t("privacySub")} />
@@ -830,10 +927,16 @@ export function PrivacyView() {
         <div className="privacy-card">
           <h3>{t("exportData")}</h3>
           <p>{t("exportNote")}</p>
-          <Button variant="outline" onClick={exportData}>
-            <Download />
-            {t("download")}
-          </Button>
+          <div className="row-actions">
+            <Button variant="outline" onClick={exportData}>
+              <Download />
+              {t("download")}
+            </Button>
+            <Button variant="outline" onClick={exportFhir}>
+              <Download />
+              {t("downloadFhir")}
+            </Button>
+          </div>
         </div>
         <div className="privacy-card">
           <h3>{t("deleteData")}</h3>

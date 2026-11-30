@@ -2,6 +2,9 @@ package com.careloop.backend.common.seed;
 
 import com.careloop.backend.consent.model.Consent;
 import com.careloop.backend.consent.repository.ConsentRepository;
+import com.careloop.backend.doctor.model.Doctor;
+import com.careloop.backend.doctor.model.MedicalSystem;
+import com.careloop.backend.doctor.repository.DoctorRepository;
 import com.careloop.backend.patient.model.Patient;
 import com.careloop.backend.patient.repository.PatientRepository;
 import com.careloop.backend.user.model.User;
@@ -22,6 +25,7 @@ public class DataSeeder implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final PatientRepository patientRepository;
+    private final DoctorRepository doctorRepository;
     private final ConsentRepository consentRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -33,58 +37,74 @@ public class DataSeeder implements CommandLineRunner {
             return;
         }
 
-        log.info("Seeding CareLoop dev database with initial users and records...");
+        log.info("Seeding CareLoop dev database with initial users, doctors, and patient records...");
 
-        User patientUser = User.builder()
+        User patientUser = userRepository.save(User.builder()
                 .email("patient@careloop.local")
                 .passwordHash(passwordEncoder.encode("Password123!"))
                 .roleId("PATIENT")
-                .build();
-        userRepository.save(patientUser);
+                .build());
 
-        Patient patient = Patient.builder()
+        Patient patient = patientRepository.save(Patient.builder()
                 .user(patientUser)
                 .name("Sample Patient")
-                .age(30)
-                .phone("+1 555-0100")
-                .allergies("None")
-                .conditions("None")
-                .routine("Standard Daily Routine")
+                .age(34)
+                .phone("+91 98765 43210")
+                .allergies("Penicillin")
+                .conditions("Type 2 diabetes")
+                .routine("Breakfast at 8 AM · Lunch at 1 PM · Dinner at 8 PM")
                 .abhaId("12-3456-7890-1234")
                 .helperName("Sample Helper")
-                .build();
-        patientRepository.save(patient);
+                .build());
 
-        Consent consent = Consent.builder()
+        consentRepository.save(Consent.builder()
                 .patient(patient)
                 .reminders(true)
                 .recording(false)
                 .careTeam(true)
                 .pharmacy(true)
                 .family(false)
-                .build();
-        consentRepository.save(consent);
+                .build());
 
-        User doctorUser = User.builder()
+        User allopathyDocUser = userRepository.save(User.builder()
                 .email("doctor@careloop.local")
                 .passwordHash(passwordEncoder.encode("Password123!"))
                 .roleId("DOCTOR")
-                .build();
-        userRepository.save(doctorUser);
+                .build());
 
-        User pharmaUser = User.builder()
+        doctorRepository.save(Doctor.builder()
+                .user(allopathyDocUser)
+                .name("Dr. Meera Krishnan")
+                .department("General Medicine")
+                .system(MedicalSystem.ALLOPATHY)
+                .initials("MK")
+                .build());
+
+        User ayurvedaDocUser = userRepository.save(User.builder()
+                .email("ayurveda.doctor@careloop.local")
+                .passwordHash(passwordEncoder.encode("Password123!"))
+                .roleId("DOCTOR")
+                .build());
+
+        doctorRepository.save(Doctor.builder()
+                .user(ayurvedaDocUser)
+                .name("Dr. Kavya Hegde")
+                .department("Ayurveda")
+                .system(MedicalSystem.AYURVEDA)
+                .initials("KH")
+                .build());
+
+        userRepository.save(User.builder()
                 .email("pharmacist@careloop.local")
                 .passwordHash(passwordEncoder.encode("Password123!"))
                 .roleId("PHARMACIST")
-                .build();
-        userRepository.save(pharmaUser);
+                .build());
 
-        User adminUser = User.builder()
+        userRepository.save(User.builder()
                 .email("admin@careloop.local")
                 .passwordHash(passwordEncoder.encode("Password123!"))
                 .roleId("ADMIN")
-                .build();
-        userRepository.save(adminUser);
+                .build());
 
         log.info("CareLoop database seeding completed successfully.");
     }

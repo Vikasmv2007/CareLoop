@@ -67,6 +67,7 @@ const icons: Record<string, typeof Activity> = {
   approvals: ShieldCheck,
   permissions: ShieldCheck,
   reminders: Bell,
+  billing: FileText,
   audit: FileText,
   breaches: ShieldAlert,
   dispensing: Package,

@@ -1,7 +1,9 @@
 package com.careloop.backend.audit.controller;
 
-import com.careloop.backend.audit.model.AuditLog;
+import com.careloop.backend.audit.dto.AuditLogDto;
 import com.careloop.backend.audit.service.AuditLogService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,14 +16,15 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/audits")
 @RequiredArgsConstructor
+@Tag(name = "Audit Logs", description = "Admin read-only audit trail endpoints")
 public class AuditController {
 
     private final AuditLogService auditLogService;
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<AuditLog>> getAllAuditLogs() {
-        List<AuditLog> logs = auditLogService.getAllAuditLogs();
-        return ResponseEntity.ok(logs);
+    @Operation(summary = "List all immutable audit logs (ADMIN only)")
+    public ResponseEntity<List<AuditLogDto>> getAllAuditLogs() {
+        return ResponseEntity.ok(auditLogService.getAllAuditLogs());
     }
 }

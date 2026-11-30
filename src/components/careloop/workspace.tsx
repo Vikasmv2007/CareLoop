@@ -32,6 +32,7 @@ import {
   RemindersView,
   AuditView,
   BreachesView,
+  BillingView,
 } from "./admin-views";
 import { RegisterView, TeleconsultView, ConsultView, HospitalsView } from "./walkin-views";
 export function WorkspaceView({ view }: { view: string }) {
@@ -92,6 +93,8 @@ export function WorkspaceView({ view }: { view: string }) {
       return <PermissionsView />;
     case "reminders":
       return <RemindersView />;
+    case "billing":
+      return <BillingView />;
     case "audit":
       return <AuditView />;
     case "breaches":

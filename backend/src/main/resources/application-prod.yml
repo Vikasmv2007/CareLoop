@@ -15,6 +15,10 @@ spring:
     enabled: true
     baseline-on-migrate: true
 
+careloop:
+  security:
+    cookie-secure: ${CARELOOP_COOKIE_SECURE:true}
+
 logging:
   level:
     root: INFO

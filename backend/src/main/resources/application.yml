@@ -3,6 +3,17 @@ spring:
     name: careloop-backend
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+careloop:
+  storage:
+    upload-dir: ${CARELOOP_UPLOAD_DIR:/var/lib/careloop/uploads}
+  security:
+    cookie-secure: ${CARELOOP_COOKIE_SECURE:false}
+    allowed-origins: ${CARELOOP_ALLOWED_ORIGINS:http://localhost:3000,https://ais-dev-4bmedv4fuwvsupjaduee34-910897620017.asia-east1.run.app}
 
 management:
   endpoints:

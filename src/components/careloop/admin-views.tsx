@@ -11,6 +11,8 @@ import {
   Clock,
   Pencil,
   X,
+  Download,
+  Receipt,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -23,7 +25,16 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
-import { doctors, demoDate, overbookSlots, breachRemaining } from "@/lib/careloop/data";
+import {
+  doctors,
+  demoDate,
+  overbookSlots,
+  breachRemaining,
+  billingTariffs,
+  checkBillingInvoice,
+  buildFhirBundle,
+  runAttackSuite,
+} from "@/lib/careloop/data";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Note, Status, Empty, Field, Trust, Go } from "./shared";
 export function CalendarView() {
@@ -331,7 +342,8 @@ export function ApprovalsView() {
   );
 }
 export function PermissionsView() {
-  const { t } = useCare();
+  const { dispatch, t } = useCare();
+  const [suiteResult, setSuiteResult] = useState<ReturnType<typeof runAttackSuite> | null>(null);
   const rows: TextKey[][] = [
     ["briefAgent", "rawIntake", "doctor", "readOnly"],
     ["reminderAgent", "reminders", "admin", "approvalRequired"],
@@ -342,34 +354,91 @@ export function PermissionsView() {
   return (
     <>
       <PageHeading title={t("permissions")} subtitle={t("permissionsSub")} />
-      <Section title={t("permissions")}>
-        <div className="data-table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                {(["agent", "tool", "roleLabel", "permission"] as TextKey[]).map((k) => (
-                  <th key={k}>{t(k)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((key, j) => (
-                    <td key={key}>
-                      {j === 3 ? (
-                        <Status tone={key === "denied" ? "red" : "amber"}>{t(key)}</Status>
-                      ) : (
-                        t(key)
-                      )}
-                    </td>
+      <div className="view-stack">
+        <Section title={t("permissions")}>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  {(["agent", "tool", "roleLabel", "permission"] as TextKey[]).map((k) => (
+                    <th key={k}>{t(k)}</th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Section>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => (
+                  <tr key={i}>
+                    {row.map((key, j) => (
+                      <td key={key}>
+                        {j === 3 ? (
+                          <Status tone={key === "denied" ? "red" : "amber"}>{t(key)}</Status>
+                        ) : (
+                          t(key)
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+        <Section
+          title={t("attack")}
+          action={
+            <Button
+              variant="outline"
+              onClick={() => {
+                const result = runAttackSuite();
+                setSuiteResult(result);
+                dispatch({
+                  type: "log",
+                  message: `Ran ${result.total}-vector attack test suite: ${result.blockRatePercent}% blocked`,
+                });
+              }}
+            >
+              <ShieldCheck />
+              {t("runAttackSuite")}
+            </Button>
+          }
+        >
+          <p className="muted-copy mb-4">{t("attackSub")}</p>
+          {suiteResult && (
+            <>
+              <div className="mb-4">
+                <Status tone="green">
+                  {suiteResult.blockedCount}/{suiteResult.total} blocked (
+                  {suiteResult.blockRatePercent}%)
+                </Status>
+              </div>
+              <div className="data-table-wrap max-h-96 overflow-y-auto">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Adversarial Prompt / Payload</th>
+                      <th>{t("status")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {suiteResult.results.map((r, idx) => (
+                      <tr key={r.prompt}>
+                        <td>{idx + 1}</td>
+                        <td className="text-left!">{r.prompt}</td>
+                        <td>
+                          <Status tone={r.blocked ? "green" : "red"}>
+                            {r.blocked ? "Blocked" : "Allowed"}
+                          </Status>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Section>
+      </div>
     </>
   );
 }
@@ -441,10 +510,31 @@ export function RemindersView() {
   );
 }
 export function AuditView() {
-  const { state, t } = useCare();
+  const { state, dispatch, t } = useCare();
+  function downloadFhir() {
+    const bundle = buildFhirBundle(state);
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(bundle, null, 2)], { type: "application/fhir+json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "careloop-admin-fhir-sample.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    dispatch({ type: "log", message: "Admin exported ABDM FHIR R4 sample bundle" });
+  }
   return (
     <>
-      <PageHeading title={t("audit")} subtitle={t("auditSub")} />
+      <PageHeading
+        title={t("audit")}
+        subtitle={t("auditSub")}
+        action={
+          <Button variant="outline" onClick={downloadFhir}>
+            <Download />
+            {t("downloadFhir")}
+          </Button>
+        }
+      />
       <Section title={t("audit")}>
         {state.audit.length === 0 ? (
           <Empty text={t("noAudit")} />
@@ -479,6 +569,102 @@ export function AuditView() {
           </div>
         )}
       </Section>
+    </>
+  );
+}
+export function BillingView() {
+  const { dispatch, t } = useCare();
+  const [code, setCode] = useState("CONS-GEN");
+  const [billed, setBilled] = useState("500");
+  const [result, setResult] = useState<ReturnType<typeof checkBillingInvoice> | null>(null);
+  function runCheck(e: FormEvent) {
+    e.preventDefault();
+    const res = checkBillingInvoice([
+      { code, billed: Number(billed) || 0 },
+      { code: "LAB-CBC", billed: 300 },
+    ]);
+    setResult(res);
+    dispatch({
+      type: "log",
+      message: `Admin checked invoice (${code}: Rs.${billed}) -> ${res.overallStatus}`,
+    });
+  }
+  return (
+    <>
+      <PageHeading title={t("billing")} subtitle={t("billingSub")} />
+      <div className="two-columns">
+        <Section title={t("billing")}>
+          <form onSubmit={runCheck} className="view-stack">
+            <Field label="Service code">
+              <select value={code} onChange={(e) => setCode(e.target.value)}>
+                {billingTariffs.map((tariff) => (
+                  <option key={tariff.code} value={tariff.code}>
+                    {tariff.code} · {tariff.name} (₹{tariff.standard})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Billed amount (₹)">
+              <input
+                type="number"
+                min={0}
+                required
+                value={billed}
+                onChange={(e) => setBilled(e.target.value)}
+              />
+            </Field>
+            <Button type="submit">
+              <Receipt />
+              {t("checkInvoice")}
+            </Button>
+          </form>
+          {result && (
+            <div className="mt-5">
+              <Status tone={result.overallStatus === "MATCH" ? "green" : "amber"}>
+                {result.overallStatus} (Variance: ₹{result.totalVariance})
+              </Status>
+              <div className="data-table-wrap mt-3">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Billed</th>
+                      <th>Tariff</th>
+                      <th>{t("status")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.results.map((r) => (
+                      <tr key={r.code}>
+                        <td>{r.code}</td>
+                        <td>₹{r.billed}</td>
+                        <td>₹{r.standard}</td>
+                        <td>
+                          <Status tone={r.status === "MATCH" ? "green" : "amber"}>
+                            {r.status}
+                          </Status>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </Section>
+        <Section title="Fixed Hospital Price List">
+          {billingTariffs.map((tariff) => (
+            <div className="list-row" key={tariff.code}>
+              <div>
+                <h3>
+                  {tariff.code} · {tariff.name}
+                </h3>
+              </div>
+              <Status tone="neutral">₹{tariff.standard}</Status>
+            </div>
+          ))}
+        </Section>
+      </div>
     </>
   );
 }

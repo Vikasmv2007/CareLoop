@@ -1,0 +1,16 @@
+{
+  "name": "CareLoop | Care that stays with you",
+  "short_name": "CareLoop",
+  "description": "Hospital care continuity across visits, prescriptions, refills, and follow-ups.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

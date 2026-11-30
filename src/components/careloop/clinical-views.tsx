@@ -21,7 +21,13 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
-import { doctors, emergencyWords, type Medicine, type Refill } from "@/lib/careloop/data";
+import {
+  doctors,
+  emergencyWords,
+  checkBriefFaithfulness,
+  type Medicine,
+  type Refill,
+} from "@/lib/careloop/data";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Status, Empty, Field, Note, Trust, Go, Avatar } from "./shared";
 export function PatientsView() {
@@ -98,7 +104,24 @@ export function PatientsView() {
                     : t("noConsent")}
                 </p>
               </div>
-              {selected === state.patient.name && <Go view="brief">{t("brief")}</Go>}
+              {selected === state.patient.name && (
+                <>
+                  <div className="timeline-item">
+                    <h3>
+                      {t("allergies")} · {t("conditions")}
+                    </h3>
+                    <p>
+                      {state.patient.allergies || t("notReported")} ·{" "}
+                      {state.patient.conditions || t("notReported")}
+                    </p>
+                  </div>
+                  <div className="timeline-item">
+                    <h3>{t("followupVisit")}</h3>
+                    <p>{state.followup}</p>
+                  </div>
+                  <Go view="brief">{t("brief")}</Go>
+                </>
+              )}
             </>
           ) : (
             <Empty text={t("selectPatient")} />
@@ -114,6 +137,7 @@ export function BriefView() {
   const [text, setText] = useState(state.briefText);
   const [raw, setRaw] = useState(false);
   const complaint = state.intake["complaint"];
+  const faithfulness = checkBriefFaithfulness(state);
   const lines = [
     { text: `${t("complaint")}: ${complaint || t("draftEmpty")}`, source: t("rawIntake") },
     {
@@ -143,7 +167,18 @@ export function BriefView() {
         subtitle={t("briefSub")}
         action={<Status tone={state.brief === "pending" ? "amber" : "green"}>{state.brief}</Status>}
       />
-      <Section title={state.patient.name} action={<Status>{t("allopathyProfile")}</Status>}>
+      <Section
+        title={state.patient.name}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Status tone={faithfulness.intakeSubmitted ? "green" : "amber"}>
+              Faithfulness: {faithfulness.linkedCount}/{faithfulness.totalLines} source-linked ·{" "}
+              {faithfulness.inventedFacts} invented facts
+            </Status>
+            <Status>{t("allopathyProfile")}</Status>
+          </div>
+        }
+      >
         {!state.consent.careTeam ? (
           <Note warning>{t("noConsent")}</Note>
         ) : (
@@ -410,6 +445,7 @@ export function RefillsView() {
                       </p>
                       <p>
                         {t("remaining")}: {r.quantity} · {t(r.stock ? "stock" : "noStock")}
+                        {r.preferredPharmacy ? ` · ${r.preferredPharmacy}` : ""}
                       </p>
                       {r.reason && <p>{r.reason}</p>}
                     </div>
@@ -424,10 +460,19 @@ export function RefillsView() {
                     >
                       {r.status}
                     </Status>
+                    {pharmacist && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => dispatch({ type: "stockToggle", id: r.id })}
+                      >
+                        {t("toggleStock")}
+                      </Button>
+                    )}
                     {actionable && (
                       <div className="row-actions">
                         <Button
-                          disabled={!m?.active || !m.refill}
+                          disabled={!m?.active || !m.refill || (pharmacist && !r.stock)}
                           onClick={() => {
                             dispatch({
                               type: "refillStatus",
@@ -591,6 +636,13 @@ export function DispensingView() {
                 <p>{t(r.stock ? "stock" : "noStock")}</p>
               </div>
               <div className="row-actions">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => dispatch({ type: "stockToggle", id: r.id })}
+                >
+                  {t("toggleStock")}
+                </Button>
                 {(
                   [
                     { label: "ready", value: "Ready" },

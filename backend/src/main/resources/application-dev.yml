@@ -16,6 +16,10 @@ spring:
     enabled: true
     baseline-on-migrate: true
 
+careloop:
+  storage:
+    upload-dir: ${CARELOOP_UPLOAD_DIR:${java.io.tmpdir}/careloop-dev-uploads}
+
 logging:
   level:
     com.careloop: DEBUG

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ShieldCheck, Clock, FileText, Inbox } from "lucide-react";
+import { ArrowRight, ShieldCheck, FileText, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
@@ -127,28 +127,55 @@ export function Avatar({
   return <div className={`care-avatar ${large ? "large" : ""}`}>{initials}</div>;
 }
 export function ComingSoon() {
-  const { t } = useCare();
-  const items: TextKey[] = ["voice", "attack", "fhir", "installable", "billing"];
-  const descriptions: TextKey[] = [
-    "voiceSub",
-    "attackSub",
-    "fhirSub",
-    "installableSub",
-    "billingSub",
+  const { state, t } = useCare();
+  const items: { key: TextKey; desc: TextKey; target?: string; location: string }[] = [
+    {
+      key: "voice",
+      desc: "voiceSub",
+      target: state.role === "patient" ? "followup" : undefined,
+      location: `${t("patient")} → ${t("followup")}`,
+    },
+    {
+      key: "attack",
+      desc: "attackSub",
+      target: state.role === "admin" ? "permissions" : undefined,
+      location: `${t("admin")} → ${t("permissions")}`,
+    },
+    {
+      key: "fhir",
+      desc: "fhirSub",
+      target: state.role === "admin" ? "audit" : state.role === "patient" ? "privacy" : undefined,
+      location: `${t("patient")} → ${t("privacy")} · ${t("admin")} → ${t("audit")}`,
+    },
+    {
+      key: "installable",
+      desc: "installableSub",
+      location: "PWA Manifest + Offline Shell",
+    },
+    {
+      key: "billing",
+      desc: "billingSub",
+      target: state.role === "admin" ? "billing" : undefined,
+      location: `${t("admin")} → ${t("billing")}`,
+    },
   ];
   return (
     <>
       <PageHeading title={t("coming-soon")} subtitle={t("upcomingSub")} />
       <div className="feature-grid">
-        {items.map((item, i) => (
-          <div className="care-panel feature-card" key={item}>
+        {items.map((item) => (
+          <div className="care-panel feature-card" key={item.key}>
             <div className="icon-tile">
               <FileText />
             </div>
-            <Status tone="neutral">{t("soon")}</Status>
-            <h2>{t(item)}</h2>
-            <p>{t(descriptions[i] ?? "soon")}</p>
-            <Clock size={18} />
+            <Status tone="green">{t("soon")}</Status>
+            <h2>{t(item.key)}</h2>
+            <p>{t(item.desc)}</p>
+            {item.target ? (
+              <Go view={item.target}>{t("viewDetails")}</Go>
+            ) : (
+              <p className="small-copy mt-2">{item.location}</p>
+            )}
           </div>
         ))}
       </div>
