@@ -1,0 +1,962 @@
+import { useState, type FormEvent } from "react";
+import {
+  CalendarDays,
+  FileText,
+  Pill,
+  Send,
+  Upload,
+  ShieldCheck,
+  Download,
+  Trash2,
+  ScanLine,
+  HeartHandshake,
+  MessageCircle,
+  Check,
+  CheckCircle2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { useCare } from "@/lib/careloop/store";
+import {
+  doctors,
+  demoDate,
+  eligibleRefills,
+  assistantReply,
+  type Appointment,
+  type ConsentKey,
+  type Patient,
+} from "@/lib/careloop/data";
+import type { TextKey } from "@/lib/careloop/translations";
+import { PageHeading, Section, Field, Note, Status, Trust, Empty, Go, Avatar } from "./shared";
+import { formatDate } from "./dashboard";
+export function AppointmentsView() {
+  const { state, dispatch, t } = useCare();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Appointment | null>(null);
+  const [doctor, setDoctor] = useState("meera");
+  const [date, setDate] = useState(demoDate);
+  const [slot, setSlot] = useState("10:30 AM");
+  const [mode, setMode] = useState("In person");
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const appointments = state.appointments.filter(
+    (a) => a.patient === state.patient.name && a.status !== "cancelled",
+  );
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const occupied = state.appointments.some(
+      (a) =>
+        a.id !== editing?.id &&
+        a.doctorId === doctor &&
+        a.date === date &&
+        a.slot === slot &&
+        a.status === "confirmed",
+    );
+    if (occupied && !editing) {
+      toast.error(t("slotUnavailable"));
+      return;
+    }
+    if (editing) dispatch({ type: "reschedule", id: editing.id, date, slot });
+    else
+      dispatch({
+        type: "appointment",
+        appointment: {
+          id: crypto.randomUUID(),
+          patient: state.patient.name,
+          doctorId: doctor,
+          date,
+          slot,
+          status: "confirmed",
+          mode,
+          risk: 15,
+          reasons: ["Patient-selected slot", "Reminder enabled", "Confirmed in demo"],
+        },
+      });
+    setOpen(false);
+    toast.success(t("bookedToast"));
+  }
+  return (
+    <>
+      <PageHeading
+        title={t("appointments")}
+        subtitle={t("appointmentSub")}
+        action={
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setSlot("12:30 PM");
+              setOpen(true);
+            }}
+          >
+            <CalendarDays />
+            {t("book")}
+          </Button>
+        }
+      />
+      <Section title={t("upcoming")}>
+        {appointments.length === 0 ? (
+          <Empty text={t("noAppointments")} />
+        ) : (
+          appointments.map((a) => {
+            const d = doctors.find((d) => d.id === a.doctorId);
+            return (
+              <div className="list-row" key={a.id}>
+                <Avatar initials={d?.initials} />
+                <div>
+                  <h3>{d?.name}</h3>
+                  <p>
+                    {formatDate(a.date)} · {a.slot} · {a.mode}
+                  </p>
+                  <p>
+                    {d?.department} · {d?.system}
+                  </p>
+                </div>
+                <Status>{t(a.status === "confirmed" ? "confirmed" : "completed")}</Status>
+                <div className="row-actions">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setEditing(a);
+                      setDoctor(a.doctorId);
+                      setDate(a.date);
+                      setSlot(a.slot);
+                      setOpen(true);
+                    }}
+                  >
+                    {t("reschedule")}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setCancelId(a.id)}>
+                    {t("cancel")}
+                  </Button>
+                  <Go view="intake">{t("checkin")}</Go>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </Section>
+      <Note>{t("appointmentPrepare")}</Note>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t(editing ? "reschedule" : "book")}</DialogTitle>
+            <DialogDescription>{t("appointmentSub")}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submit} className="view-stack">
+            <Field label={t("chooseDoctor")}>
+              <select
+                value={doctor}
+                disabled={!!editing}
+                onChange={(e) => setDoctor(e.target.value)}
+              >
+                {doctors.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} · {d.department}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="form-grid">
+              <Field label={t("date")}>
+                <input
+                  type="date"
+                  required
+                  min={demoDate}
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              </Field>
+              <Field label={t("slot")}>
+                <select value={slot} onChange={(e) => setSlot(e.target.value)}>
+                  {[
+                    "09:00 AM",
+                    "09:30 AM",
+                    "10:00 AM",
+                    "10:30 AM",
+                    "11:00 AM",
+                    "11:30 AM",
+                    "12:00 PM",
+                    "12:30 PM",
+                    "02:00 PM",
+                    "03:00 PM",
+                  ].map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label={t("mode")}>
+              <select value={mode} onChange={(e) => setMode(e.target.value)} disabled={!!editing}>
+                <option value="In person">{t("inPerson")}</option>
+                <option value="Teleconsult">{t("tele")}</option>
+              </select>
+            </Field>
+            <Button type="submit">{t(editing ? "save" : "book")}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={cancelId !== null} onOpenChange={() => setCancelId(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("cancelAppointment")}?</DialogTitle>
+            <DialogDescription>{t("autoFill")}</DialogDescription>
+          </DialogHeader>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (cancelId) dispatch({ type: "cancel", id: cancelId });
+              setCancelId(null);
+              toast.success(t("cancelledToast"));
+            }}
+          >
+            {t("cancelAppointment")}
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+const intakeQuestions: TextKey[] = [
+  "complaint",
+  "duration",
+  "symptomSeverity",
+  "allergies",
+  "currentMedicines",
+  "history",
+  "recentChanges",
+  "sleep",
+  "appetite",
+  "concerns",
+];
+export function IntakeView() {
+  const { state, dispatch, t } = useCare();
+  const [answers, setAnswers] = useState<Record<string, string>>({ ...state.intake });
+  const [reports, setReports] = useState(state.reports);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    dispatch({ type: "intake", answers, reports });
+    toast.success(t("intakeSaved"));
+  }
+  return (
+    <>
+      <PageHeading
+        title={t("intake")}
+        subtitle={t("intakeSub")}
+        action={
+          <span className="icon-tile">
+            <ScanLine />
+          </span>
+        }
+      />
+      <div className="two-columns">
+        <Section title={t("rawIntake")}>
+          <form onSubmit={submit}>
+            <div className="form-grid">
+              {intakeQuestions.map((key, i) => (
+                <Field label={`${i + 1}. ${t(key)}`} key={key}>
+                  <input
+                    required={key === "complaint" || key === "duration"}
+                    value={answers[key] ?? ""}
+                    onChange={(e) => setAnswers({ ...answers, [key]: e.target.value })}
+                  />
+                </Field>
+              ))}
+            </div>
+            <div className="form-actions">
+              <Button type="submit">
+                <ScanLine />
+                {t("submitIntake")}
+              </Button>
+            </div>
+          </form>
+        </Section>
+        <div className="view-stack">
+          <Section title={t("uploadReports")}>
+            <Field label={t("upload")}>
+              <input
+                type="file"
+                multiple
+                accept="image/*,.pdf"
+                onChange={(e) =>
+                  setReports([...reports, ...Array.from(e.target.files ?? []).map((f) => f.name)])
+                }
+              />
+            </Field>
+            <p className="small-copy mt-3">{t("uploadMock")}</p>
+            <div className="report-list">
+              {reports.map((r, i) => (
+                <span className="report-chip" key={`${r}-${i}`}>
+                  <FileText size={12} />
+                  {r}
+                </span>
+              ))}
+            </div>
+          </Section>
+          {state.token && (
+            <Section title={t("token")}>
+              <div className="queue-token">
+                <ScanLine size={38} className="mx-auto" />
+                <strong>{t("tokenValue")}</strong>
+                <p>{t("position")}</p>
+                <p>{t("wait")}</p>
+              </div>
+              <p className="small-copy mt-3">{t("intakeSaved")}</p>
+            </Section>
+          )}
+          <Note>{t("secure")}</Note>
+        </div>
+      </div>
+    </>
+  );
+}
+export function ProfileView() {
+  const { state, dispatch, t } = useCare();
+  const [profile, setProfile] = useState<Patient>({ ...state.patient });
+  const fields: (keyof Patient)[] = [
+    "name",
+    "age",
+    "phone",
+    "allergies",
+    "conditions",
+    "routine",
+    "abha",
+  ];
+  const labels: Record<keyof Patient, TextKey> = {
+    name: "patientName",
+    age: "age",
+    phone: "phone",
+    allergies: "allergies",
+    conditions: "conditions",
+    routine: "routine",
+    abha: "abha",
+    helper: "helper",
+  };
+  return (
+    <>
+      <PageHeading title={t("profile")} subtitle={t("profileSub")} />
+      <Section title={state.patient.name}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            dispatch({ type: "profile", profile });
+            toast.success(t("savedToast"));
+          }}
+        >
+          <div className="form-grid">
+            {fields.map((key) => (
+              <Field label={t(labels[key])} key={key}>
+                <input
+                  required={key === "name" || key === "age"}
+                  type={key === "age" ? "number" : "text"}
+                  min={key === "age" ? 1 : undefined}
+                  max={key === "age" ? 120 : undefined}
+                  value={profile[key]}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      [key]: key === "age" ? Number(e.target.value) : e.target.value,
+                    })
+                  }
+                />
+              </Field>
+            ))}
+            <Field label={t("currentMedicines")}>
+              <input
+                disabled
+                value={state.medicines
+                  .filter((m) => m.active)
+                  .map((m) => `${m.name} ${m.dose}`)
+                  .join(", ")}
+              />
+            </Field>
+          </div>
+          <div className="form-actions">
+            <Button type="submit">{t("save")}</Button>
+          </div>
+        </form>
+      </Section>
+    </>
+  );
+}
+export function PrescriptionsView() {
+  const { state, dispatch, t } = useCare();
+  const [explain, setExplain] = useState(false);
+  const [refill, setRefill] = useState("");
+  const [photo, setPhoto] = useState("");
+  const [extracted, setExtracted] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const meds = state.medicines.filter((m) => m.active);
+  const eligible = eligibleRefills(state.medicines);
+  const pending = state.refills.some(
+    (r) => r.medicineId === refill && !["approved", "rejected"].includes(r.status),
+  );
+  return (
+    <>
+      <PageHeading
+        title={t("prescriptions")}
+        subtitle={t("prescriptionSub")}
+        action={
+          <Button variant="outline" onClick={() => setExplain(!explain)}>
+            <MessageCircle />
+            {t("explain")}
+          </Button>
+        }
+      />
+      <div className="view-stack">
+        <Section title={t("prescription")} action={<Status>{t("doctorName")}</Status>}>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  {["drug", "dose", "frequency", "instructions", "durationLabel", "system"].map(
+                    (k) => (
+                      <th key={k}>{t(k as TextKey)}</th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {meds.map((m) => (
+                  <tr key={m.id}>
+                    <td>
+                      <strong>{m.name}</strong>
+                    </td>
+                    <td>{m.dose}</td>
+                    <td>{m.frequency}</td>
+                    <td>{m.timing}</td>
+                    <td>{m.duration}</td>
+                    <td>{m.system}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="small-copy mt-4">{t("doctorIssuedNote")}</p>
+        </Section>
+        {explain && (
+          <Section title={t("explain")}>
+            <p>{t("explained")}</p>
+            <Trust source={t("medicineRecord")} reviewed />
+          </Section>
+        )}
+        <div className="two-columns">
+          <Section title={t("refillRequest")}>
+            <p className="muted-copy mb-4">{t("refillSub")}</p>
+            <Field label={t("drug")}>
+              <select value={refill} onChange={(e) => setRefill(e.target.value)}>
+                <option value="">{t("chooseMedicine")}</option>
+                {eligible.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} · {m.dose}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="form-actions">
+              <Button
+                disabled={!refill || pending}
+                onClick={() => {
+                  dispatch({ type: "refill", medicineId: refill });
+                  toast.success(t("pendingReview"));
+                }}
+              >
+                {t("request")}
+              </Button>
+              {pending && <Status tone="amber">{t("pendingReview")}</Status>}
+            </div>
+            <Note>{t("humanReview")}</Note>
+            {state.refills
+              .filter((r) => r.patient === state.patient.name)
+              .map((r) => (
+                <div className="list-row" key={r.id}>
+                  <div>
+                    <strong>{state.medicines.find((m) => m.id === r.medicineId)?.name}</strong>
+                    <p>{r.reason}</p>
+                  </div>
+                  <Status
+                    tone={
+                      r.status === "approved" ? "green" : r.status === "rejected" ? "red" : "amber"
+                    }
+                  >
+                    {r.status}
+                  </Status>
+                </div>
+              ))}
+          </Section>
+          <Section title={t("photoReader")}>
+            <p className="muted-copy mb-4">{t("photoSub")}</p>
+            <Field label={t("photoChoose")}>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  setPhoto(e.target.files?.[0]?.name ?? "");
+                  setExtracted(false);
+                  setConfirmed(false);
+                }}
+              />
+            </Field>
+            <p className="small-copy mt-3">{t("uploadMock")}</p>
+            <Button
+              className="mt-4"
+              variant="outline"
+              disabled={!photo}
+              onClick={() => setExtracted(true)}
+            >
+              <Upload />
+              {t("extract")}
+            </Button>
+            {extracted && (
+              <>
+                <div className="data-table-wrap mt-4">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{t("drug")}</th>
+                        <th>{t("dose")}</th>
+                        <th>{t("frequency")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Metformin</td>
+                        <td>500 mg</td>
+                        <td>{t("twiceDaily")}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <Trust source={t("mockPhotoSource")} />
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  />
+                  {t("confirmTable")}
+                </label>
+                <Button
+                  disabled={!confirmed}
+                  onClick={() => {
+                    dispatch({ type: "photoConfirm" });
+                    toast.success(t("photoSaved"));
+                  }}
+                >
+                  <Check />
+                  {t("savePhoto")}
+                </Button>
+                {state.photoConfirmed && <Note>{t("photoSaved")}</Note>}
+              </>
+            )}
+          </Section>
+        </div>
+      </div>
+    </>
+  );
+}
+export function MedicinesView() {
+  const { state, dispatch, t } = useCare();
+  const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
+  return (
+    <>
+      <PageHeading title={t("medicines")} subtitle={t("medicineSub")} />
+      <div className="two-columns">
+        <Section title={t("todayMedicines")}>
+          {state.medicines
+            .filter((m) => m.active)
+            .map((m) => (
+              <div key={m.id} className="list-row">
+                <span className="medicine-icon">
+                  <Pill size={20} />
+                </span>
+                <div>
+                  <h3>
+                    {m.name} · {m.dose}
+                  </h3>
+                  <p>
+                    {m.timing} · {m.frequency}
+                  </p>
+                  <p>{m.system}</p>
+                  {m.misses >= 2 && <p className="text-primary">{t("nudge")}</p>}
+                </div>
+                <div className="row-actions">
+                  <Button
+                    size="sm"
+                    variant={m.status === "taken" ? "secondary" : "outline"}
+                    onClick={() => dispatch({ type: "dose", id: m.id, status: "taken" })}
+                  >
+                    <Check />
+                    {t(m.status === "taken" ? "taken" : "markTaken")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => dispatch({ type: "dose", id: m.id, status: "missed" })}
+                  >
+                    {t("markMissed")}
+                    {m.misses > 0 ? ` (${m.misses})` : ""}
+                  </Button>
+                </div>
+              </div>
+            ))}
+        </Section>
+        <Section title={t("reminderPreview")}>
+          <div className="segmented">
+            <Button
+              variant={channel === "whatsapp" ? "default" : "ghost"}
+              onClick={() => setChannel("whatsapp")}
+            >
+              {t("whatsapp")}
+            </Button>
+            <Button
+              variant={channel === "sms" ? "default" : "ghost"}
+              onClick={() => setChannel("sms")}
+            >
+              {t("sms")}
+            </Button>
+          </div>
+          <div className="mock-phone">
+            <strong>{t(channel)}</strong>
+            <div className="mock-message">
+              {t("reminderMessage")}
+              <small>{t("automated")}</small>
+            </div>
+          </div>
+          <Button
+            disabled={!state.consent.reminders}
+            onClick={() => {
+              dispatch({ type: "reminder", channel: "care" });
+              toast.success(t("noSend"));
+            }}
+          >
+            <Send />
+            {t("simulate")}
+          </Button>
+          <p className="small-copy mt-3">{t("noSend")}</p>
+          {!state.consent.reminders && <Note>{t("reminderOff")}</Note>}
+        </Section>
+      </div>
+    </>
+  );
+}
+export function FollowupView() {
+  const { state, dispatch, t } = useCare();
+  const [missed, setMissed] = useState(false);
+  const reasons: { label: TextKey; value: string }[] = [
+    { label: "feelingFine", value: "feeling fine" },
+    { label: "tooFar", value: "too far" },
+    { label: "cost", value: "cost" },
+    { label: "forgot", value: "forgot" },
+    { label: "unwell", value: "unwell" },
+  ];
+  return (
+    <>
+      <PageHeading title={t("followup")} subtitle={t("followupSub")} />
+      <div className="two-columns">
+        <Section title={t("nextFollowup")} action={<Status>{t("scheduled")}</Status>}>
+          <div className="list-row">
+            <span className="icon-tile">
+              <CalendarDays />
+            </span>
+            <div>
+              <h3>{t("followupDate")}</h3>
+              <p>
+                {t("doctorName")} · {t("inPerson")}
+              </p>
+            </div>
+          </div>
+          <Note>{t("reminder48")}</Note>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setMissed(true);
+              dispatch({ type: "followup", status: "missed" });
+            }}
+          >
+            {t("simulateMiss")}
+          </Button>
+          {missed && (
+            <div className="mt-5">
+              <h3>{t("whyMissed")}</h3>
+              <div className="row-actions mt-3">
+                {reasons.map((r) => (
+                  <Button
+                    variant={state.followup === r.value ? "default" : "outline"}
+                    key={r.value}
+                    onClick={() => dispatch({ type: "followup", status: r.value })}
+                  >
+                    {t(r.label)}
+                  </Button>
+                ))}
+              </div>
+              {state.followup === "feeling fine" ? (
+                <Note>{t("fineFollowup")}</Note>
+              ) : (
+                state.followup !== "missed" && <Note>{t("routedTask")}</Note>
+              )}
+              <Go view="appointments">{t("reschedule")}</Go>
+            </div>
+          )}
+        </Section>
+        <Section title={t("weekCheck")}>
+          <span className="icon-tile mb-4">
+            <HeartHandshake />
+          </span>
+          <h3>{t("howFeeling")}</h3>
+          <div className="row-actions mt-5">
+            <Button
+              variant={state.checkin === "fine" ? "default" : "outline"}
+              onClick={() => dispatch({ type: "checkin", status: "fine" })}
+            >
+              {t("fine")}
+            </Button>
+            <Button
+              variant={state.checkin === "unwell" ? "default" : "outline"}
+              onClick={() => dispatch({ type: "checkin", status: "unwell" })}
+            >
+              {t("unwell")}
+            </Button>
+          </div>
+          {state.checkin !== "pending" && (
+            <Note>{state.checkin === "unwell" ? t("routedTask") : t("checkinThanks")}</Note>
+          )}
+          <div className="safe-footnote">
+            <ShieldCheck size={14} />
+            {t("noOffers")}
+          </div>
+        </Section>
+      </div>
+    </>
+  );
+}
+export function ConsentView() {
+  const { state, dispatch, t } = useCare();
+  const rows: { key: ConsentKey; title: TextKey; desc: TextKey }[] = [
+    { key: "reminders", title: "remindersConsent", desc: "remindersDescription" },
+    { key: "recording", title: "recordingConsent", desc: "recordingDescription" },
+    { key: "careTeam", title: "careTeamConsent", desc: "careTeamDescription" },
+    { key: "pharmacy", title: "pharmacyConsent", desc: "pharmacyDescription" },
+    { key: "family", title: "familyConsent", desc: "familyConsentDescription" },
+  ];
+  return (
+    <>
+      <PageHeading title={t("consent")} subtitle={t("consentSub")} />
+      <Section title={t("privacyNote")}>
+        {rows.map((r) => (
+          <div className="consent-row" key={r.key}>
+            <div>
+              <h3 id={`consent-${r.key}`}>{t(r.title)}</h3>
+              <p>{t(r.desc)}</p>
+            </div>
+            <Switch
+              aria-labelledby={`consent-${r.key}`}
+              checked={state.consent[r.key]}
+              onCheckedChange={(value) => {
+                dispatch({ type: "consent", key: r.key, value });
+                toast.success(t("savedToast"));
+              }}
+            />
+          </div>
+        ))}
+      </Section>
+      <Note>{t("consentSub")}</Note>
+    </>
+  );
+}
+export function FamilyView() {
+  const { state, dispatch, t } = useCare();
+  const [name, setName] = useState(state.patient.helper);
+  return (
+    <>
+      <PageHeading title={t("family")} subtitle={t("familySub")} />
+      <Section title={t("family")}>
+        <p className="muted-copy mb-5">{t("familyDescription")}</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            dispatch({ type: "profile", profile: { ...state.patient, helper: name } });
+            toast.success(t("savedToast"));
+          }}
+        >
+          <Field label={t("helper")}>
+            <input required value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <div className="form-actions">
+            <Button disabled={!state.consent.family} type="submit">
+              {t("save")}
+            </Button>
+            <Go view="consent">{t("manageConsent")}</Go>
+          </div>
+        </form>
+        <Note>{t(state.consent.family ? "familyEnabled" : "familyDisabled")}</Note>
+      </Section>
+    </>
+  );
+}
+export function PrivacyView() {
+  const { state, dispatch, t } = useCare();
+  const [confirm, setConfirm] = useState(false);
+  function exportData() {
+    const data = {
+      patient: state.patient,
+      consent: state.consent,
+      medicines: state.medicines,
+      appointments: state.appointments.filter((a) => a.patient === state.patient.name),
+      refills: state.refills.filter((r) => r.patient === state.patient.name),
+      intake: state.intake,
+      reports: state.reports,
+    };
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "careloop-demo-data.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    dispatch({ type: "log", message: "Patient exported demo data" });
+  }
+  return (
+    <>
+      <PageHeading title={t("privacy")} subtitle={t("privacySub")} />
+      <Section title={t("privacyNote")}>
+        <div className="privacy-card">
+          <h3>{t("exportData")}</h3>
+          <p>{t("exportNote")}</p>
+          <Button variant="outline" onClick={exportData}>
+            <Download />
+            {t("download")}
+          </Button>
+        </div>
+        <div className="privacy-card">
+          <h3>{t("deleteData")}</h3>
+          <p>{t("deleteDescription")}</p>
+          <Button variant="destructive" onClick={() => setConfirm(true)}>
+            <Trash2 />
+            {t("delete")}
+          </Button>
+        </div>
+      </Section>
+      <Dialog open={confirm} onOpenChange={setConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("deleteConfirm")}</DialogTitle>
+            <DialogDescription>{t("deleteDescription")}</DialogDescription>
+          </DialogHeader>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              dispatch({ type: "delete" });
+              setConfirm(false);
+              toast.success(t("deletedToast"));
+            }}
+          >
+            <Trash2 />
+            {t("delete")}
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+interface ChatMessage {
+  text: string;
+  user: boolean;
+  source?: string;
+  emergency?: boolean;
+}
+export function AssistantView({ symptom = false }: { symptom?: boolean }) {
+  const { state, dispatch, t } = useCare();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  function send(text: string) {
+    if (!text.trim()) return;
+    const response = assistantReply(text);
+    const answer =
+      symptom && !response.emergency ? t("departmentSuggest") : t(response.key as TextKey);
+    setMessages([
+      ...messages,
+      { text, user: true },
+      {
+        text: answer,
+        user: false,
+        source: symptom && !response.emergency ? t("departmentSource") : response.source,
+        emergency: response.emergency,
+      },
+    ]);
+    setInput("");
+    dispatch({
+      type: "log",
+      message: response.emergency
+        ? "Emergency-care warning shown; no diagnosis"
+        : "Scripted assistant answered with source citation",
+    });
+  }
+  return (
+    <>
+      <PageHeading
+        title={t(symptom ? "symptoms" : "assistant")}
+        subtitle={t(symptom ? "symptomSub" : "assistantSub")}
+      />
+      <Section title={t("hospital")} action={<Status>{t("automatedLabel")}</Status>}>
+        <Note>
+          {t("automated")} {t("safety")}
+        </Note>
+        {!symptom && (
+          <div className="chat-suggestions">
+            {(["hoursQuestion", "prepareQuestion", "departmentQuestion"] as TextKey[]).map(
+              (key) => (
+                <Button variant="outline" key={key} onClick={() => send(t(key))}>
+                  {t(key)}
+                </Button>
+              ),
+            )}
+          </div>
+        )}
+        <div className="chat-area">
+          {messages.length === 0 && (
+            <div className="chat-bubble">{t(symptom ? "symptomSub" : "assistantReady")}</div>
+          )}
+          {messages.map((m, i) => (
+            <div
+              className={`chat-bubble ${m.user ? "chat-user" : ""} ${m.emergency ? "chat-emergency" : ""}`}
+              key={i}
+            >
+              {m.text}
+              {m.source && <Trust source={m.source} />}
+            </div>
+          ))}
+        </div>
+        <form
+          className="chat-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+        >
+          <input
+            className="care-input"
+            aria-label={t(symptom ? "symptomPlaceholder" : "chatPlaceholder")}
+            placeholder={t(symptom ? "symptomPlaceholder" : "chatPlaceholder")}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
+          <Button disabled={!input.trim()} type="submit" aria-label={t("send")}>
+            <Send />
+            {t("send")}
+          </Button>
+        </form>
+      </Section>
+      <Note>
+        {t("humanHelp")}: {state.patient.phone || "+91 80 4000 1200"}
+      </Note>
+    </>
+  );
+}
