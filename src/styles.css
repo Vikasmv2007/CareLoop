@@ -202,50 +202,52 @@
   --overlay: oklch(0.22 0.023 180 / 0.4);
   --shadow-soft: 0 3px 12px oklch(0.25 0.03 180 / 0.035);
 }
-* {
-  letter-spacing: 0;
-}
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: 14px;
-  -webkit-font-smoothing: antialiased;
-}
-button,
-a,
-input,
-select,
-textarea {
-  -webkit-tap-highlight-color: transparent;
-}
-button {
-  font-family: inherit;
-}
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-a {
-  text-decoration: none;
-}
-h1 {
-  font-size: 30px;
-  line-height: 1.35;
-  font-weight: 650;
-}
-h2 {
-  font-size: 17px;
-  line-height: 1.4;
-  font-weight: 650;
-}
-h3 {
-  font-size: 16px;
-  font-weight: 650;
-}
-p {
-  line-height: 1.65;
+@layer base {
+  * {
+    letter-spacing: 0;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    font-family: inherit;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  a {
+    text-decoration: none;
+  }
+  h1 {
+    font-size: 30px;
+    line-height: 1.35;
+    font-weight: 650;
+  }
+  h2 {
+    font-size: 17px;
+    line-height: 1.4;
+    font-weight: 650;
+  }
+  h3 {
+    font-size: 16px;
+    font-weight: 650;
+  }
+  p {
+    line-height: 1.65;
+  }
 }
 .app-shell {
   display: flex;

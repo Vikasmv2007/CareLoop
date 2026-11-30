@@ -43,6 +43,7 @@ import { useCare } from "@/lib/careloop/store";
 import { roleViews, type Role } from "@/lib/careloop/data";
 import { en, type Language, type TextKey } from "@/lib/careloop/translations";
 import { Avatar } from "./shared";
+import { LoginScreen } from "./login-screen";
 const icons: Record<string, typeof Activity> = {
   overview: LayoutDashboard,
   appointments: CalendarDays,
@@ -141,41 +142,7 @@ export function CareShell({ children }: { children: ReactNode }) {
           : role === "pharmacist"
             ? "SD"
             : "GU";
-  const login = (
-    <div className="demo-login">
-      <Brand />
-      <h1>{t("loginTitle")}</h1>
-      <p>{t("loginSubtitle")}</p>
-      <div className="role-list">
-        {roles.map((r) => {
-          const Icon = roleIcons[r];
-          return (
-            <Button className="role-choice" variant="outline" key={r} onClick={() => changeRole(r)}>
-              <span className="icon-tile">
-                <Icon />
-              </span>
-              <span>
-                <strong>{t(r)}</strong>
-                <small>{t(roleDescriptions[r])}</small>
-              </span>
-              <ArrowUpRight />
-            </Button>
-          );
-        })}
-      </div>
-      <p className="login-note">{t("roleNote")}</p>
-    </div>
-  );
-  if (!role)
-    return (
-      <div className="login-screen">
-        <div className="demo-banner">
-          <ShieldCheck size={14} />
-          {t("demo")}
-        </div>
-        {login}
-      </div>
-    );
+  if (!role) return <LoginScreen onSelectRole={changeRole} />;
   const nav = roleViews[role];
   const settings = ["family", "consent", "profile", "privacy", "coming-soon"];
   return (

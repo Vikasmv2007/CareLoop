@@ -128,7 +128,7 @@ export const doctors: Doctor[] = [
 ];
 export const demoDate = "2026-11-30";
 export const initialState: CareState = {
-  role: "patient",
+  role: null,
   patient: {
     name: "Ananya Sharma",
     age: 34,

@@ -16,7 +16,8 @@ import {
 import { translations } from "./translations";
 const fresh = () => structuredClone(initialState);
 describe("CareLoop demo care rules", () => {
-  it("keeps each of the five demo roles inside its own workspace", () => {
+  it("starts on the login screen (role: null) and keeps each of the five demo roles inside its own workspace", () => {
+    expect(initialState.role).toBeNull();
     const roles: Role[] = ["patient", "doctor", "admin", "pharmacist", "walkin"];
     for (const role of roles) expect(canAccess(role, "overview")).toBe(true);
     expect(canAccess("patient", "audit")).toBe(false);
