@@ -67,6 +67,18 @@ export default defineConfig(
         },
         plugins: [spaFallback404Plugin()],
         vite: {
+          server: {
+            proxy: {
+              "/api": {
+                target: process.env["VITE_API_TARGET"] || "http://localhost:8080",
+                changeOrigin: true,
+              },
+              "/actuator": {
+                target: process.env["VITE_API_TARGET"] || "http://localhost:8080",
+                changeOrigin: true,
+              },
+            },
+          },
           environments: {
             client: {
               build: {

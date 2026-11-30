@@ -128,7 +128,7 @@ export function Avatar({
 }
 export function ComingSoon() {
   const { state, t } = useCare();
-  const items: { key: TextKey; desc: TextKey; target?: string; location: string }[] = [
+  const items: { key: TextKey; desc: TextKey; target?: string | undefined; location: string }[] = [
     {
       key: "voice",
       desc: "voiceSub",

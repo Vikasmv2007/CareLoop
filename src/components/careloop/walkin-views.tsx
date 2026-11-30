@@ -3,13 +3,13 @@ import { CalendarDays, ShieldCheck, Stethoscope, MapPin, Send } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
-import { doctors, demoDate } from "@/lib/careloop/data";
+import { doctors, demoDate, scoreMissedVisitRisk } from "@/lib/careloop/data";
 import { PageHeading, Section, Field, Note, Status, Go } from "./shared";
 export function RegisterView() {
   const { state, dispatch, t } = useCare();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(state.walkinGuestName);
   const [identity, setIdentity] = useState("");
-  const [consent, setConsent] = useState(false);
+  const [consent, setConsent] = useState(state.walkinRegistered);
   return (
     <>
       <PageHeading title={t("register")} subtitle={t("registerSub")} />
@@ -18,11 +18,7 @@ export function RegisterView() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!consent) return;
-            dispatch({ type: "register" });
-            dispatch({
-              type: "log",
-              message: `Mock walk-in identity consent confirmed for ${name}; identity not stored`,
-            });
+            dispatch({ type: "register", name });
             toast.success(t("verified"));
           }}
         >
@@ -54,7 +50,8 @@ export function RegisterView() {
         </form>
         {state.walkinRegistered && (
           <Note>
-            {t("verified")} <Go view="teleconsult">{t("bookTele")}</Go>
+            {t("verified")} · {state.walkinGuestName || "Guest"}{" "}
+            <Go view="teleconsult">{t("bookTele")}</Go>
           </Note>
         )}
       </Section>
@@ -67,6 +64,7 @@ export function TeleconsultView() {
   const [date, setDate] = useState(demoDate);
   const [slot, setSlot] = useState("03:00 PM");
   const [booked, setBooked] = useState(false);
+  const guestName = state.walkinGuestName || "Walk-in demo patient";
   return (
     <>
       <PageHeading title={t("teleconsult")} subtitle={t("teleSub")} />
@@ -76,22 +74,36 @@ export function TeleconsultView() {
             onSubmit={(e) => {
               e.preventDefault();
               if (!state.walkinRegistered) return;
+              const occupied = state.appointments.some(
+                (a) =>
+                  a.doctorId === doctor &&
+                  a.date === date &&
+                  a.slot === slot &&
+                  a.status === "confirmed",
+              );
+              if (occupied) {
+                toast.error(t("slotUnavailable"));
+                return;
+              }
+              const assessed = scoreMissedVisitRisk({
+                priorMissedVisits: 0,
+                remindersEnabled: state.consent.reminders,
+                mode: "Teleconsult",
+                distanceKm: 5,
+                leadDays: 0,
+              });
               dispatch({
                 type: "appointment",
                 appointment: {
                   id: crypto.randomUUID(),
-                  patient: "Walk-in demo patient",
+                  patient: guestName,
                   doctorId: doctor,
                   date,
                   slot,
                   status: "confirmed",
                   mode: "Teleconsult",
-                  risk: 10,
-                  reasons: [
-                    "Identity checked in demo",
-                    "Patient-selected time",
-                    "Human registered doctor",
-                  ],
+                  risk: assessed.score,
+                  reasons: assessed.topReasons,
                 },
               });
               setBooked(true);
@@ -141,7 +153,7 @@ export function TeleconsultView() {
           )}
           {booked && (
             <Note>
-              {t("bookedToast")} <Go view="consult">{t("consult")}</Go>
+              {t("bookedToast")} ({guestName}) <Go view="consult">{t("consult")}</Go>
             </Note>
           )}
         </Section>

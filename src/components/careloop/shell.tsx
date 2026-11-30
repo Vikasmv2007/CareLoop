@@ -30,6 +30,7 @@ import {
   UserRoundCheck,
   Send,
   Globe2,
+  BarChart3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,6 +68,7 @@ const icons: Record<string, typeof Activity> = {
   tasks: ClipboardList,
   approvals: ShieldCheck,
   permissions: ShieldCheck,
+  evaluation: BarChart3,
   reminders: Bell,
   billing: FileText,
   audit: FileText,
@@ -107,7 +109,8 @@ export function Brand() {
   );
 }
 export function CareShell({ children }: { children: ReactNode }) {
-  const { state, dispatch, t, language, setLanguage } = useCare();
+  const { state, dispatch, t, language, setLanguage, sessionMode, authUserEmail, signOutSession } =
+    useCare();
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [roleDialog, setRoleDialog] = useState(false);
@@ -315,13 +318,32 @@ export function CareShell({ children }: { children: ReactNode }) {
         </header>
         <div className="demo-banner">
           <ShieldCheck size={14} />
-          <span>{t("demo")}</span>
+          <span>
+            {sessionMode === "backend"
+              ? `Live Spring Boot API · PostgreSQL (${authUserEmail ?? role})`
+              : t("demo")}
+          </span>
           <span className="banner-divider">·</span>
-          <span className="banner-note">{t("secure")}</span>
-          <Button variant="ghost" size="sm" onClick={() => setRoleDialog(true)}>
-            {t("switchRole")}
-            <ArrowUpRight size={13} />
-          </Button>
+          <span className="banner-note">
+            {sessionMode === "backend" ? "In-memory JWT + HttpOnly refresh cookie" : t("secure")}
+          </span>
+          {sessionMode === "demo" ? (
+            <Button variant="ghost" size="sm" onClick={() => setRoleDialog(true)}>
+              {t("switchRole")}
+              <ArrowUpRight size={13} />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void signOutSession().then(() => router.navigate({ to: "/" }));
+              }}
+            >
+              <LogOut size={13} />
+              {t("signOut")}
+            </Button>
+          )}
         </div>
         <main className="page-content">{children}</main>
         <footer className="app-footer">
@@ -366,9 +388,8 @@ export function CareShell({ children }: { children: ReactNode }) {
           <Button
             variant="ghost"
             onClick={() => {
-              dispatch({ type: "role", role: null });
               setRoleDialog(false);
-              router.navigate({ to: "/" });
+              void signOutSession().then(() => router.navigate({ to: "/" }));
             }}
           >
             <LogOut />

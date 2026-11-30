@@ -3,8 +3,10 @@ import {
   Activity,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   CalendarDays,
   CheckCircle2,
+  Database,
   Eye,
   EyeOff,
   FileCheck2,
@@ -12,10 +14,13 @@ import {
   Hospital,
   Lock,
   Pill,
+  RefreshCw,
   ShieldCheck,
   Stethoscope,
   UserRoundCheck,
 } from "lucide-react";
+import { useRouter } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
 import type { Role } from "@/lib/careloop/data";
@@ -42,12 +47,32 @@ const roleIcons: Record<Role, typeof Activity> = {
   walkin: UserRoundCheck,
 };
 
-const rolePresets: Record<Role, { persona: string; email: string }> = {
-  patient: { persona: "Ananya Sharma", email: "ananya.sharma@careloop.demo" },
-  doctor: { persona: "Dr. Meera Krishnan · Allopathy", email: "meera.krishnan@careloop.demo" },
-  admin: { persona: "Nisha Rao · Reception & Ops", email: "nisha.rao@careloop.demo" },
-  pharmacist: { persona: "Sanjay Desai · Pharmacy", email: "sanjay.desai@careloop.demo" },
-  walkin: { persona: "Guest Check-in", email: "walkin.guest@careloop.demo" },
+const rolePresets: Record<Role, { persona: string; email: string; backendEmail: string }> = {
+  patient: {
+    persona: "Ananya Sharma",
+    email: "ananya.sharma@careloop.demo",
+    backendEmail: "patient@careloop.local",
+  },
+  doctor: {
+    persona: "Dr. Meera Krishnan · Allopathy",
+    email: "meera.krishnan@careloop.demo",
+    backendEmail: "doctor@careloop.local",
+  },
+  admin: {
+    persona: "Nisha Rao · Reception & Ops",
+    email: "nisha.rao@careloop.demo",
+    backendEmail: "admin@careloop.local",
+  },
+  pharmacist: {
+    persona: "Sanjay Desai · Pharmacy",
+    email: "sanjay.desai@careloop.demo",
+    backendEmail: "pharmacist@careloop.local",
+  },
+  walkin: {
+    persona: "Guest Check-in",
+    email: "walkin.guest@careloop.demo",
+    backendEmail: "walkin@careloop.local",
+  },
 };
 
 const journeyStages = [
@@ -110,11 +135,25 @@ const journeyStages = [
 ];
 
 export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
-  const { t, language, setLanguage } = useCare();
+  const {
+    t,
+    language,
+    setLanguage,
+    backendOnline,
+    backendStatus,
+    checkBackend,
+    signInWithBackend,
+    registerWithBackend,
+  } = useCare();
+  const router = useRouter();
   const [authMode, setAuthMode] = useState<"quick" | "credentials">("quick");
+  const [useBackendApi, setUseBackendApi] = useState<boolean>(false);
+  const [backendAction, setBackendAction] = useState<"login" | "register">("login");
   const [selectedRole, setSelectedRole] = useState<Role>("patient");
   const [email, setEmail] = useState(rolePresets.patient.email);
   const [password, setPassword] = useState("CareLoop@2026");
+  const [fullName, setFullName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [activeStage, setActiveStage] = useState(journeyStages[0]!.id);
@@ -124,20 +163,60 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
 
   const currentStage = journeyStages.find((s) => s.id === activeStage) ?? journeyStages[0]!;
 
-  function selectPreset(role: Role) {
+  function selectPreset(role: Role, backend = useBackendApi) {
     setSelectedRole(role);
-    setEmail(rolePresets[role].email);
+    setEmail(backend ? rolePresets[role].backendEmail : rolePresets[role].email);
+    if (backend) setPassword("Password123!");
     setError("");
   }
 
-  function handleCredentialSubmit(e: FormEvent) {
+  function switchConnectionMode(backend: boolean) {
+    setUseBackendApi(backend);
+    setError("");
+    setEmail(backend ? rolePresets[selectedRole].backendEmail : rolePresets[selectedRole].email);
+    setPassword(backend ? "Password123!" : "CareLoop@2026");
+  }
+
+  async function handleCredentialSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!email.trim() || password.trim().length < 6) {
-      setError(t("loginInvalidCreds"));
+    if (!email.trim() || password.trim().length < (useBackendApi ? 8 : 6)) {
+      setError(
+        useBackendApi
+          ? "Enter a valid email and password (minimum 8 characters for Spring Boot)."
+          : t("loginInvalidCreds"),
+      );
       return;
     }
+
+    if (!useBackendApi) {
+      setError("");
+      onSelectRole(selectedRole);
+      return;
+    }
+
+    setSubmitting(true);
     setError("");
-    onSelectRole(selectedRole);
+    try {
+      const authedRole =
+        backendAction === "register"
+          ? await registerWithBackend({
+              email,
+              password,
+              role: selectedRole,
+              name: fullName.trim() || "CareLoop Patient",
+            })
+          : await signInWithBackend(email, password);
+      toast.success(`Authenticated with Spring Boot (${authedRole})`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Authentication failed";
+      setError(
+        backendOnline === false
+          ? `Spring Boot backend is unreachable (${backendStatus}). Start PostgreSQL + mvn spring-boot:run or switch to Offline Demo mode.`
+          : msg,
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -405,17 +484,94 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                   })}
                 </div>
               ) : (
-                <form onSubmit={handleCredentialSubmit} className="space-y-4">
+                <form onSubmit={(e) => void handleCredentialSubmit(e)} className="space-y-4">
+                  <div className="rounded-lg border border-border bg-secondary/30 p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                        <Database size={14} className="text-primary" />
+                        {useBackendApi
+                          ? "Spring Boot API · PostgreSQL"
+                          : "Offline Demo Credentials"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void checkBackend()}
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        <RefreshCw size={11} />
+                        {backendOnline ? "Backend UP" : "Backend offline"}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-muted">
+                      <button
+                        type="button"
+                        onClick={() => switchConnectionMode(false)}
+                        className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors ${
+                          !useBackendApi
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Demo Session (Offline)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => switchConnectionMode(true)}
+                        className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors ${
+                          useBackendApi
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Live Spring Boot API
+                      </button>
+                    </div>
+                  </div>
+
+                  {useBackendApi && (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="inline-flex gap-1 p-0.5 rounded-md bg-muted">
+                        <button
+                          type="button"
+                          onClick={() => setBackendAction("login")}
+                          className={`px-2.5 py-1 rounded text-xs font-medium ${
+                            backendAction === "login"
+                              ? "bg-card text-foreground shadow-xs"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          Sign in
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBackendAction("register")}
+                          className={`px-2.5 py-1 rounded text-xs font-medium ${
+                            backendAction === "register"
+                              ? "bg-card text-foreground shadow-xs"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          Register account
+                        </button>
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">
+                        Seed pw: Password123!
+                      </span>
+                    </div>
+                  )}
+
                   <div>
                     <span className="block text-xs font-medium text-muted-foreground mb-2">
-                      {t("loginSubtitle")}
+                      {useBackendApi && backendAction === "login"
+                        ? "Fill seeded Spring Boot account"
+                        : t("loginSubtitle")}
                     </span>
                     <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                       {roles.map((r) => (
                         <button
                           key={r}
                           type="button"
-                          onClick={() => selectPreset(r)}
+                          onClick={() => selectPreset(r, useBackendApi)}
                           className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate ${
                             selectedRole === r
                               ? "bg-secondary border-primary text-primary"
@@ -432,6 +588,19 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                     </div>
                   </div>
 
+                  {useBackendApi && backendAction === "register" && (
+                    <label className="care-field">
+                      <span>{t("patientName")}</span>
+                      <input
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Full name"
+                      />
+                    </label>
+                  )}
+
                   <label className="care-field">
                     <span>{t("loginEmailLabel")}</span>
                     <input
@@ -439,7 +608,7 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                       autoComplete="username"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@careloop.demo"
+                      placeholder={useBackendApi ? "patient@careloop.local" : "name@careloop.demo"}
                     />
                   </label>
 
@@ -470,9 +639,17 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                     </p>
                   )}
 
-                  <Button type="submit" className="w-full h-11 text-sm font-semibold">
+                  <Button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full h-11 text-sm font-semibold"
+                  >
                     <Lock size={15} />
-                    {t("loginSignInButton")} · {t(selectedRole)}
+                    {submitting
+                      ? "Connecting..."
+                      : useBackendApi
+                        ? `${backendAction === "register" ? "Register & sign in" : "Sign in via Spring Boot"}`
+                        : `${t("loginSignInButton")} · ${t(selectedRole)}`}
                   </Button>
                 </form>
               )}
@@ -714,8 +891,18 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="outline" onClick={() => onSelectRole("admin")}>
-                  Open Admin & Safety Suite
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    onSelectRole("admin");
+                    void router.navigate({
+                      to: "/workspace/$view",
+                      params: { view: "evaluation" },
+                    });
+                  }}
+                >
+                  <BarChart3 size={16} />
+                  Open Model & RAG Evaluation
                 </Button>
                 <Button onClick={() => onSelectRole("patient")}>
                   {t("loginQuickPatient")}

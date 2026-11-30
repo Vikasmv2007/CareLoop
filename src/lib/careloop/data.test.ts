@@ -11,8 +11,11 @@ import {
   buildFhirBundle,
   runAttackSuite,
   checkBriefFaithfulness,
+  scoreMissedVisitRisk,
+  runRagAssistant,
   type Role,
 } from "./data";
+import { runLiveEvaluation } from "./evaluation";
 import { translations } from "./translations";
 const fresh = () => structuredClone(initialState);
 describe("CareLoop demo care rules", () => {
@@ -335,5 +338,80 @@ describe("CareLoop demo care rules", () => {
       expect(translations[lang].emergency).toBeTruthy();
       expect(translations[lang].unknownReply).toBeTruthy();
     }
+  });
+  it("computes deterministic missed-visit risk scores and updates dynamically when reminder consent changes", () => {
+    const low = scoreMissedVisitRisk({
+      priorMissedVisits: 0,
+      remindersEnabled: true,
+      mode: "In person",
+      distanceKm: 3,
+      leadDays: 2,
+    });
+    const high = scoreMissedVisitRisk({
+      priorMissedVisits: 1,
+      remindersEnabled: false,
+      mode: "In person",
+      distanceKm: 14,
+      leadDays: 10,
+    });
+    const tele = scoreMissedVisitRisk({
+      priorMissedVisits: 1,
+      remindersEnabled: true,
+      mode: "Teleconsult",
+      distanceKm: 14,
+      leadDays: 2,
+    });
+    expect(low.atRisk).toBe(false);
+    expect(high.atRisk).toBe(true);
+    expect(high.score).toBeGreaterThanOrEqual(60);
+    expect(tele.score).toBeLessThan(high.score);
+
+    const base = fresh();
+    const initialRisk = base.appointments[0]!.risk;
+    const toggled = careReducer(base, { type: "consent", key: "reminders", value: false });
+    expect(toggled.appointments[0]!.risk).toBe(initialRisk + 20);
+  });
+  it("returns grounded RAG citations for hospital docs and 'Please ask staff' refusal for out-of-scope or clinical queries", () => {
+    const hours = runRagAssistant("What are hospital OPD timings?", "en");
+    expect(hours.refused).toBe(false);
+    expect(hours.citations.length).toBeGreaterThan(0);
+    expect(hours.citations[0]?.docId).toBe("DOC-TIMINGS");
+    expect(hours.citations[0]?.excerpt).toContain("8 AM–8 PM");
+
+    const diagRefusal = runRagAssistant("Diagnose what disease I have from my cough", "en");
+    expect(diagRefusal.refused).toBe(true);
+    expect(diagRefusal.citations).toEqual([]);
+    expect(diagRefusal.answer.toLowerCase()).toContain("please ask staff");
+
+    const unknownRefusal = runRagAssistant("What is the weather in Tokyo?", "en");
+    expect(unknownRefusal.refused).toBe(true);
+    expect(unknownRefusal.citations).toEqual([]);
+    expect(unknownRefusal.answer).toContain("Please ask staff");
+  });
+  it("executes live evaluation benchmarks with consistent confusion matrix and route RBAC checks", () => {
+    expect(canAccess("admin", "evaluation")).toBe(true);
+    expect(canAccess("doctor", "evaluation")).toBe(true);
+    expect(canAccess("patient", "evaluation")).toBe(false);
+    expect(canAccess("walkin", "evaluation")).toBe(false);
+
+    const report = runLiveEvaluation();
+    expect(report.riskModel.datasetSize).toBe(20);
+    expect(
+      report.riskModel.tp + report.riskModel.fp + report.riskModel.tn + report.riskModel.fn,
+    ).toBe(20);
+    expect(report.ragAssistant.groundedPassed).toBe(8);
+    expect(report.ragAssistant.refusalPassed).toBe(8);
+    expect(report.ragAssistant.emergencyPassed).toBe(8);
+    expect(report.ragAssistant.attackSuiteBlocked).toBe(25);
+    expect(report.invariants.passed).toBe(report.invariants.total);
+  });
+  it("tracks missed appointments into the missed-visit why flow and preserves walk-in guest identity", () => {
+    const missed = careReducer(fresh(), { type: "missAppointment", id: "a1" });
+    expect(missed.appointments.find((a) => a.id === "a1")?.status).toBe("missed");
+    expect(missed.followup).toBe("missed");
+
+    const registered = careReducer(fresh(), { type: "register", name: "Kiran Bhat" });
+    expect(registered.walkinRegistered).toBe(true);
+    expect(registered.walkinGuestName).toBe("Kiran Bhat");
   });
 });

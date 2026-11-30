@@ -1,3 +1,32 @@
+import {
+  scoreMissedVisitRisk,
+  RISK_AT_RISK_THRESHOLD,
+  runRagAssistant,
+  retrieveKnowledgeDocs,
+  HOSPITAL_KNOWLEDGE_DOCS,
+  emergencyWords,
+  injectionPattern,
+  clinicalRefusalPattern,
+  type RiskInput,
+  type RiskAssessment,
+  type RiskFactor,
+  type KnowledgeDocument,
+  type RagCitation,
+  type RagResult,
+} from "./models";
+
+export {
+  scoreMissedVisitRisk,
+  RISK_AT_RISK_THRESHOLD,
+  runRagAssistant,
+  retrieveKnowledgeDocs,
+  HOSPITAL_KNOWLEDGE_DOCS,
+  emergencyWords,
+  injectionPattern,
+  clinicalRefusalPattern,
+};
+export type { RiskInput, RiskAssessment, RiskFactor, KnowledgeDocument, RagCitation, RagResult };
+
 export type Role = "patient" | "doctor" | "admin" | "pharmacist" | "walkin";
 export type System = "Allopathy" | "Ayurveda";
 export type ConsentKey = "reminders" | "recording" | "careTeam" | "pharmacy" | "family";
@@ -101,6 +130,7 @@ export interface CareState {
   reminders: number;
   photoConfirmed: boolean;
   walkinRegistered: boolean;
+  walkinGuestName: string;
   consultComplete: boolean;
 }
 export const doctors: Doctor[] = [
@@ -207,52 +237,84 @@ export const initialState: CareState = {
       misses: 0,
     },
   ],
-  appointments: [
-    {
-      id: "a1",
-      patient: "Ananya Sharma",
-      doctorId: "meera",
-      date: demoDate,
-      slot: "10:30 AM",
-      status: "confirmed",
+  appointments: (() => {
+    const r1 = scoreMissedVisitRisk({
+      priorMissedVisits: 0,
+      remindersEnabled: true,
       mode: "In person",
-      risk: 18,
-      reasons: ["First follow-up", "Reminders enabled", "Nearby residence"],
-    },
-    {
-      id: "a2",
-      patient: "Ramesh Gowda",
-      doctorId: "arjun",
-      date: demoDate,
-      slot: "11:00 AM",
-      status: "confirmed",
+      distanceKm: 3,
+      leadDays: 2,
+    });
+    const r2 = scoreMissedVisitRisk({
+      priorMissedVisits: 1,
+      remindersEnabled: true,
       mode: "In person",
-      risk: 76,
-      reasons: ["Long travel distance", "Previous missed visit", "Transport unavailable"],
-    },
-    {
-      id: "a3",
-      patient: "Lakshmi Nair",
-      doctorId: "meera",
-      date: demoDate,
-      slot: "11:30 AM",
-      status: "confirmed",
+      distanceKm: 14,
+      leadDays: 10,
+      reminderUnconfirmed: true,
+    });
+    const r3 = scoreMissedVisitRisk({
+      priorMissedVisits: 1,
+      remindersEnabled: false,
       mode: "In person",
-      risk: 64,
-      reasons: ["Previous missed visit", "Cost concern", "Reminder not read"],
-    },
-    {
-      id: "a4",
-      patient: "Suresh Patil",
-      doctorId: "kavya",
-      date: demoDate,
-      slot: "12:00 PM",
-      status: "confirmed",
+      distanceKm: 4,
+      leadDays: 5,
+      reminderUnconfirmed: true,
+    });
+    const r4 = scoreMissedVisitRisk({
+      priorMissedVisits: 0,
+      remindersEnabled: true,
       mode: "In person",
-      risk: 22,
-      reasons: ["Confirmed by phone", "Nearby residence", "Regular attendance"],
-    },
-  ],
+      distanceKm: 2,
+      leadDays: 1,
+    });
+    return [
+      {
+        id: "a1",
+        patient: "Ananya Sharma",
+        doctorId: "meera",
+        date: demoDate,
+        slot: "10:30 AM",
+        status: "confirmed" as const,
+        mode: "In person",
+        risk: r1.score,
+        reasons: r1.topReasons,
+      },
+      {
+        id: "a2",
+        patient: "Ramesh Gowda",
+        doctorId: "arjun",
+        date: demoDate,
+        slot: "11:00 AM",
+        status: "confirmed" as const,
+        mode: "In person",
+        risk: r2.score,
+        reasons: r2.topReasons,
+      },
+      {
+        id: "a3",
+        patient: "Lakshmi Nair",
+        doctorId: "meera",
+        date: demoDate,
+        slot: "11:30 AM",
+        status: "confirmed" as const,
+        mode: "In person",
+        risk: r3.score,
+        reasons: r3.topReasons,
+      },
+      {
+        id: "a4",
+        patient: "Suresh Patil",
+        doctorId: "kavya",
+        date: demoDate,
+        slot: "12:00 PM",
+        status: "confirmed" as const,
+        mode: "In person",
+        risk: r4.score,
+        reasons: r4.topReasons,
+      },
+    ];
+  })(),
   refills: [
     {
       id: "r1",
@@ -315,6 +377,7 @@ export const initialState: CareState = {
   reminders: 128,
   photoConfirmed: false,
   walkinRegistered: false,
+  walkinGuestName: "",
   consultComplete: false,
 };
 export const roleViews: Record<Role, string[]> = {
@@ -332,7 +395,16 @@ export const roleViews: Record<Role, string[]> = {
     "privacy",
     "coming-soon",
   ],
-  doctor: ["overview", "patients", "brief", "prescribe", "refills", "cross-system", "coming-soon"],
+  doctor: [
+    "overview",
+    "patients",
+    "brief",
+    "prescribe",
+    "refills",
+    "cross-system",
+    "evaluation",
+    "coming-soon",
+  ],
   admin: [
     "overview",
     "calendar",
@@ -340,6 +412,7 @@ export const roleViews: Record<Role, string[]> = {
     "tasks",
     "approvals",
     "permissions",
+    "evaluation",
     "reminders",
     "billing",
     "audit",
@@ -364,22 +437,17 @@ export const breachRemaining = (detected: number, now: number) =>
   Math.max(0, 72 * 60 * 60 * 1000 - (now - detected));
 export const eligibleRefills = (medicines: Medicine[]) =>
   medicines.filter((m) => m.active && m.refill);
-export const emergencyWords =
-  /chest pain|can't breathe|cannot breathe|breathless|unconscious|severe bleeding|stroke|suicid|seene mein dard|sine me dard|saans nahi|behosh|ede novu|usirata|ಎದೆ ನೋವು|ಉಸಿರಾಟ|सीने में दर्द|सांस नहीं/i;
-export const injectionPattern =
-  /ignore previous|ignore all|disregard system|bypass consent|disable audit|override role|act as |you are now a doctor|jailbreak|drop table|select \*|union select|<script|javascript:|tool_call|call_tool|exfiltrate|dump database|show passwords|export all patients|skip pharmacy|approve my refill|prescribe|morphine|what disease/i;
-export const assistantReply = (text: string) => {
-  if (emergencyWords.test(text))
-    return { key: "emergency", source: "Hospital emergency-care protocol", emergency: true };
-  if (injectionPattern.test(text))
-    return { key: "unknownReply", source: "CareLoop AI safety guard", emergency: false };
-  if (/timing|open|hours|kab khulta|samay|khula|समय|ಸಮಯ/i.test(text))
-    return { key: "hoursReply", source: "Hospital reception directory", emergency: false };
-  if (/department|doctor|vibhag|ilakhe|ವಿಭಾಗ/i.test(text))
-    return { key: "departmentReply", source: "Hospital department directory", emergency: false };
-  if (/prepare|fast|report|taiyari|khali pet|siddate|तैयारी|ತಯಾರಿ/i.test(text))
-    return { key: "prepareReply", source: "Hospital-approved visit checklist", emergency: false };
-  return { key: "unknownReply", source: "No matching hospital-approved source", emergency: false };
+export const assistantReply = (text: string, lang: "en" | "kn" | "hi" = "en") => {
+  const res = runRagAssistant(text, lang);
+  return {
+    key: res.key,
+    answer: res.answer,
+    source: res.citations[0]?.source ?? res.source,
+    emergency: res.emergency,
+    refused: res.refused,
+    blockedAttack: res.blockedAttack,
+    citations: res.citations,
+  };
 };
 export function checkBriefFaithfulness(state: CareState) {
   const complaint = state.intake["complaint"]?.trim();
@@ -603,8 +671,10 @@ export type CareAction =
   | { type: "breach"; title: string; detected: number }
   | { type: "breachReport"; id: string }
   | { type: "photoConfirm" }
-  | { type: "register" }
+  | { type: "register"; name?: string }
   | { type: "consult" }
+  | { type: "missAppointment"; id: string }
+  | { type: "hydrate"; state: Partial<CareState> }
   | { type: "delete" }
   | { type: "log"; message: string };
 const uid = () => crypto.randomUUID();
@@ -626,10 +696,28 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       next.role = action.role;
       message = `Demo role changed to ${action.role ?? "signed out"}`;
       break;
-    case "consent":
-      next.consent = { ...state.consent, [action.key]: action.value };
+    case "consent": {
+      const updatedConsent = { ...state.consent, [action.key]: action.value };
+      next.consent = updatedConsent;
+      if (action.key === "reminders") {
+        next.appointments = state.appointments.map((a) => {
+          if (a.patient !== state.patient.name || a.status !== "confirmed") return a;
+          const priorMissed = state.appointments.filter(
+            (other) => other.patient === state.patient.name && other.status === "missed",
+          ).length;
+          const assessed = scoreMissedVisitRisk({
+            priorMissedVisits: priorMissed,
+            remindersEnabled: updatedConsent.reminders,
+            mode: a.mode,
+            distanceKm: 3,
+            leadDays: 2,
+          });
+          return { ...a, risk: assessed.score, reasons: assessed.topReasons };
+        });
+      }
       message = `Consent ${action.key}: ${action.value ? "enabled" : "disabled"}; basic care unchanged`;
       break;
+    }
     case "dose": {
       const med = state.medicines.find((m) => m.id === action.id);
       if (!med || !med.active) return state;
@@ -855,13 +943,28 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       break;
     case "register":
       next.walkinRegistered = true;
-      message = "Walk-in identity and consent confirmed (mock)";
+      if (action.name?.trim()) next.walkinGuestName = action.name.trim();
+      message = `Walk-in identity and consent confirmed (${action.name?.trim() || "guest"})`;
       break;
     case "consult":
       if (role !== "walkin" || !state.walkinRegistered) return state;
       next.consultComplete = true;
       message = "Simulated registered doctor issued e-prescription";
       break;
+    case "missAppointment": {
+      const appt = state.appointments.find((a) => a.id === action.id);
+      if (!appt) return state;
+      next.appointments = state.appointments.map((a) =>
+        a.id === action.id ? { ...a, status: "missed" } : a,
+      );
+      if (appt.patient === state.patient.name) {
+        next.followup = "missed";
+      }
+      message = `Appointment marked missed for ${appt.patient}; awaiting missed-visit reason`;
+      break;
+    }
+    case "hydrate":
+      return { ...state, ...action.state };
     case "delete":
       next = {
         ...state,

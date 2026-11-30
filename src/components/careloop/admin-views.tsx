@@ -34,6 +34,8 @@ import {
   checkBillingInvoice,
   buildFhirBundle,
   runAttackSuite,
+  scoreMissedVisitRisk,
+  RISK_AT_RISK_THRESHOLD,
 } from "@/lib/careloop/data";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Note, Status, Empty, Field, Trust, Go } from "./shared";
@@ -42,18 +44,36 @@ export function CalendarView() {
   const [date, setDate] = useState(demoDate);
   const [walkin, setWalkin] = useState(false);
   const [name, setName] = useState("");
+  const [simPriorMissed, setSimPriorMissed] = useState(1);
+  const [simReminders, setSimReminders] = useState(true);
+  const [simMode, setSimMode] = useState<"In person" | "Teleconsult">("In person");
+  const [simDistanceKm, setSimDistanceKm] = useState(12);
+  const [simLeadDays, setSimLeadDays] = useState(10);
+  const [simMissedDoses, setSimMissedDoses] = useState(0);
+
   const appts = state.appointments.filter((a) => a.date === date && a.status === "confirmed");
-  const atRisk = appts.filter((a) => a.risk >= 60).length;
+  const atRisk = appts.filter((a) => a.risk >= RISK_AT_RISK_THRESHOLD).length;
+  const simResult = scoreMissedVisitRisk({
+    priorMissedVisits: simPriorMissed,
+    remindersEnabled: simReminders,
+    mode: simMode,
+    distanceKm: simDistanceKm,
+    leadDays: simLeadDays,
+    consecutiveMissedDoses: simMissedDoses,
+  });
   return (
     <>
       <PageHeading
         title={t("calendar")}
         subtitle={t("calendarSub")}
         action={
-          <Button onClick={() => setWalkin(true)}>
-            <UserPlus />
-            {t("addWalkin")}
-          </Button>
+          <div className="row-actions">
+            <Go view="evaluation">{t("evaluation")}</Go>
+            <Button onClick={() => setWalkin(true)}>
+              <UserPlus />
+              {t("addWalkin")}
+            </Button>
+          </div>
         }
       />
       <div className="two-columns">
@@ -81,25 +101,126 @@ export function CalendarView() {
                   <p>
                     {doctors.find((d) => d.id === a.doctorId)?.name} · {a.mode}
                   </p>
-                  <p>
-                    {t("risk")}: {a.risk}%
+                  <p className="tabular-nums">
+                    {t("risk")}: <strong>{a.risk}%</strong>{" "}
+                    {a.risk >= RISK_AT_RISK_THRESHOLD ? "(At-risk ≥ 60%)" : "(Low/Moderate)"}
                   </p>
                   <p>{a.reasons.join(" · ")}</p>
                   <Trust source={t("mockAttendanceSource")} />
                 </div>
-                <Status tone={a.risk >= 60 ? "amber" : "green"}>{a.risk}%</Status>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => dispatch({ type: "cancel", id: a.id })}
-                >
-                  {t("cancel")}
-                </Button>
+                <Status tone={a.risk >= RISK_AT_RISK_THRESHOLD ? "amber" : "green"}>
+                  {a.risk}%
+                </Status>
+                <div className="row-actions">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      dispatch({ type: "missAppointment", id: a.id });
+                      toast.success(`Marked ${a.patient}'s visit missed; routed to follow-up flow`);
+                    }}
+                  >
+                    {t("missed")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => dispatch({ type: "cancel", id: a.id })}
+                  >
+                    {t("cancel")}
+                  </Button>
+                </div>
               </div>
             ))
           )}
         </Section>
         <div className="view-stack">
+          <Section
+            title={t("riskSimulator")}
+            action={
+              <Status tone={simResult.atRisk ? "amber" : "green"}>
+                {simResult.score}% · {simResult.tier.toUpperCase()}
+              </Status>
+            }
+          >
+            <div className="form-grid">
+              <Field label="Prior missed visits">
+                <select
+                  value={simPriorMissed}
+                  onChange={(e) => setSimPriorMissed(Number(e.target.value))}
+                >
+                  <option value={0}>0 (Regular)</option>
+                  <option value={1}>1 (+32 pts)</option>
+                  <option value={2}>2+ (+46 pts)</option>
+                </select>
+              </Field>
+              <Field label={t("mode")}>
+                <select
+                  value={simMode}
+                  onChange={(e) => setSimMode(e.target.value as "In person" | "Teleconsult")}
+                >
+                  <option value="In person">In person (+5 pts)</option>
+                  <option value="Teleconsult">Teleconsult (0 travel pts)</option>
+                </select>
+              </Field>
+              <Field label="Travel distance (km)">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={simDistanceKm}
+                  onChange={(e) => setSimDistanceKm(Number(e.target.value) || 0)}
+                />
+              </Field>
+              <Field label="Booking lead days">
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={simLeadDays}
+                  onChange={(e) => setSimLeadDays(Number(e.target.value) || 0)}
+                />
+              </Field>
+              <Field label="Missed medicine doses">
+                <select
+                  value={simMissedDoses}
+                  onChange={(e) => setSimMissedDoses(Number(e.target.value))}
+                >
+                  <option value={0}>0</option>
+                  <option value={1}>1 (+6 pts)</option>
+                  <option value={2}>2+ (+12 pts)</option>
+                </select>
+              </Field>
+              <Field label="Care reminders consent">
+                <select
+                  value={simReminders ? "on" : "off"}
+                  onChange={(e) => setSimReminders(e.target.value === "on")}
+                >
+                  <option value="on">Enabled (0 pts)</option>
+                  <option value="off">Disabled (+20 pts)</option>
+                </select>
+              </Field>
+            </div>
+            <div className="mt-4 space-y-1.5 text-xs text-muted-foreground tabular-nums">
+              <p className="font-semibold text-foreground">
+                Active weight breakdown (base prior 10 pts · threshold {RISK_AT_RISK_THRESHOLD}%):
+              </p>
+              {simResult.factors
+                .filter((f) => f.active)
+                .map((f) => (
+                  <div
+                    key={f.id}
+                    className="flex items-center justify-between border-b border-border py-1"
+                  >
+                    <span>{f.label}</span>
+                    <strong className="text-foreground">+{f.points} pts</strong>
+                  </div>
+                ))}
+              <p className="pt-1">
+                {t("riskReasons")}: {simResult.topReasons.join(" · ")}
+              </p>
+            </div>
+          </Section>
           <Section title={t("token")}>
             <div className="queue-token">
               <strong>{state.token ? t("tokenValue") : "—"}</strong>

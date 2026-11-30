@@ -71,6 +71,9 @@ export const en = {
   tasks: "Care team tasks",
   approvals: "Human approval queue",
   permissions: "Agent permissions",
+  evaluation: "Model & RAG evaluation",
+  evaluationSub:
+    "Live benchmark metrics computed directly from executed test suites — zero fabricated scores.",
   reminders: "Reminder simulator",
   audit: "Audit log",
   breaches: "Breach log",
@@ -401,8 +404,9 @@ export const en = {
   calendarSub: "Appointments, walk-ins and the live demo queue.",
   waitlist: "Waitlist",
   autoFill: "Cancelled slots are offered to the next waitlisted patient.",
-  risk: "Missed-visit risk (mock)",
-  riskReasons: "Top reasons",
+  risk: "Missed-visit risk model",
+  riskReasons: "Top contributing factors",
+  riskSimulator: "Admin risk score simulator",
   overbook: "Overbooking suggestion",
   extraSlots: "extra slot(s)",
   riskRule: "1 extra slot per 6 at-risk appointments; staff approval required.",
@@ -612,6 +616,7 @@ export const translations: Record<Language, Partial<Record<TextKey, string>>> = 
     loginSignInButton: "ಕಾರ್ಯಕ್ಷೇತ್ರಕ್ಕೆ ಪ್ರವೇಶಿಸಿ",
     loginQuickPatient: "ರೋಗಿ ಪೋರ್ಟಲ್ ಪ್ರವೇಶಿಸಿ",
     signOut: "ಡೆಮೊದಿಂದ ನಿರ್ಗಮಿಸಿ",
+    evaluation: "ಮಾದರಿ ಮತ್ತು RAG ಮೌಲ್ಯಮಾಪನ",
   },
   hi: {
     overview: "अवलोकन",
@@ -672,5 +677,6 @@ export const translations: Record<Language, Partial<Record<TextKey, string>>> = 
     loginSignInButton: "कार्यक्षेत्र में प्रवेश करें",
     loginQuickPatient: "मरीज़ पोर्टल खोलें",
     signOut: "डेमो से बाहर निकलें",
+    evaluation: "मॉडल और RAG मूल्यांकन",
   },
 };

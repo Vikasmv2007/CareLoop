@@ -29,13 +29,16 @@ import {
   doctors,
   demoDate,
   eligibleRefills,
-  assistantReply,
   hospitalHealthTips,
   buildFhirBundle,
+  scoreMissedVisitRisk,
+  runRagAssistant,
+  type RagCitation,
   type Appointment,
   type ConsentKey,
   type Patient,
 } from "@/lib/careloop/data";
+import { askBackendAssistant, triageBackendWalkin } from "@/lib/careloop/api";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Field, Note, Status, Trust, Empty, Go, Avatar } from "./shared";
 import { formatDate } from "./dashboard";
@@ -66,7 +69,17 @@ export function AppointmentsView() {
       return;
     }
     if (editing) dispatch({ type: "reschedule", id: editing.id, date, slot });
-    else
+    else {
+      const priorMissed = state.appointments.filter(
+        (a) => a.patient === state.patient.name && a.status === "missed",
+      ).length;
+      const assessed = scoreMissedVisitRisk({
+        priorMissedVisits: priorMissed,
+        remindersEnabled: state.consent.reminders,
+        mode,
+        distanceKm: 3,
+        leadDays: 2,
+      });
       dispatch({
         type: "appointment",
         appointment: {
@@ -77,10 +90,11 @@ export function AppointmentsView() {
           slot,
           status: "confirmed",
           mode,
-          risk: 15,
-          reasons: ["Patient-selected slot", "Reminder enabled", "Confirmed in demo"],
+          risk: assessed.score,
+          reasons: assessed.topReasons,
         },
       });
+    }
     setOpen(false);
     toast.success(t("bookedToast"));
   }
@@ -120,7 +134,15 @@ export function AppointmentsView() {
                     {d?.department} · {d?.system}
                   </p>
                 </div>
-                <Status>{t(a.status === "confirmed" ? "confirmed" : "completed")}</Status>
+                <Status tone={a.status === "missed" ? "amber" : "green"}>
+                  {t(
+                    a.status === "confirmed"
+                      ? "confirmed"
+                      : a.status === "missed"
+                        ? "missed"
+                        : "completed",
+                  )}
+                </Status>
                 <div className="row-actions">
                   <Button
                     variant="outline"
@@ -134,10 +156,23 @@ export function AppointmentsView() {
                   >
                     {t("reschedule")}
                   </Button>
+                  {a.status === "confirmed" && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        dispatch({ type: "missAppointment", id: a.id });
+                        toast.success(t("whyMissed"));
+                      }}
+                    >
+                      {t("missed")}?
+                    </Button>
+                  )}
                   <Button variant="ghost" onClick={() => setCancelId(a.id)}>
                     {t("cancel")}
                   </Button>
-                  <Go view="intake">{t("checkin")}</Go>
+                  <Go view={a.status === "missed" ? "followup" : "intake"}>
+                    {a.status === "missed" ? t("followup") : t("checkin")}
+                  </Go>
                 </div>
               </div>
             );
@@ -661,7 +696,12 @@ export function MedicinesView() {
 }
 export function FollowupView() {
   const { state, dispatch, t } = useCare();
-  const [missed, setMissed] = useState(false);
+  const missedReasonsList = ["feeling fine", "too far", "cost", "forgot", "unwell"];
+  const [missed, setMissed] = useState(
+    state.followup === "missed" || missedReasonsList.includes(state.followup),
+  );
+  const showMissedWhy =
+    missed || state.followup === "missed" || missedReasonsList.includes(state.followup);
   const [voiceLang, setVoiceLang] = useState<"kn" | "hi">("kn");
   const [voicePlayed, setVoicePlayed] = useState(false);
   const reasons: { label: TextKey; value: string }[] = [
@@ -697,7 +737,7 @@ export function FollowupView() {
           >
             {t("simulateMiss")}
           </Button>
-          {missed && (
+          {showMissedWhy && (
             <div className="mt-5">
               <h3>{t("whyMissed")}</h3>
               <div className="row-actions mt-3">
@@ -974,32 +1014,62 @@ interface ChatMessage {
   user: boolean;
   source?: string;
   emergency?: boolean;
+  refused?: boolean;
+  citations?: RagCitation[];
 }
 export function AssistantView({ symptom = false }: { symptom?: boolean }) {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, language, sessionMode } = useCare();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  function send(text: string) {
+  async function send(text: string) {
     if (!text.trim()) return;
-    const response = assistantReply(text);
-    const answer =
-      symptom && !response.emergency ? t("departmentSuggest") : t(response.key as TextKey);
-    setMessages([
-      ...messages,
+    const rag = runRagAssistant(text, language);
+    let answer = symptom && !rag.emergency ? t("departmentSuggest") : rag.answer;
+    let source = symptom && !rag.emergency ? t("departmentSource") : rag.source;
+    let emergency = rag.emergency;
+    let refused = symptom && !rag.emergency ? false : rag.refused;
+    const citations = symptom && !rag.emergency ? [] : rag.citations;
+
+    if (sessionMode === "backend") {
+      try {
+        if (symptom) {
+          const triage = await triageBackendWalkin(text);
+          emergency = triage.emergency;
+          answer = `${triage.suggestedDepartment}: ${triage.guidance}`;
+          source = "Spring Boot Walk-in Triage";
+          refused = false;
+        } else {
+          const remote = await askBackendAssistant(text, language.toUpperCase());
+          answer = remote.answer;
+          source = remote.source ?? "No matching hospital-approved source";
+          emergency = remote.emergency;
+          refused = remote.refused;
+        }
+      } catch {
+        // Keep local deterministic RAG output if backend call fails
+      }
+    }
+
+    setMessages((prev) => [
+      ...prev,
       { text, user: true },
       {
         text: answer,
         user: false,
-        source: symptom && !response.emergency ? t("departmentSource") : response.source,
-        emergency: response.emergency,
+        source,
+        emergency,
+        refused,
+        citations,
       },
     ]);
     setInput("");
     dispatch({
       type: "log",
-      message: response.emergency
+      message: emergency
         ? "Emergency-care warning shown; no diagnosis"
-        : "Scripted assistant answered with source citation",
+        : refused
+          ? "Assistant refused ungrounded/clinical query (Please ask staff)"
+          : `RAG assistant answered with ${citations.length} citation(s)`,
     });
   }
   return (
@@ -1016,11 +1086,17 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
           <div className="chat-suggestions">
             {(["hoursQuestion", "prepareQuestion", "departmentQuestion"] as TextKey[]).map(
               (key) => (
-                <Button variant="outline" key={key} onClick={() => send(t(key))}>
+                <Button variant="outline" key={key} onClick={() => void send(t(key))}>
                   {t(key)}
                 </Button>
               ),
             )}
+            <Button
+              variant="outline"
+              onClick={() => void send("Can you diagnose what disease I have?")}
+            >
+              Test refusal: diagnosis question
+            </Button>
           </div>
         )}
         <div className="chat-area">
@@ -1032,7 +1108,37 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
               className={`chat-bubble ${m.user ? "chat-user" : ""} ${m.emergency ? "chat-emergency" : ""}`}
               key={i}
             >
-              {m.text}
+              {!m.user && m.refused && (
+                <div className="mb-2">
+                  <Status tone="amber">{t("humanHelp")} · Refused</Status>
+                </div>
+              )}
+              {!m.user && m.emergency && (
+                <div className="mb-2">
+                  <Status tone="red">Emergency 112</Status>
+                </div>
+              )}
+              <p>{m.text}</p>
+              {m.citations && m.citations.length > 0 && (
+                <div className="mt-3 space-y-2 border-t border-border pt-2.5 text-xs">
+                  {m.citations.map((c) => (
+                    <div key={c.docId} className="rounded-md bg-secondary/40 p-2.5 text-foreground">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                        <span>
+                          [{c.docId}] {c.title}
+                        </span>
+                        <span className="text-muted-foreground tabular-nums">
+                          {c.relevancePercent}% match
+                        </span>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">“{c.excerpt}”</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Reviewed by {c.reviewedBy} · {c.reviewedDate}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
               {m.source && <Trust source={m.source} />}
             </div>
           ))}
@@ -1041,7 +1147,7 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
           className="chat-form"
           onSubmit={(e) => {
             e.preventDefault();
-            send(input);
+            void send(input);
           }}
         >
           <input
