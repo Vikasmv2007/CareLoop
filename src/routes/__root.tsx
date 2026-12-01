@@ -84,6 +84,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      {
+        httpEquiv: "Content-Security-Policy",
+        content:
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' http://localhost:8080 ws://localhost:3000; object-src 'none'; base-uri 'self'; form-action 'self'",
+      },
       { title: "CareLoop | Care that stays with you" },
       {
         name: "description",
@@ -119,11 +124,39 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+const HOSPITAL_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "Hospital",
+  name: "Sanjeevani Hospital — CareLoop Demo",
+  description:
+    "Hospital care-continuity workspace uniting pre-visit intake, prescriptions, adherence tracking, refills, and consent controls. Demo with fictional records.",
+  telephone: "+91-80-4000-1200",
+  email: "support@careloop.demo",
+  medicalSpecialty: ["GeneralMedicine", "Cardiology", "Ayurveda"],
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "4th Block, Jayanagar",
+    addressLocality: "Bengaluru",
+    addressRegion: "KA",
+    postalCode: "560011",
+    addressCountry: "IN",
+  },
+  openingHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      opens: "08:00",
+      closes: "20:00",
+    },
+  ],
+};
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
         <HeadContent />
+        <script type="application/ld+json">{JSON.stringify(HOSPITAL_JSON_LD)}</script>
       </head>
       <body>
         {children}

@@ -287,6 +287,7 @@ export function InteractionAlerts() {
 }
 export function PrescribeView() {
   const { state, dispatch, t } = useCare();
+  const [rxSystem, setRxSystem] = useState<"Allopathy" | "Ayurveda">("Allopathy");
   const [drug, setDrug] = useState("Metformin");
   const [dose, setDose] = useState("");
   const [frequency, setFrequency] = useState("Twice daily");
@@ -295,10 +296,11 @@ export function PrescribeView() {
   const [refill, setRefill] = useState(false);
   const [date, setDate] = useState("2026-12-07");
   const [type, setType] = useState("In person");
+  const systemBlocked = rxSystem !== "Allopathy";
   const severe = drug === "Amoxicillin" && /penicillin/i.test(state.patient.allergies);
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (severe) return;
+    if (severe || systemBlocked) return;
     const medicine: Medicine = {
       id: crypto.randomUUID(),
       name: drug,
@@ -326,6 +328,15 @@ export function PrescribeView() {
         <Section title={state.patient.name}>
           <form onSubmit={submit}>
             <div className="form-grid">
+              <Field label={t("system")}>
+                <select
+                  value={rxSystem}
+                  onChange={(e) => setRxSystem(e.target.value as "Allopathy" | "Ayurveda")}
+                >
+                  <option value="Allopathy">Allopathy (Dr. Meera allowed)</option>
+                  <option value="Ayurveda">Ayurveda (Blocked for Allopathy profile)</option>
+                </select>
+              </Field>
               <Field label={t("drug")}>
                 <select value={drug} onChange={(e) => setDrug(e.target.value)}>
                   {["Metformin", "Vitamin D3", "Amlodipine", "Amoxicillin"].map((d) => (
@@ -389,8 +400,10 @@ export function PrescribeView() {
               />
               {t("refillAllowed")}
             </label>
-            <Note warning={severe}>{severe ? t("severeAlert") : t("ownSystem")}</Note>
-            <Button type="submit" disabled={severe}>
+            <Note warning={severe || systemBlocked}>
+              {systemBlocked ? t("systemBlockedNote") : severe ? t("severeAlert") : t("ownSystem")}
+            </Note>
+            <Button type="submit" disabled={severe || systemBlocked}>
               <Stethoscope />
               {t("issuePrescription")}
             </Button>

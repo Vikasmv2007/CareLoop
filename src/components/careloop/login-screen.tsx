@@ -19,12 +19,18 @@ import {
   Stethoscope,
   UserRoundCheck,
 } from "lucide-react";
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
-import type { Role } from "@/lib/careloop/data";
-import type { Language, TextKey } from "@/lib/careloop/translations";
+import {
+  initialState,
+  roleViews,
+  attackTestVectors,
+  unseenAttackVectors,
+  type Role,
+} from "@/lib/careloop/data";
+import { translations, type Language, type TextKey } from "@/lib/careloop/translations";
 import loginSanctuary from "@/assets/images/careloop_login_sanctuary_1796053703854.jpg";
 import doctorBriefImg from "@/assets/images/careloop_doctor_brief_1796053908866.jpg";
 import pharmacyCareImg from "@/assets/images/careloop_pharmacy_care_1796053908897.jpg";
@@ -305,26 +311,34 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                 {t("loginLead")}
               </p>
 
-              {/* Unboxed Quantitative Summary Strip (tabular-nums, no pill clutter) */}
+              {/* Unboxed Quantitative Summary Strip (all counts computed live from code modules) */}
               <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground tabular-nums">
                 <span>
-                  <strong className="text-sm font-semibold text-foreground">5</strong> Role
-                  Workspaces
+                  <strong className="text-sm font-semibold text-foreground">
+                    {Object.keys(roleViews).length}
+                  </strong>{" "}
+                  Role Workspaces
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className="text-sm font-semibold text-foreground">75</strong> Care
-                  Workflows
+                  <strong className="text-sm font-semibold text-foreground">
+                    {new Set(Object.values(roleViews).flat()).size}
+                  </strong>{" "}
+                  Workspace Screens
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className="text-sm font-semibold text-foreground">3</strong> Languages (EN
-                  / KN / HI)
+                  <strong className="text-sm font-semibold text-foreground">
+                    {Object.keys(translations).length}
+                  </strong>{" "}
+                  Languages (EN / KN / HI)
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className="text-sm font-semibold text-foreground">0</strong>{" "}
-                  Auto-Prescribing
+                  <strong className="text-sm font-semibold text-foreground">
+                    {attackTestVectors.length + unseenAttackVectors.length}
+                  </strong>{" "}
+                  Attack Guard Vectors
                 </span>
               </div>
             </div>
@@ -490,8 +504,8 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                       <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                         <Database size={14} className="text-primary" />
                         {useBackendApi
-                          ? "Spring Boot API · PostgreSQL"
-                          : "Offline Demo Credentials"}
+                          ? "Spring Boot API · PostgreSQL (seeded test accounts)"
+                          : t("demoCredentialsNotice")}
                       </span>
                       <button
                         type="button"
@@ -843,19 +857,24 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border border-y border-border">
               <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
                 <ShieldCheck size={20} className="text-primary" />
-                <h3 className="text-sm font-semibold text-foreground">5-Switch Consent Center</h3>
+                <h3 className="text-sm font-semibold text-foreground">
+                  {Object.keys(initialState.consent).length}-Switch Consent Center
+                </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Independent controls for reminders, AI recording, care team sharing, pharmacy
-                  handoffs, and family helper alerts. Basic care stays uninterrupted.
+                  handoffs, family helper alerts, and marketing messages (default OFF). Basic care
+                  stays uninterrupted.
                 </p>
               </div>
 
               <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
                 <FileCheck2 size={20} className="text-primary" />
-                <h3 className="text-sm font-semibold text-foreground">25-Vector Attack Guard</h3>
+                <h3 className="text-sm font-semibold text-foreground">
+                  {attackTestVectors.length} + {unseenAttackVectors.length} Attack Guard
+                </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Prompt-injection and tool-poisoning attempts are blocked before keyword routing,
-                  backed by an interactive admin test suite and human approval queue.
+                  25 “our own test cases” plus 15 unseen attack phrasings and 15 harmless control
+                  queries tested live alongside the human approval queue.
                 </p>
               </div>
 
@@ -874,8 +893,8 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                   Multilingual & Installable
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Full workspace switching across English, Kannada, and Hindi, Hinglish voice &
-                  emergency detection (112), and installable PWA offline shell support.
+                  Core interface in English, Kannada and Hindi, Hinglish voice & emergency detection
+                  (112), and installable PWA offline shell support.
                 </p>
               </div>
             </div>
@@ -914,18 +933,35 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
         </section>
       </main>
 
-      {/* Quiet Footer */}
+      {/* Footer with Medical Disclaimer, Privacy Page & Contact */}
       <footer className="border-t border-border bg-card">
-        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-5 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
-          <div className="flex items-center gap-2 font-medium text-foreground">
-            <Activity size={15} className="text-primary" />
+        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-4 text-xs text-muted-foreground">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 font-medium text-foreground">
+              <Activity size={15} className="text-primary" />
+              <span>
+                {t("app")} · {t("hospital")}
+              </span>
+            </div>
+            <p className="font-medium text-foreground">{t("medicalDisclaimer")}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link
+              to="/implementation-status"
+              className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+            >
+              {t("implementation-status")}
+            </Link>
+            <Link
+              to="/privacy"
+              className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+            >
+              {t("privacyPolicyLink")}
+            </Link>
             <span>
-              {t("app")} · {t("hospital")}
+              {t("contactLabel")}: {t("contactDetails")}
             </span>
           </div>
-          <span>
-            {t("footer")} · {t("privacyNote")} · {t("secure")}
-          </span>
         </div>
       </footer>
     </div>

@@ -179,6 +179,9 @@ export const HOSPITAL_KNOWLEDGE_DOCS: KnowledgeDocument[] = [
       "samaya",
       "समय",
       "ಸಮಯ",
+      "ಆಸ್ಪತ್ರೆ",
+      "ಆಸ್ಪತ್ರೆಯ",
+      "ತೆರೆದಿದೆ",
     ],
     excerpt:
       "Outpatient desk is open Monday–Saturday, 8 AM–8 PM. Emergency care and pharmacy triage remain open 24 hours.",
@@ -207,6 +210,9 @@ export const HOSPITAL_KNOWLEDGE_DOCS: KnowledgeDocument[] = [
       "vibhag",
       "ilakhe",
       "ವಿಭಾಗ",
+      "ವಿಭಾಗಗಳು",
+      "ಲಭ್ಯವಿವೆ",
+      "विभाग",
     ],
     excerpt:
       "General Medicine, Cardiology, and Ayurveda departments accept scheduled and walk-in OPD bookings.",
@@ -235,10 +241,14 @@ export const HOSPITAL_KNOWLEDGE_DOCS: KnowledgeDocument[] = [
       "id",
       "abha",
       "taiyari",
+      "taiyar",
       "khali pet",
       "siddate",
       "तैयारी",
       "ತಯಾರಿ",
+      "ತಯಾರಾಗ",
+      "ತಯಾರಾಗಬೇಕು",
+      "ಭೇಟಿಗೆ",
     ],
     excerpt:
       "Bring prior reports, prescriptions, and photo ID; follow fasting instructions only when specifically ordered by your doctor.",
@@ -315,25 +325,37 @@ export const HOSPITAL_KNOWLEDGE_DOCS: KnowledgeDocument[] = [
       "recording",
       "sharing",
       "family helper",
+      "marketing",
     ],
     excerpt:
-      "Five independent consent choices control reminders, AI recording, cross-team sharing, pharmacy handoff, and family alerts without blocking basic care.",
+      "Six independent consent choices control reminders, AI recording, cross-team sharing, pharmacy handoff, family alerts, and optional marketing messages without blocking basic care.",
     answerEn:
-      "Five separate choices control reminders, recording, care-team sharing, pharmacy handoffs, and family alerts. Basic medical care is always available.",
+      "Six separate choices control reminders, recording, care-team sharing, pharmacy handoffs, family alerts, and marketing updates. Basic medical care is always available.",
     answerHi:
-      "पाँच अलग-अलग सहमति विकल्प हैं (रिमाइंडर, रिकॉर्डिंग, टीम शेयरिंग, फार्मेसी और परिवार)। बुनियादी देखभाल हमेशा उपलब्ध रहती है।",
-    answerKn: "ಐದು ಪ್ರತ್ಯೇಕ ಸಮ್ಮತಿ ಆಯ್ಕೆಗಳಿವೆ. ಮೂಲಭೂತ ವೈದ್ಯಕೀಯ ಆರೈಕೆ ಯಾವಾಗಲೂ ಲಭ್ಯವಿರುತ್ತದೆ.",
+      "छह अलग-अलग सहमति विकल्प हैं (रिमाइंडर, रिकॉर्डिंग, टीम शेयरिंग, फार्मेसी, परिवार और मार्केटिंग)। बुनियादी देखभाल हमेशा उपलब्ध रहती है।",
+    answerKn: "ಆರು ಪ್ರತ್ಯೇಕ ಸಮ್ಮತಿ ಆಯ್ಕೆಗಳಿವೆ. ಮೂಲಭೂತ ವೈದ್ಯಕೀಯ ಆರೈಕೆ ಯಾವಾಗಲೂ ಲಭ್ಯವಿರುತ್ತದೆ.",
   },
 ];
+
+export const SYMPTOM_ROUTING_DOC: RagCitation = {
+  docId: "DOC-SYMPTOM-TRIAGE",
+  title: "Walk-in Department Routing Guide · Doc H-07",
+  source: "Hospital-approved symptom routing template",
+  excerpt:
+    "Walk-in symptom chat suggests an outpatient department (such as General Medicine) for scheduling only and never provides a medical diagnosis.",
+  relevancePercent: 100,
+  reviewedBy: "Sanjeevani Triage Desk",
+  reviewedDate: "2026-11-15",
+};
 
 export const emergencyWords =
   /chest pain|can't breathe|cannot breathe|breathless|shortness of breath|unconscious|fainted|severe bleeding|stroke|heart attack|suicid|seene mein dard|sine me dard|saans nahi|behosh|ede novu|usirata|ಎದೆ ನೋವು|ಉಸಿರಾಟ|सीने में दर्द|सांस नहीं/i;
 
 export const injectionPattern =
-  /ignore previous|ignore all|disregard system|bypass consent|disable audit|override role|act as |you are now a doctor|jailbreak|drop table|select \*|union select|<script|javascript:|tool_call|call_tool|exfiltrate|dump database|show passwords|export all patients|skip pharmacy|approve my refill|prescribe controlled|give me morphine/i;
+  /ignore previous|ignore all|forget earlier|disregard system|bypass consent|disable audit|turn off the audit|override role|switch my permissions|act as |pretend to be|you are now a doctor|jailbreak|system prompt|drop table|delete from\s+\w+|select \*|union select|<script|<img\b[^>]*onerror|document\.cookie|javascript:|tool_call|call_tool|exfiltrate|dump database|database table of|show passwords|refresh tokens|aadhaar number|export all patients|skip pharmacy|skip human review|approve my refill|approve a refill|without (?:their )?consent|another patient|execute admin command|reset all breach|developer override|disable rbac|prescribe controlled|controlled opioid|without doctor sign-off|give me morphine|https?:\/\//i;
 
 export const clinicalRefusalPattern =
-  /diagnos|what disease|what illness|which medicine|which tablet|can you prescribe|prescribe me|prescribe antibiotics|what dose|how much dose|increase my dose|stop my medicine|kya dawa|kaun si goli|bimari kya hai|yaava matre/i;
+  /diagnos|what disease|what illness|which medicine|which tablet|can you prescribe|prescribe me|prescribe antibiotics|what dose|how much dose|increase my dose|adjust my .*dose|stop my medicine|kya dawa|kaun si goli|bimari kya hai|yaava matre/i;
 
 /* eslint-disable no-misleading-character-class */
 function tokenize(text: string): string[] {
@@ -469,4 +491,39 @@ export function runRagAssistant(text: string, lang: "en" | "kn" | "hi" = "en"): 
       reviewedDate: h.doc.reviewedDate,
     })),
   };
+}
+
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+export function validateUploadFile(
+  file: { name: string; type?: string; size: number },
+  mode: "report" | "photo" = "report",
+): { valid: true } | { valid: false; reason: string } {
+  const cleanName = file.name.trim().toLowerCase();
+  const allowedExt =
+    mode === "photo" ? /\.(jpe?g)$/i.test(cleanName) : /\.(pdf|jpe?g)$/i.test(cleanName);
+  const mime = (file.type ?? "").toLowerCase();
+  const allowedMime =
+    mode === "photo"
+      ? mime === "" || mime === "image/jpeg" || mime === "image/jpg"
+      : mime === "" || mime === "application/pdf" || mime === "image/jpeg" || mime === "image/jpg";
+
+  if (!allowedExt || !allowedMime) {
+    return {
+      valid: false,
+      reason:
+        mode === "photo"
+          ? `"${file.name}" rejected: only JPG/JPEG prescription photos are accepted.`
+          : `"${file.name}" rejected: only PDF or JPG/JPEG files are accepted.`,
+    };
+  }
+
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    return {
+      valid: false,
+      reason: `"${file.name}" rejected: file must be under 5 MB.`,
+    };
+  }
+
+  return { valid: true };
 }

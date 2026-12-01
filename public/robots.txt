@@ -1,14 +1,24 @@
 User-agent: Googlebot
 Allow: /
+Allow: /privacy
+Disallow: /workspace/
 
 User-agent: Bingbot
 Allow: /
+Allow: /privacy
+Disallow: /workspace/
 
 User-agent: Twitterbot
 Allow: /
+Disallow: /workspace/
 
 User-agent: facebookexternalhit
 Allow: /
+Disallow: /workspace/
 
 User-agent: *
 Allow: /
+Allow: /privacy
+Disallow: /workspace/
+
+Sitemap: /sitemap.xml

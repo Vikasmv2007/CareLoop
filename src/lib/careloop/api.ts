@@ -449,7 +449,10 @@ export async function hydrateCareStateFromBackend(
     }
 
     if (consentRes.status === "fulfilled") {
-      patch.consent = consentRes.value;
+      patch.consent = {
+        ...consentRes.value,
+        marketing: consentRes.value.marketing ?? false,
+      };
     }
 
     if (apptsRes.status === "fulfilled") {

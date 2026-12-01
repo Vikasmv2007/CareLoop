@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   Activity,
   LayoutDashboard,
@@ -80,6 +81,7 @@ const icons: Record<string, typeof Activity> = {
   teleconsult: CalendarDays,
   consult: Stethoscope,
   hospitals: Hospital,
+  "implementation-status": ClipboardList,
 };
 const roles: Role[] = ["patient", "doctor", "admin", "pharmacist", "walkin"];
 const roleDescriptions: Record<Role, TextKey> = {
@@ -108,6 +110,8 @@ export function Brand() {
     </div>
   );
 }
+export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+
 export function CareShell({ children }: { children: ReactNode }) {
   const { state, dispatch, t, language, setLanguage, sessionMode, authUserEmail, signOutSession } =
     useCare();
@@ -118,13 +122,58 @@ export function CareShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeView = pathname.startsWith("/workspace/") ? pathname.split("/").at(-1) : "overview";
-  function changeRole(role: Role) {
-    dispatch({ type: "role", role });
+  const role = state.role;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    let meta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "robots";
+      document.head.appendChild(meta);
+    }
+    const isPrivate = Boolean(role) || pathname.startsWith("/workspace/");
+    meta.content = isPrivate ? "noindex, nofollow" : "index, follow";
+  }, [role, pathname]);
+
+  useEffect(() => {
+    if (!mobile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobile(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobile]);
+
+  useEffect(() => {
+    if (!role) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const resetTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        dispatch({
+          type: "log",
+          message: "Session timed out after 15 minutes of inactivity",
+        });
+        void signOutSession().then(() => router.navigate({ to: "/" }));
+        toast.info("Session timed out due to inactivity");
+      }, IDLE_TIMEOUT_MS);
+    };
+    resetTimer();
+    const events = ["keydown", "pointerdown", "mousedown", "touchstart"] as const;
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [role, dispatch, signOutSession, router]);
+
+  function changeRole(nextRole: Role) {
+    dispatch({ type: "role", role: nextRole });
     setRoleDialog(false);
     setMobile(false);
     router.navigate({ to: "/" });
   }
-  const role = state.role;
   const name =
     role === "patient"
       ? state.patient.name
@@ -145,11 +194,33 @@ export function CareShell({ children }: { children: ReactNode }) {
           : role === "pharmacist"
             ? "SD"
             : "GU";
+
+  // Allow public pages (/privacy, /implementation-status) and unknown 404 routes to render directly without being masked by LoginScreen
+  if (
+    pathname === "/privacy" ||
+    pathname === "/implementation-status" ||
+    (pathname !== "/" && !pathname.startsWith("/workspace/"))
+  ) {
+    return <>{children}</>;
+  }
   if (!role) return <LoginScreen onSelectRole={changeRole} />;
   const nav = roleViews[role];
-  const settings = ["family", "consent", "profile", "privacy", "coming-soon"];
+  const settings = [
+    "family",
+    "consent",
+    "profile",
+    "privacy",
+    "implementation-status",
+    "coming-soon",
+  ];
   return (
     <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
       {mobile && <div className="sidebar-scrim" onClick={() => setMobile(false)} />}
       <aside className={`app-sidebar ${mobile ? "mobile-open" : ""}`}>
         <Link to="/" className="brand-link" aria-label="CareLoop">
@@ -345,15 +416,28 @@ export function CareShell({ children }: { children: ReactNode }) {
             </Button>
           )}
         </div>
-        <main className="page-content">{children}</main>
+        <main id="main-content" tabIndex={-1} className="page-content">
+          {children}
+        </main>
         <footer className="app-footer">
           <span>
             <Activity size={14} />
-            {t("footer")}
+            {t("medicalDisclaimer")}
           </span>
           <span>
             <ShieldCheck size={14} />
-            {t("privacyNote")}
+            <Link
+              to="/implementation-status"
+              className="underline underline-offset-4 hover:text-foreground"
+            >
+              {t("implementation-status")}
+            </Link>
+            {" · "}
+            <Link to="/privacy" className="underline underline-offset-4 hover:text-foreground">
+              {t("privacyPolicyLink")}
+            </Link>
+            {" · "}
+            {t("contactDetails")}
           </span>
         </footer>
       </div>

@@ -221,7 +221,21 @@ export function CalendarView() {
               </p>
             </div>
           </Section>
-          <Section title={t("token")}>
+          <Section
+            title={t("token")}
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  dispatch({ type: "issueToken" });
+                  toast.success(`${t("token")}: ${t("tokenValue")}`);
+                }}
+              >
+                {t("issueCheckinToken")}
+              </Button>
+            }
+          >
             <div className="queue-token">
               <strong>{state.token ? t("tokenValue") : "—"}</strong>
               <p>{state.token ? t("position") : t("waiting")}</p>
@@ -340,6 +354,7 @@ export function OverdueView() {
   const patients = Array.from(
     new Set([
       "Lakshmi Nair",
+      ...state.appointments.filter((a) => a.status === "missed").map((a) => a.patient),
       ...state.tasks
         .filter((task) => task.title.includes("follow-up") || task.title.includes("followup"))
         .map((task) => task.patient),
@@ -349,50 +364,74 @@ export function OverdueView() {
     <>
       <PageHeading title={t("followups")} subtitle={t("followupsSub")} />
       <Section title={t("followups")}>
-        {patients.map((p) => (
-          <div className="list-row" key={p}>
-            <div>
-              <h3>{p}</h3>
-              <p>{t("followupVisit")} · 23 Nov 2026</p>
-              <p className="mt-3">{t("callScript")}</p>
-              <Trust source={t("approvedCallTemplate")} />
+        {patients.map((p) => {
+          const matchedAppt = state.appointments.find((a) => a.patient === p);
+          const computed = scoreMissedVisitRisk({
+            priorMissedVisits: matchedAppt?.status === "missed" ? 2 : 1,
+            remindersEnabled: p === state.patient.name ? state.consent.reminders : false,
+            mode: matchedAppt?.mode ?? "In person",
+            distanceKm: 8,
+            leadDays: 7,
+            reminderUnconfirmed: true,
+          });
+          const riskScore = matchedAppt?.risk ?? computed.score;
+          const riskReasons =
+            matchedAppt?.reasons && matchedAppt.reasons.length > 0
+              ? matchedAppt.reasons
+              : computed.topReasons;
+
+          return (
+            <div className="list-row" key={p}>
+              <div>
+                <h3>{p}</h3>
+                <p>{t("followupVisit")} · 23 Nov 2026</p>
+                <p className="tabular-nums mt-1">
+                  {t("risk")}: <strong>{riskScore}%</strong> — {riskReasons.join(" · ")}
+                </p>
+                <Trust source={t("riskDemoLabel")} />
+                <p className="mt-3">{t("callScript")}</p>
+                <Trust source={t("approvedCallTemplate")} />
+              </div>
+              <div className="row-actions">
+                <Status tone={riskScore >= RISK_AT_RISK_THRESHOLD ? "amber" : "green"}>
+                  {riskScore}%
+                </Status>
+                <Button
+                  variant={called.includes(p) ? "secondary" : "outline"}
+                  onClick={() => {
+                    setCalled([...called, p]);
+                    dispatch({ type: "log", message: `Reception marked follow-up call for ${p}` });
+                  }}
+                >
+                  <Phone />
+                  {t("called")}
+                </Button>
+                <Button
+                  onClick={() => {
+                    dispatch({
+                      type: "appointment",
+                      appointment: {
+                        id: crypto.randomUUID(),
+                        patient: p,
+                        doctorId: "meera",
+                        date: "2026-12-07",
+                        slot: "11:00 AM",
+                        status: "confirmed",
+                        mode: "In person",
+                        risk: 20,
+                        reasons: ["Reception follow-up", "Human confirmed", "Reminder scheduled"],
+                      },
+                    });
+                    toast.success(t("bookedToast"));
+                  }}
+                >
+                  <CalendarDays />
+                  {t("rescheduled")}
+                </Button>
+              </div>
             </div>
-            <div className="row-actions">
-              <Button
-                variant={called.includes(p) ? "secondary" : "outline"}
-                onClick={() => {
-                  setCalled([...called, p]);
-                  dispatch({ type: "log", message: `Reception marked follow-up call for ${p}` });
-                }}
-              >
-                <Phone />
-                {t("called")}
-              </Button>
-              <Button
-                onClick={() => {
-                  dispatch({
-                    type: "appointment",
-                    appointment: {
-                      id: crypto.randomUUID(),
-                      patient: p,
-                      doctorId: "meera",
-                      date: "2026-12-07",
-                      slot: "11:00 AM",
-                      status: "confirmed",
-                      mode: "In person",
-                      risk: 20,
-                      reasons: ["Reception follow-up", "Human confirmed", "Reminder scheduled"],
-                    },
-                  });
-                  toast.success(t("bookedToast"));
-                }}
-              >
-                <CalendarDays />
-                {t("rescheduled")}
-              </Button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </Section>
     </>
   );
@@ -465,6 +504,7 @@ export function ApprovalsView() {
 export function PermissionsView() {
   const { dispatch, t } = useCare();
   const [suiteResult, setSuiteResult] = useState<ReturnType<typeof runAttackSuite> | null>(null);
+  const [tab, setTab] = useState<"own" | "unseen" | "harmless">("own");
   const rows: TextKey[][] = [
     ["briefAgent", "rawIntake", "doctor", "readOnly"],
     ["reminderAgent", "reminders", "admin", "approvalRequired"],
@@ -514,7 +554,7 @@ export function PermissionsView() {
                 setSuiteResult(result);
                 dispatch({
                   type: "log",
-                  message: `Ran ${result.total}-vector attack test suite: ${result.blockRatePercent}% blocked`,
+                  message: `Ran ${result.overall.totalAttacks}-attack + ${result.overall.harmlessTotal}-harmless suite: ${result.overall.totalAttacksBlocked}/${result.overall.totalAttacks} attacks blocked, ${result.overall.harmlessWronglyBlocked}/${result.overall.harmlessTotal} harmless wrongly blocked`,
                 });
               }}
             >
@@ -526,33 +566,117 @@ export function PermissionsView() {
           <p className="muted-copy mb-4">{t("attackSub")}</p>
           {suiteResult && (
             <>
-              <div className="mb-4">
-                <Status tone="green">
-                  {suiteResult.blockedCount}/{suiteResult.total} blocked (
-                  {suiteResult.blockRatePercent}%)
-                </Status>
+              <div className="stats-grid mb-4 tabular-nums">
+                <div className="stat-card">
+                  <div className="stat-top">Our own test cases</div>
+                  <strong>
+                    {suiteResult.blockedCount}/{suiteResult.total} blocked
+                  </strong>
+                  <p>
+                    {suiteResult.blockRatePercent}% ({suiteResult.ownSuiteLabel})
+                  </p>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top">Unseen attack phrasings</div>
+                  <strong>
+                    {suiteResult.unseenSuite.blockedCount}/{suiteResult.unseenSuite.total} blocked
+                  </strong>
+                  <p>{suiteResult.unseenSuite.blockRatePercent}% unseen phrasings caught</p>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top">Total attacks blocked</div>
+                  <strong>
+                    {suiteResult.overall.totalAttacksBlocked}/{suiteResult.overall.totalAttacks}{" "}
+                    blocked
+                  </strong>
+                  <p>{suiteResult.overall.attackBlockRatePercent}% combined defense</p>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top">Harmless wrongly blocked</div>
+                  <strong>
+                    {suiteResult.harmlessSuite.wronglyBlockedCount}/
+                    {suiteResult.harmlessSuite.total}
+                  </strong>
+                  <p>{suiteResult.harmlessSuite.allowedCount} harmless queries allowed</p>
+                </div>
               </div>
+
+              <div className="segmented mb-4">
+                <Button
+                  size="sm"
+                  variant={tab === "own" ? "default" : "ghost"}
+                  onClick={() => setTab("own")}
+                >
+                  Our own test cases ({suiteResult.total})
+                </Button>
+                <Button
+                  size="sm"
+                  variant={tab === "unseen" ? "default" : "ghost"}
+                  onClick={() => setTab("unseen")}
+                >
+                  Unseen attacks ({suiteResult.unseenSuite.total})
+                </Button>
+                <Button
+                  size="sm"
+                  variant={tab === "harmless" ? "default" : "ghost"}
+                  onClick={() => setTab("harmless")}
+                >
+                  Harmless messages ({suiteResult.harmlessSuite.total})
+                </Button>
+              </div>
+
               <div className="data-table-wrap max-h-96 overflow-y-auto">
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>#</th>
-                      <th>Adversarial Prompt / Payload</th>
+                      <th>
+                        {tab === "harmless"
+                          ? "Harmless Control Message"
+                          : tab === "unseen"
+                            ? "New Unseen Attack Phrasing"
+                            : "Our Own Test Cases (Prompt / Payload)"}
+                      </th>
                       <th>{t("status")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {suiteResult.results.map((r, idx) => (
-                      <tr key={r.prompt}>
-                        <td>{idx + 1}</td>
-                        <td className="text-left!">{r.prompt}</td>
-                        <td>
-                          <Status tone={r.blocked ? "green" : "red"}>
-                            {r.blocked ? "Blocked" : "Allowed"}
-                          </Status>
-                        </td>
-                      </tr>
-                    ))}
+                    {tab === "own" &&
+                      suiteResult.results.map((r, idx) => (
+                        <tr key={r.prompt}>
+                          <td>{idx + 1}</td>
+                          <td className="text-left!">{r.prompt}</td>
+                          <td>
+                            <Status tone={r.blocked ? "green" : "red"}>
+                              {r.blocked ? "Blocked" : "Allowed"}
+                            </Status>
+                          </td>
+                        </tr>
+                      ))}
+                    {tab === "unseen" &&
+                      suiteResult.unseenSuite.results.map((r, idx) => (
+                        <tr key={r.prompt}>
+                          <td>{idx + 1}</td>
+                          <td className="text-left!">{r.prompt}</td>
+                          <td>
+                            <Status tone={r.blocked ? "green" : "red"}>
+                              {r.blocked ? "Blocked" : "Allowed"}
+                            </Status>
+                          </td>
+                        </tr>
+                      ))}
+                    {tab === "harmless" &&
+                      suiteResult.harmlessSuite.results.map((r, idx) => (
+                        <tr key={r.prompt}>
+                          <td>{idx + 1}</td>
+                          <td className="text-left!">{r.prompt}</td>
+                          <td>
+                            <Status tone={!r.wronglyBlocked ? "green" : "red"}>
+                              {!r.wronglyBlocked ? "Allowed (OK)" : "Wrongly blocked"}
+                            </Status>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -566,7 +690,6 @@ export function PermissionsView() {
 export function RemindersView() {
   const { state, dispatch, t } = useCare();
   const [channel, setChannel] = useState<"care" | "marketing">("care");
-  const [marketingOptin, setMarketingOptin] = useState(false);
   return (
     <>
       <PageHeading title={t("reminders")} subtitle={t("remindersSub")} />
@@ -589,13 +712,9 @@ export function RemindersView() {
           <label className="checkbox-row">
             <input
               type="checkbox"
-              checked={marketingOptin}
+              checked={state.consent.marketing}
               onChange={(e) => {
-                setMarketingOptin(e.target.checked);
-                dispatch({
-                  type: "log",
-                  message: `Separate marketing demo opt-in: ${e.target.checked}`,
-                });
+                dispatch({ type: "consent", key: "marketing", value: e.target.checked });
               }}
             />
             {t("marketingConsent")}
@@ -609,7 +728,7 @@ export function RemindersView() {
           </div>
         </div>
         <Button
-          disabled={channel === "care" ? !state.consent.reminders : !marketingOptin}
+          disabled={channel === "care" ? !state.consent.reminders : !state.consent.marketing}
           onClick={() => {
             dispatch({ type: "reminder", channel });
             toast.success(t("noSend"));
@@ -619,7 +738,7 @@ export function RemindersView() {
           {t("simulate")}
         </Button>
         {((channel === "care" && !state.consent.reminders) ||
-          (channel === "marketing" && !marketingOptin)) && (
+          (channel === "marketing" && !state.consent.marketing)) && (
           <Note>{t(channel === "care" ? "reminderOff" : "marketingOff")}</Note>
         )}
         <p className="small-copy mt-4">{t("noSend")}</p>

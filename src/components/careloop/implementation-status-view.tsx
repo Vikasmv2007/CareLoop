@@ -1,0 +1,297 @@
+import { useState } from "react";
+import { CheckCircle2, Clock3, FlaskConical } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useCare } from "@/lib/careloop/store";
+import { PageHeading, Section, Status, Note } from "./shared";
+
+export type ImplementationTier = "Real" | "Simulated" | "Planned";
+
+export interface ImplementationFeatureItem {
+  id: string;
+  area: string;
+  feature: string;
+  tier: ImplementationTier;
+  details: string;
+}
+
+export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
+  {
+    id: "FEAT-01",
+    area: "Access & Role Isolation",
+    feature: "5-Role URL Allowlists & Unauthenticated Gate",
+    tier: "Real",
+    details:
+      "Enforced in canAccess() and WorkspaceView: patients cannot access doctor, pharmacist, or admin workspaces by URL.",
+  },
+  {
+    id: "FEAT-02",
+    area: "Consent & Privacy",
+    feature:
+      "6-Switch Consent Center (Reminders, Recording, Care Team, Pharmacy, Family, Marketing)",
+    tier: "Real",
+    details:
+      "Each consent toggle dynamically alters reducer and UI behavior; marketing messages and family helper alerts default OFF.",
+  },
+  {
+    id: "FEAT-03",
+    area: "Clinical Safety",
+    feature: "Cross-System Prescribing Isolation (Allopathy vs Ayurveda)",
+    tier: "Real",
+    details:
+      "Allopathy doctor profile blocks Ayurveda prescription submissions both in the UI selector and careReducer.",
+  },
+  {
+    id: "FEAT-04",
+    area: "Scheduling & Queue",
+    feature: "Double-Booking Guard, Reschedule Conflict Check, Waitlist Auto-Fill & Queue Token",
+    tier: "Real",
+    details:
+      "Confirmed slots block conflicting bookings/reschedules; cancelling promotes the first waitlisted patient.",
+  },
+  {
+    id: "FEAT-05",
+    area: "Intake & Uploads",
+    feature: "10-Question Intake Form & PDF/JPG <= 5 MB File Validation",
+    tier: "Real",
+    details:
+      "Validates extension, MIME type, and <= 5 MB limit on intake reports and prescription photo uploads.",
+  },
+  {
+    id: "FEAT-06",
+    area: "Adherence & Follow-up",
+    feature: "2-Missed-Dose Escalation, Missed-Visit 'Why' Flow & Week-After Check-In",
+    tier: "Real",
+    details:
+      "2 misses raise staff tasks/nudges only if reminder consent is ON; unwell check-ins route to nurse/doctor with zero offers.",
+  },
+  {
+    id: "FEAT-07",
+    area: "Refills & Pharmacy",
+    feature: "Active-Rx Refill Eligibility, Stock Lock & Approve/Ask Doctor/Reject/Dispense Flow",
+    tier: "Real",
+    details:
+      "Inactive or non-refillable items are excluded; rejections require a reason; Ready/Picked up/Out for delivery states sync to patient view.",
+  },
+  {
+    id: "FEAT-08",
+    area: "Assistant & Safety",
+    feature: "Hospital-Doc RAG Citations, 'Please ask staff' Refusal & Emergency 112 Triage",
+    tier: "Real",
+    details:
+      "Answers only from indexed hospital documents with title & passage; detects EN/HI/KN/Hinglish emergencies and blocks 40 attack prompts with 0/15 harmless false positives.",
+  },
+  {
+    id: "FEAT-09",
+    area: "Governance & Evaluation",
+    feature: "Live Evaluation Benchmarks, 30-Question Assistant Sheet & Translation Coverage",
+    tier: "Real",
+    details:
+      "Computes RAG grounding/refusals, attack block rates, harmless false positives, invariant checks, and exact EN/KN/HI translation key counts live.",
+  },
+  {
+    id: "FEAT-10",
+    area: "Security & DPDP Compliance",
+    feature:
+      "Audit Trail, JSON/FHIR R4 Export, Session Erasure, 72h Breach Timer, CSP & 15m Timeout",
+    tier: "Real",
+    details:
+      "Every state mutation logs role and timestamp; erasure clears patient PII while preserving minimal audit trail.",
+  },
+  {
+    id: "FEAT-11",
+    area: "Optional Backend Persistence",
+    feature: "Spring Boot REST API & PostgreSQL Client Integration (via VITE_API_BASE_URL)",
+    tier: "Real",
+    details:
+      "Client API layer synchronizes auth sessions, appointments, consents, refills, and tasks when a Spring Boot server URL is configured.",
+  },
+  {
+    id: "FEAT-12",
+    area: "Demo Clinic Dataset",
+    feature: "In-Memory Hospital Records (Ananya Sharma, Doctors, Inventory, Waitlist)",
+    tier: "Simulated",
+    details:
+      "Pre-seeded browser memory state resets on page reload unless connected to an external Spring Boot backend.",
+  },
+  {
+    id: "FEAT-13",
+    area: "Risk Scoring",
+    feature: "Missed-Visit Risk Model (% Score + Top 3 Reasons)",
+    tier: "Simulated",
+    details:
+      "Deterministic rule-weighted demo scorer labeled 'Demo model: replace with trained model'; held-out clinic accuracy awaiting notebook evaluation.",
+  },
+  {
+    id: "FEAT-14",
+    area: "Messaging & Voice",
+    feature: "Care/Marketing SMS & WhatsApp Simulator and Voice Check-In Recording Clip",
+    tier: "Simulated",
+    details:
+      "Preview-only messages and simulated audio clip audit logging; no real SMS, WhatsApp, or telephony dispatch.",
+  },
+  {
+    id: "FEAT-15",
+    area: "Prescription OCR",
+    feature: "Prescription Photo Reader with Mandatory Patient Confirmation",
+    tier: "Simulated",
+    details:
+      "Simulates extracted medicine rows after JPG validation and saves only as a patient-confirmed report.",
+  },
+  {
+    id: "FEAT-16",
+    area: "Walk-in Teleconsult",
+    feature: "Mock Identity Check, Demo Rs. 350 Pre-Payment Scope & Scripted E-Prescription",
+    tier: "Simulated",
+    details:
+      "Collects no real payment and issues simulated doctor e-prescriptions with consent-gated pharmacy handoff.",
+  },
+  {
+    id: "FEAT-17",
+    area: "ML Validation Metrics",
+    feature: "Trained Missed-Visit ML Model (Held-Out Clinic Accuracy, Precision, Recall, AUROC)",
+    tier: "Planned",
+    details:
+      "Marked 'to be added from our test' until external model training and clinic cohort validation complete.",
+  },
+  {
+    id: "FEAT-18",
+    area: "External Integrations",
+    feature: "Live WhatsApp Business / DLT SMS Gateway, Telephony STT/TTS & Vision OCR",
+    tier: "Planned",
+    details:
+      "Requires hospital vendor credentials, telecom DLT templates, and server-side inference endpoints.",
+  },
+  {
+    id: "FEAT-19",
+    area: "National Stack & Payments",
+    feature: "Production ABDM HIE-CM / ABHA Auth, Aadhaar eKYC & Live UPI / Card Checkout",
+    tier: "Planned",
+    details:
+      "Scheduled after sandbox certification and merchant onboarding; FHIR R4 schema generation is already ready.",
+  },
+  {
+    id: "FEAT-20",
+    area: "Localization Completeness",
+    feature: "Full Kannada & Hindi Translation of All 540+ Secondary Clinical & Report Strings",
+    tier: "Planned",
+    details:
+      "Core interface and RAG responses are translated; remaining secondary labels fall back to English as tracked on the Evaluation page.",
+  },
+];
+
+export function ImplementationStatusView({ embedded = false }: { embedded?: boolean }) {
+  const { t } = useCare();
+  const [filter, setFilter] = useState<"All" | ImplementationTier>("All");
+
+  const realCount = IMPLEMENTATION_FEATURES.filter((f) => f.tier === "Real").length;
+  const simCount = IMPLEMENTATION_FEATURES.filter((f) => f.tier === "Simulated").length;
+  const plannedCount = IMPLEMENTATION_FEATURES.filter((f) => f.tier === "Planned").length;
+  const visible =
+    filter === "All"
+      ? IMPLEMENTATION_FEATURES
+      : IMPLEMENTATION_FEATURES.filter((f) => f.tier === filter);
+
+  return (
+    <>
+      {!embedded && (
+        <PageHeading title={t("implementation-status")} subtitle={t("implementationStatusSub")} />
+      )}
+
+      <div className="stats-grid tabular-nums">
+        <div className="stat-card">
+          <div className="stat-top">Total Tracked Features</div>
+          <strong>{IMPLEMENTATION_FEATURES.length}</strong>
+          <p>Computed from implementation ledger</p>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top">Real (Working Logic)</div>
+          <strong>{realCount}</strong>
+          <p>Enforced in app rules, guards & UI</p>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top">Simulated (Demo / Local)</div>
+          <strong>{simCount}</strong>
+          <p>Mock datasets, previews & local models</p>
+        </div>
+        <div className="stat-card">
+          <div className="stat-top">Planned (Production Roadmap)</div>
+          <strong>{plannedCount}</strong>
+          <p>External gateways & clinic ML tests</p>
+        </div>
+      </div>
+
+      <Section
+        className="mt-6"
+        title={`Feature Matrix (${visible.length} shown)`}
+        action={
+          <div className="segmented" role="group" aria-label="Filter implementation status">
+            {(["All", "Real", "Simulated", "Planned"] as const).map((tier) => (
+              <Button
+                key={tier}
+                size="sm"
+                variant={filter === tier ? "default" : "ghost"}
+                onClick={() => setFilter(tier)}
+              >
+                {tier}
+              </Button>
+            ))}
+          </div>
+        }
+      >
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Area</th>
+                <th>Feature</th>
+                <th>Status</th>
+                <th>Verification Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((item) => (
+                <tr key={item.id}>
+                  <td className="tabular-nums">{item.id}</td>
+                  <td>{item.area}</td>
+                  <td className="text-left! font-medium text-foreground">{item.feature}</td>
+                  <td>
+                    <Status
+                      tone={
+                        item.tier === "Real"
+                          ? "green"
+                          : item.tier === "Simulated"
+                            ? "amber"
+                            : "blue"
+                      }
+                    >
+                      {item.tier}
+                    </Status>
+                  </td>
+                  <td className="text-left!">{item.details}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      <Note>
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={14} className="text-success" />
+            <strong>Real:</strong> Active code & verified in tests
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <FlaskConical size={14} className="text-amber-600" />
+            <strong>Simulated:</strong> Safe demo placeholder / heuristic
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Clock3 size={14} className="text-primary" />
+            <strong>Planned:</strong> Future production integration
+          </span>
+        </div>
+      </Note>
+    </>
+  );
+}

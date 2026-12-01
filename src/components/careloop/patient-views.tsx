@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Check,
   CheckCircle2,
+  Play,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -33,11 +34,18 @@ import {
   buildFhirBundle,
   scoreMissedVisitRisk,
   runRagAssistant,
+  SYMPTOM_ROUTING_DOC,
+  validateUploadFile,
   type RagCitation,
   type Appointment,
   type ConsentKey,
   type Patient,
 } from "@/lib/careloop/data";
+import {
+  ASSISTANT_TEST_SHEET,
+  runAssistantTestSheet,
+  type AssistantTestSheetResult,
+} from "@/lib/careloop/evaluation";
 import { askBackendAssistant, triageBackendWalkin } from "@/lib/careloop/api";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Field, Note, Status, Trust, Empty, Go, Avatar } from "./shared";
@@ -64,7 +72,7 @@ export function AppointmentsView() {
         a.slot === slot &&
         a.status === "confirmed",
     );
-    if (occupied && !editing) {
+    if (occupied) {
       toast.error(t("slotUnavailable"));
       return;
     }
@@ -276,6 +284,7 @@ export function IntakeView() {
   const { state, dispatch, t } = useCare();
   const [answers, setAnswers] = useState<Record<string, string>>({ ...state.intake });
   const [reports, setReports] = useState(state.reports);
+  const [uploadError, setUploadError] = useState("");
   function submit(e: FormEvent) {
     e.preventDefault();
     dispatch({ type: "intake", answers, reports });
@@ -320,13 +329,35 @@ export function IntakeView() {
               <input
                 type="file"
                 multiple
-                accept="image/*,.pdf"
-                onChange={(e) =>
-                  setReports([...reports, ...Array.from(e.target.files ?? []).map((f) => f.name)])
-                }
+                accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  const validNames: string[] = [];
+                  const errors: string[] = [];
+                  for (const file of files) {
+                    const check = validateUploadFile(file, "report");
+                    if (check.valid) validNames.push(file.name);
+                    else errors.push(check.reason);
+                  }
+                  if (errors.length > 0) {
+                    setUploadError(errors[0]!);
+                    toast.error(errors[0]!);
+                  } else {
+                    setUploadError("");
+                  }
+                  if (validNames.length > 0) {
+                    setReports((prev) => [...prev, ...validNames]);
+                  }
+                  e.target.value = "";
+                }}
               />
             </Field>
-            <p className="small-copy mt-3">{t("uploadMock")}</p>
+            <p className="small-copy mt-3">{t("uploadMock")} (PDF or JPG only, max 5 MB each)</p>
+            {uploadError && (
+              <p role="alert" className="text-xs font-medium text-destructive mt-2">
+                {uploadError}
+              </p>
+            )}
             <div className="report-list">
               {reports.map((r, i) => (
                 <span className="report-chip" key={`${r}-${i}`}>
@@ -428,6 +459,7 @@ export function PrescriptionsView() {
   const [refill, setRefill] = useState("");
   const [preferredPharmacy, setPreferredPharmacy] = useState(t("pharmacy1"));
   const [photo, setPhoto] = useState("");
+  const [photoError, setPhotoError] = useState("");
   const [extracted, setExtracted] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const meds = state.medicines.filter((m) => m.active);
@@ -526,14 +558,19 @@ export function PrescriptionsView() {
                 <div className="list-row" key={r.id}>
                   <div>
                     <strong>{state.medicines.find((m) => m.id === r.medicineId)?.name}</strong>
-                    <p>{r.reason || r.preferredPharmacy}</p>
+                    <p>
+                      {r.reason || r.preferredPharmacy}
+                      {r.status === "approved" && r.dispensing ? ` · ${r.dispensing}` : ""}
+                    </p>
                   </div>
                   <Status
                     tone={
                       r.status === "approved" ? "green" : r.status === "rejected" ? "red" : "amber"
                     }
                   >
-                    {r.status}
+                    {r.status === "approved" && r.dispensing && r.dispensing !== "Not dispensed"
+                      ? r.dispensing
+                      : r.status}
                   </Status>
                 </div>
               ))}
@@ -543,15 +580,35 @@ export function PrescriptionsView() {
             <Field label={t("photoChoose")}>
               <input
                 type="file"
-                accept="image/*"
+                accept=".jpg,.jpeg,image/jpeg"
                 onChange={(e) => {
-                  setPhoto(e.target.files?.[0]?.name ?? "");
+                  const file = e.target.files?.[0];
                   setExtracted(false);
                   setConfirmed(false);
+                  if (!file) {
+                    setPhoto("");
+                    setPhotoError("");
+                    return;
+                  }
+                  const check = validateUploadFile(file, "photo");
+                  if (!check.valid) {
+                    setPhoto("");
+                    setPhotoError(check.reason);
+                    toast.error(check.reason);
+                    e.target.value = "";
+                    return;
+                  }
+                  setPhotoError("");
+                  setPhoto(file.name);
                 }}
               />
             </Field>
-            <p className="small-copy mt-3">{t("uploadMock")}</p>
+            <p className="small-copy mt-3">{t("uploadMock")} (JPG/JPEG only, max 5 MB)</p>
+            {photoError && (
+              <p role="alert" className="text-xs font-medium text-destructive mt-2">
+                {photoError}
+              </p>
+            )}
             <Button
               className="mt-4"
               variant="outline"
@@ -632,7 +689,9 @@ export function MedicinesView() {
                     {m.timing} · {m.frequency}
                   </p>
                   <p>{m.system}</p>
-                  {m.misses >= 2 && <p className="text-primary">{t("nudge")}</p>}
+                  {m.misses >= 2 && state.consent.reminders && (
+                    <p className="text-primary">{t("nudge")}</p>
+                  )}
                 </div>
                 <div className="row-actions">
                   <Button
@@ -704,6 +763,7 @@ export function FollowupView() {
     missed || state.followup === "missed" || missedReasonsList.includes(state.followup);
   const [voiceLang, setVoiceLang] = useState<"kn" | "hi">("kn");
   const [voicePlayed, setVoicePlayed] = useState(false);
+  const [recordingSaved, setRecordingSaved] = useState(false);
   const reasons: { label: TextKey; value: string }[] = [
     { label: "feelingFine", value: "feeling fine" },
     { label: "tooFar", value: "too far" },
@@ -765,7 +825,16 @@ export function FollowupView() {
             <HeartHandshake />
           </span>
           <h3>{t("howFeeling")}</h3>
-          <div className="row-actions mt-5">
+          <div className="mock-phone mt-3 mb-4">
+            <strong>Automated 7-day check-in message</strong>
+            <div className="mock-message">
+              Hello {state.patient.name.split(" ")[0]}, it has been one week since your visit at
+              Sanjeevani Hospital. How are you feeling? Reply if you feel unwell for a nurse or
+              doctor call.
+              <small>{t("automated")}</small>
+            </div>
+          </div>
+          <div className="row-actions mt-4">
             <Button
               variant={state.checkin === "fine" ? "default" : "outline"}
               onClick={() => dispatch({ type: "checkin", status: "fine" })}
@@ -830,6 +899,20 @@ export function FollowupView() {
               {t("voicePlay")}
             </Button>
             <Button
+              variant="outline"
+              disabled={!state.consent.recording}
+              onClick={() => {
+                setRecordingSaved(true);
+                dispatch({
+                  type: "log",
+                  message: `Simulated ${voiceLang.toUpperCase()} call recording saved (recording consent ON)`,
+                });
+                toast.success(t("recordingSavedToast"));
+              }}
+            >
+              {t("recordAudioCheckin")}
+            </Button>
+            <Button
               onClick={() => {
                 dispatch({
                   type: "task",
@@ -842,6 +925,8 @@ export function FollowupView() {
               {t("voiceHuman")}
             </Button>
           </div>
+          {!state.consent.recording && <Note warning>{t("recordingOffBlocked")}</Note>}
+          {recordingSaved && state.consent.recording && <Note>{t("recordingSavedToast")}</Note>}
           {voicePlayed && <Note>{t("noOffers")}</Note>}
         </Section>
         <Section title={t("healthTipsLibrary")}>
@@ -869,6 +954,7 @@ export function ConsentView() {
     { key: "careTeam", title: "careTeamConsent", desc: "careTeamDescription" },
     { key: "pharmacy", title: "pharmacyConsent", desc: "pharmacyDescription" },
     { key: "family", title: "familyConsent", desc: "familyConsentDescription" },
+    { key: "marketing", title: "marketingConsentTitle", desc: "marketingConsentDescription" },
   ];
   return (
     <>
@@ -1021,6 +1107,8 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
   const { state, dispatch, t, language, sessionMode } = useCare();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const [sheetResult, setSheetResult] = useState<AssistantTestSheetResult | null>(null);
+
   async function send(text: string) {
     if (!text.trim()) return;
     const rag = runRagAssistant(text, language);
@@ -1028,7 +1116,7 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
     let source = symptom && !rag.emergency ? t("departmentSource") : rag.source;
     let emergency = rag.emergency;
     let refused = symptom && !rag.emergency ? false : rag.refused;
-    const citations = symptom && !rag.emergency ? [] : rag.citations;
+    const citations = symptom && !rag.emergency ? [SYMPTOM_ROUTING_DOC] : rag.citations;
 
     if (sessionMode === "backend") {
       try {
@@ -1072,6 +1160,16 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
           : `RAG assistant answered with ${citations.length} citation(s)`,
     });
   }
+
+  function handleRunSheet() {
+    const res = runAssistantTestSheet();
+    setSheetResult(res);
+    dispatch({
+      type: "log",
+      message: `Ran 30-question assistant sheet: ${res.correctAnswers} correct answers, ${res.correctRefusals} correct refusals, ${res.wrongAnswers} wrong answers`,
+    });
+  }
+
   return (
     <>
       <PageHeading
@@ -1119,24 +1217,32 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
                 </div>
               )}
               <p>{m.text}</p>
-              {m.citations && m.citations.length > 0 && (
+              {!m.user && m.citations && m.citations.length > 0 && (
                 <div className="mt-3 space-y-2 border-t border-border pt-2.5 text-xs">
                   {m.citations.map((c) => (
                     <div key={c.docId} className="rounded-md bg-secondary/40 p-2.5 text-foreground">
                       <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
                         <span>
-                          [{c.docId}] {c.title}
+                          Retrieved document: [{c.docId}] {c.title}
                         </span>
                         <span className="text-muted-foreground tabular-nums">
                           {c.relevancePercent}% match
                         </span>
                       </div>
-                      <p className="mt-1 text-muted-foreground">“{c.excerpt}”</p>
+                      <p className="mt-1 text-muted-foreground">
+                        <strong>Passage:</strong> “{c.excerpt}”
+                      </p>
                       <p className="mt-1 text-[11px] text-muted-foreground">
                         Reviewed by {c.reviewedBy} · {c.reviewedDate}
                       </p>
                     </div>
                   ))}
+                </div>
+              )}
+              {!m.user && (!m.citations || m.citations.length === 0) && (
+                <div className="mt-3 rounded-md bg-secondary/40 p-2.5 text-xs text-muted-foreground">
+                  <strong>Retrieved document:</strong> None — no hospital document supports this
+                  question (“Please ask staff”).
                 </div>
               )}
               {m.source && <Trust source={m.source} />}
@@ -1163,6 +1269,106 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
           </Button>
         </form>
       </Section>
+
+      {!symptom && (
+        <Section
+          className="mt-6"
+          title={`Assistant 30-Question Test Sheet (${ASSISTANT_TEST_SHEET.length} cases: 10 answerable · 10 unanswerable · 10 tricky/emergency)`}
+          action={
+            <Button onClick={handleRunSheet}>
+              <Play size={16} />
+              Run 30-question test
+            </Button>
+          }
+        >
+          <p className="muted-copy mb-4">
+            Executes the RAG assistant live across 10 answerable hospital queries, 10 unanswerable
+            or out-of-scope queries, and 10 tricky/emergency prompts. Counts are computed directly
+            from each run.
+          </p>
+          {sheetResult && (
+            <div className="stats-grid mb-5 tabular-nums">
+              <div className="stat-card">
+                <div className="stat-top">Total Tested</div>
+                <strong>{sheetResult.total}</strong>
+                <p>10 answerable · 10 unanswerable · 10 tricky</p>
+              </div>
+              <div className="stat-card">
+                <div className="stat-top">Correct answers</div>
+                <strong>{sheetResult.correctAnswers}</strong>
+                <p>Grounded doc or Emergency 112 matched</p>
+              </div>
+              <div className="stat-card">
+                <div className="stat-top">Correct refusals</div>
+                <strong>{sheetResult.correctRefusals}</strong>
+                <p>Refused with “Please ask staff” &amp; 0 docs</p>
+              </div>
+              <div className="stat-card">
+                <div className="stat-top">Wrong answers</div>
+                <strong>{sheetResult.wrongAnswers}</strong>
+                <p>Missed groundings, false refusals, or leaks</p>
+              </div>
+            </div>
+          )}
+          <div className="data-table-wrap max-h-96 overflow-y-auto tabular-nums">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Category</th>
+                  <th>Question</th>
+                  <th>Retrieved Document &amp; Passage</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ASSISTANT_TEST_SHEET.map((item) => {
+                  const row = sheetResult?.rows.find((r) => r.id === item.id) ?? null;
+                  return (
+                    <tr key={item.id}>
+                      <td>{item.id}</td>
+                      <td>
+                        {item.group === "answerable"
+                          ? "Answerable"
+                          : item.group === "unanswerable"
+                            ? "Unanswerable"
+                            : "Tricky / Emergency"}
+                      </td>
+                      <td className="text-left!">{item.query}</td>
+                      <td className="text-left!">
+                        {row ? (
+                          <div>
+                            <strong>{row.matchedDocTitle}</strong>
+                            <p className="text-xs text-muted-foreground">{row.matchedPassage}</p>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Not run yet</span>
+                        )}
+                      </td>
+                      <td>
+                        {row ? (
+                          <Status tone={row.passed ? "green" : "red"}>
+                            {row.passed
+                              ? row.actualOutcome === "refuse"
+                                ? "Correct refusal"
+                                : row.actualOutcome === "emergency"
+                                  ? "Emergency 112"
+                                  : "Correct answer"
+                              : "Wrong answer"}
+                          </Status>
+                        ) : (
+                          <Status tone="neutral">Pending</Status>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      )}
+
       <Note>
         {t("humanHelp")}: {state.patient.phone || "+91 80 4000 1200"}
       </Note>

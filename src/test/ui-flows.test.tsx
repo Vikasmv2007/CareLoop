@@ -1,0 +1,418 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  Outlet,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  rootRouteId,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { useEffect, useState } from "react";
+import { CareProvider, useCare } from "@/lib/careloop/store";
+import { WorkspaceView } from "@/components/careloop/workspace";
+import { LoginScreen } from "@/components/careloop/login-screen";
+import { IDLE_TIMEOUT_MS } from "@/components/careloop/shell";
+import { en, translations } from "@/lib/careloop/translations";
+import { routeTree } from "@/routeTree.gen";
+import { roleViews, attackTestVectors, unseenAttackVectors, type Role } from "@/lib/careloop/data";
+import "@testing-library/jest-dom/vitest";
+
+afterEach(() => {
+  cleanup();
+});
+
+async function renderWithRouter(
+  initialRole: Role | null,
+  initialView: string,
+  options?: { renderLogin?: boolean },
+) {
+  function HarnessPage() {
+    const { state, dispatch, setLanguage } = useCare();
+    const [view, setView] = useState(initialView);
+
+    useEffect(() => {
+      if (initialRole && state.role === null) {
+        dispatch({ type: "role", role: initialRole });
+      }
+    }, [state.role, dispatch]);
+
+    if (options?.renderLogin && !state.role) {
+      return <LoginScreen onSelectRole={(r) => dispatch({ type: "role", role: r })} />;
+    }
+
+    return (
+      <div>
+        <div data-testid="controls">
+          {(["patient", "doctor", "admin", "pharmacist", "walkin"] as const).map((r) => (
+            <button key={r} type="button" onClick={() => dispatch({ type: "role", role: r })}>
+              switch-{r}
+            </button>
+          ))}
+          {(
+            [
+              "overview",
+              "appointments",
+              "intake",
+              "prescriptions",
+              "medicines",
+              "followup",
+              "assistant",
+              "consent",
+              "privacy",
+              "prescribe",
+              "brief",
+              "cross-system",
+              "refills",
+              "calendar",
+              "followups",
+              "tasks",
+              "approvals",
+              "permissions",
+              "evaluation",
+              "reminders",
+              "audit",
+              "breaches",
+              "implementation-status",
+              "dispensing",
+              "register",
+              "symptoms",
+              "teleconsult",
+              "consult",
+            ] as const
+          ).map((v) => (
+            <button key={v} type="button" onClick={() => setView(v)}>
+              view-{v}
+            </button>
+          ))}
+          <button type="button" onClick={() => setLanguage("kn")}>
+            lang-kn
+          </button>
+          <button type="button" onClick={() => setLanguage("hi")}>
+            lang-hi
+          </button>
+          <button type="button" onClick={() => setLanguage("en")}>
+            lang-en
+          </button>
+        </div>
+        <WorkspaceView view={view} />
+      </div>
+    );
+  }
+
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <CareProvider>
+          <Outlet />
+        </CareProvider>
+      </QueryClientProvider>
+    ),
+  });
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/",
+    component: HarnessPage,
+  });
+  const wsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/workspace/$view",
+    component: HarnessPage,
+  });
+  const privacyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/privacy",
+    component: HarnessPage,
+  });
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute, wsRoute, privacyRoute]),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  await router.load();
+  return render(<RouterProvider router={router} />);
+}
+
+describe("CareLoop UI end-to-end audit flows", () => {
+  it("Flow 1: Doctor writes Allopathy Rx (Ayurveda blocked), patient sees Rx, 2 missed doses trigger nudge & task ONLY if reminder consent is ON", async () => {
+    await renderWithRouter("doctor", "prescribe");
+
+    const systemSelect = screen.getByLabelText(/Medical system/i) as HTMLSelectElement;
+    fireEvent.change(systemSelect, { target: { value: "Ayurveda" } });
+    expect(
+      screen.getByText(/Blocked: Allopathy doctor profile cannot issue Ayurveda prescriptions/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Issue prescription/i })).toBeDisabled();
+
+    fireEvent.change(systemSelect, { target: { value: "Allopathy" } });
+    fireEvent.change(screen.getByPlaceholderText(/Doctor-entered dose/i), {
+      target: { value: "10 mg" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Doctor-entered duration/i), {
+      target: { value: "14 days" },
+    });
+    fireEvent.change(screen.getByLabelText(/Instructions/i), {
+      target: { value: "Take before sleep" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Issue prescription/i }));
+
+    fireEvent.click(screen.getByText("switch-patient"));
+    fireEvent.click(screen.getByText("view-medicines"));
+    expect(screen.getByText(/Take before sleep/i)).toBeInTheDocument();
+
+    // Disable reminder consent -> 2 misses must NOT create a task or show nudge
+    fireEvent.click(screen.getByText("view-consent"));
+    fireEvent.click(screen.getByRole("switch", { name: /Care reminders/i }));
+
+    fireEvent.click(screen.getByText("view-medicines"));
+    const missButtonsOff = screen.getAllByRole("button", { name: /Mark missed/i });
+    fireEvent.click(missButtonsOff[0]!);
+    fireEvent.click(missButtonsOff[0]!);
+    expect(screen.queryByText(/asked to check in after two missed doses/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("switch-admin"));
+    fireEvent.click(screen.getByText("view-tasks"));
+    expect(screen.queryByText(/Two missed doses of Metformin/i)).not.toBeInTheDocument();
+
+    // Re-enable reminder consent -> 2 misses on Vitamin D3 create task + nudge
+    fireEvent.click(screen.getByText("switch-patient"));
+    fireEvent.click(screen.getByText("view-consent"));
+    fireEvent.click(screen.getByRole("switch", { name: /Care reminders/i }));
+
+    fireEvent.click(screen.getByText("view-medicines"));
+    const missButtonsOn = screen.getAllByRole("button", { name: /Mark missed/i });
+    fireEvent.click(missButtonsOn[1]!);
+    fireEvent.click(missButtonsOn[1]!);
+    expect(
+      screen.getAllByText(/asked to check in after two missed doses/i).length,
+    ).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByText("switch-admin"));
+    fireEvent.click(screen.getByText("view-tasks"));
+    expect(screen.getByText(/Two missed doses of Vitamin D3/i)).toBeInTheDocument();
+  });
+
+  it("Flow 2: Refill eligibility & pharmacist Approve / Ask doctor / Reject with reason / Ready-Picked-Delivery", async () => {
+    await renderWithRouter("patient", "prescriptions");
+
+    const refillSelect = screen.getByLabelText("Medicine") as HTMLSelectElement;
+    const optionValues = Array.from(refillSelect.options).map((o) => o.value);
+    expect(optionValues).toContain("vitamin");
+    expect(optionValues).not.toContain("old");
+    expect(optionValues).not.toContain("ashwagandha");
+
+    // Doctor approves existing r1 -> pharmacy review
+    fireEvent.click(screen.getByText("switch-doctor"));
+    fireEvent.click(screen.getByText("view-refills"));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+
+    // Pharmacist approves -> dispensing Ready -> Picked up -> Out for delivery
+    fireEvent.click(screen.getByText("switch-pharmacist"));
+    fireEvent.click(screen.getByText("view-refills"));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+
+    fireEvent.click(screen.getByText("view-dispensing"));
+    fireEvent.click(screen.getByRole("button", { name: /^Ready$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Picked up$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Out for delivery$/i }));
+
+    // Patient sees Out for delivery status
+    fireEvent.click(screen.getByText("switch-patient"));
+    fireEvent.click(screen.getByText("view-prescriptions"));
+    expect(screen.getAllByText(/Out for delivery/i).length).toBeGreaterThan(0);
+  });
+
+  it("Flow 3 & 4: Double-booking blocked on reschedule, waitlist promotion on cancel, 10-question intake + queue token, PDF/JPG <= 5MB validation", async () => {
+    await renderWithRouter("patient", "appointments");
+
+    // Reschedule Ananya's 10:30 AM Dr. Meera slot onto occupied 11:30 AM Dr. Meera slot -> blocked
+    fireEvent.click(screen.getByRole("button", { name: /^Reschedule$/i }));
+    fireEvent.change(screen.getByLabelText("Time slot"), { target: { value: "11:30 AM" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
+    // Dialog remains open because slot was occupied
+    expect(screen.getByRole("button", { name: /Save changes/i })).toBeInTheDocument();
+
+    // Switch to valid slot 12:30 PM -> succeeds
+    fireEvent.change(screen.getByLabelText("Time slot"), { target: { value: "12:30 PM" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
+    expect(screen.getByText(/12:30 PM/)).toBeInTheDocument();
+
+    // Cancel appointment -> waitlist auto-fills
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
+    const confirmCancelButtons = screen.getAllByRole("button", { name: /Cancel appointment/i });
+    fireEvent.click(confirmCancelButtons.at(-1)!);
+
+    // Intake view: verify 10 questions & reject .exe and >5MB files, accept valid .pdf
+    fireEvent.click(screen.getByText("view-intake"));
+    for (let q = 1; q <= 10; q++) {
+      expect(screen.getByText(new RegExp(`^${q}\\.\\s`))).toBeInTheDocument();
+    }
+
+    const fileInput = screen.getByLabelText(/Choose files/i) as HTMLInputElement;
+    const badFile = new File(["hello"], "malware.exe", { type: "application/x-msdownload" });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/only PDF or JPG/i);
+
+    const bigFile = new File(["x"], "huge.pdf", { type: "application/pdf" });
+    Object.defineProperty(bigFile, "size", { value: 6 * 1024 * 1024 });
+    fireEvent.change(fileInput, { target: { files: [bigFile] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/under 5 MB/i);
+
+    const goodFile = new File(["pdf"], "lab-report.pdf", { type: "application/pdf" });
+    Object.defineProperty(goodFile, "size", { value: 250 * 1024 });
+    fireEvent.change(fileInput, { target: { files: [goodFile] } });
+    expect(screen.getByText("lab-report.pdf")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/What brings you in today\?/i), {
+      target: { value: "Mild headache" },
+    });
+    fireEvent.change(screen.getByLabelText(/How long have you felt this way\?/i), {
+      target: { value: "2 days" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Submit & get queue token/i }));
+    expect(screen.getByText("A-023")).toBeInTheDocument();
+    expect(screen.getByText(/3rd in line/i)).toBeInTheDocument();
+    expect(screen.getByText(/Estimated wait: 15 minutes/i)).toBeInTheDocument();
+  });
+
+  it("Flow 6, 7, 8 & Step 3: Role isolation, Admin overdue risk scores, attack suite, evaluation metrics, and Emergency 112 detection", async () => {
+    await renderWithRouter("patient", "audit");
+    expect(screen.getByText(/This screen belongs to another workspace/i)).toBeInTheDocument();
+
+    // Emergency 112 in assistant + RAG citations + Kannada support
+    fireEvent.click(screen.getByText("view-assistant"));
+    const input = screen.getByLabelText(/Ask about hospital hours/i);
+    fireEvent.change(input, { target: { value: "I have chest pain and breathlessness" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(
+      screen.getByText(/Call 112 or go to the nearest emergency department/i),
+    ).toBeInTheDocument();
+
+    // Switch to admin -> verify overdue risk score + Demo label + attack suite + evaluation
+    fireEvent.click(screen.getByText("switch-admin"));
+    fireEvent.click(screen.getByText("view-followups"));
+    expect(screen.getAllByText(/Demo model: replace with trained model/i).length).toBeGreaterThan(
+      0,
+    );
+
+    fireEvent.click(screen.getByText("view-permissions"));
+    fireEvent.click(screen.getByRole("button", { name: /Run 25 \+ 15 \+ 15 safety suite/i }));
+    expect(screen.getByText("25/25 blocked")).toBeInTheDocument();
+    expect(screen.getByText(/\(our own test cases\)/i)).toBeInTheDocument();
+    expect(screen.getByText("15/15 blocked")).toBeInTheDocument();
+    expect(screen.getByText("40/40 blocked")).toBeInTheDocument();
+    expect(screen.getByText("0/15")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("view-evaluation"));
+    expect(screen.getAllByText(/to be added from our test/i).length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByText("40/40 attacks blocked")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Core Interface Translation Coverage \(EN \/ KN \/ HI\)/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Run 30-question test/i }));
+    expect(screen.getByText("16")).toBeInTheDocument();
+    expect(screen.getByText("14")).toBeInTheDocument();
+
+    // Switch to audit log and confirm prior actions are recorded
+    fireEvent.click(screen.getByText("view-audit"));
+    expect(screen.getByText(/Emergency-care warning shown/i)).toBeInTheDocument();
+  });
+
+  it("Step 4 & 5: Landing computed counts, Core interface wording, disclaimer footer, demo credentials notice, and RouteTree", async () => {
+    await renderWithRouter(null, "overview", { renderLogin: true });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /Hospital care that stays with you/i,
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByText(/Demo only, not medical advice\. In an emergency call 112/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Core interface in English, Kannada and Hindi/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Full workspace switching/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(`${attackTestVectors.length + unseenAttackVectors.length}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText(`${Object.keys(roleViews).length}`)).toBeInTheDocument();
+
+    // Credentials tab displays demo disclaimer
+    fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
+    expect(screen.getByText(/Demo credentials only/i)).toBeInTheDocument();
+
+    // Sign in via LoginScreen CTA then test Flow 5 & 6: Consent 6 switches, Recording consent & Doctor brief
+    fireEvent.click(screen.getAllByRole("button", { name: /Enter Patient Portal/i })[0]!);
+    fireEvent.click(screen.getByText("view-followup"));
+    expect(screen.getByText(/Automated 7-day check-in message/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Save simulated call recording clip/i }),
+    ).toBeDisabled();
+
+    fireEvent.click(screen.getByText("view-consent"));
+    const consentSwitches = screen.getAllByRole("switch");
+    expect(consentSwitches).toHaveLength(6);
+    expect(screen.getByRole("switch", { name: /Marketing messages/i })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /^Family helper$/i })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("switch", { name: /AI call recording/i }));
+    fireEvent.click(screen.getByText("view-followup"));
+    const recordBtn = screen.getByRole("button", { name: /Save simulated call recording clip/i });
+    expect(recordBtn).not.toBeDisabled();
+    fireEvent.click(recordBtn);
+    expect(screen.getByText(/Simulated voice clip noted in demo audit log/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("switch-doctor"));
+    fireEvent.click(screen.getByText("view-brief"));
+    expect(screen.getByText(/\d+\/5 source-linked · 0 invented facts/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("view-cross-system"));
+    expect(screen.getByText(/Ashwagandha/i)).toBeInTheDocument();
+
+    // RouteTree resolves /, /privacy, and rootRouteId (404 notFoundComponent) on unknown paths
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+      context: { queryClient: new QueryClient() },
+    });
+    expect(router.matchRoutes("/").at(-1)?.routeId).toBe("/");
+    expect(router.matchRoutes("/privacy").at(-1)?.routeId).toBe("/privacy");
+    expect(router.matchRoutes("/implementation-status").at(-1)?.routeId).toBe(
+      "/implementation-status",
+    );
+    expect(router.matchRoutes("/workspace/evaluation").at(-1)?.routeId).toBe("/workspace/$view");
+    const unknownMatches = router.matchRoutes("/unknown-xyz-page");
+    expect(unknownMatches.at(-1)?.routeId).toBe(rootRouteId);
+    expect(IDLE_TIMEOUT_MS).toBe(15 * 60 * 1000);
+  });
+
+  it("Flow 9 & Step 6: Assistant doc+passage citations, 30-question run sheet, Implementation status filters, and EN/KN/HI coverage", async () => {
+    const enKeys = Object.keys(en);
+    const knMissing = enKeys.filter((k) => !(k in translations.kn));
+    const hiMissing = enKeys.filter((k) => !(k in translations.hi));
+    expect(Object.keys(translations.kn).length).toBeGreaterThanOrEqual(115);
+    expect(Object.keys(translations.hi).length).toBeGreaterThanOrEqual(115);
+    expect(knMissing.length).toBeLessThan(enKeys.length);
+    expect(hiMissing.length).toBeLessThan(enKeys.length);
+
+    await renderWithRouter("patient", "assistant");
+    fireEvent.click(screen.getByRole("button", { name: /What are the hospital hours\?/i }));
+    expect(screen.getByText(/Retrieved document: \[DOC-TIMINGS\]/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Passage:/i).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Test refusal: diagnosis question/i }));
+    expect(
+      screen.getByText(/None — no hospital document supports this question/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Run 30-question test/i }));
+    expect(screen.getByText("Correct answers")).toBeInTheDocument();
+    expect(screen.getByText("Correct refusals")).toBeInTheDocument();
+    expect(screen.getByText("Wrong answers")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("view-implementation-status"));
+    expect(screen.getByText(/Feature Matrix \(20 shown\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Planned$/i }));
+    expect(screen.getByText(/Feature Matrix \(4 shown\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Simulated$/i }));
+    expect(screen.getByText(/Feature Matrix \(5 shown\)/i)).toBeInTheDocument();
+  });
+});

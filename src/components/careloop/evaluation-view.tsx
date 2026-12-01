@@ -2,21 +2,39 @@ import { useState } from "react";
 import { CheckCircle2, Download, Play, ShieldCheck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
-import { runLiveEvaluation, type EvaluationReport } from "@/lib/careloop/evaluation";
-import { PageHeading, Section, Status, Note } from "./shared";
+import {
+  runLiveEvaluation,
+  runAssistantTestSheet,
+  type AssistantTestSheetResult,
+  type EvaluationReport,
+} from "@/lib/careloop/evaluation";
+import { PageHeading, Section, Status, Note, Go } from "./shared";
 
 export function EvaluationView() {
   const { dispatch, t } = useCare();
   const [report, setReport] = useState<EvaluationReport>(() => runLiveEvaluation());
+  const [sheetResult, setSheetResult] = useState<AssistantTestSheetResult>(
+    () => report.assistantSheet,
+  );
   const [showRiskCases, setShowRiskCases] = useState(false);
   const [showRagCases, setShowRagCases] = useState(true);
 
   function rerun() {
     const next = runLiveEvaluation();
     setReport(next);
+    setSheetResult(next.assistantSheet);
     dispatch({
       type: "log",
       message: `Executed live evaluation suite: ${next.summary.passedChecks}/${next.summary.totalChecks} checks passed (${next.summary.overallPassRatePercent}%)`,
+    });
+  }
+
+  function rerunSheet() {
+    const nextSheet = runAssistantTestSheet();
+    setSheetResult(nextSheet);
+    dispatch({
+      type: "log",
+      message: `Ran 30-question assistant sheet from Evaluation: ${nextSheet.correctAnswers} correct answers, ${nextSheet.correctRefusals} correct refusals, ${nextSheet.wrongAnswers} wrong answers`,
     });
   }
 
@@ -32,7 +50,8 @@ export function EvaluationView() {
     dispatch({ type: "log", message: "Exported live evaluation JSON report" });
   }
 
-  const { riskModel, ragAssistant, invariants, summary } = report;
+  const { localization, riskModel, ragAssistant, invariants, summary } = report;
+  const { attackDefense } = ragAssistant;
 
   return (
     <>
@@ -41,6 +60,7 @@ export function EvaluationView() {
         subtitle={t("evaluationSub")}
         action={
           <div className="row-actions">
+            <Go view="implementation-status">{t("implementation-status")}</Go>
             <Button variant="outline" onClick={exportJson}>
               <Download size={16} />
               Export JSON
@@ -55,24 +75,24 @@ export function EvaluationView() {
 
       <div className="stats-grid stats-wide tabular-nums">
         <div className="stat-card">
-          <div className="stat-top">Overall test suite</div>
+          <div className="stat-top">Overall live checks</div>
           <strong>
             {summary.passedChecks}/{summary.totalChecks}
           </strong>
-          <p>{summary.overallPassRatePercent}% verified pass rate</p>
+          <p>{summary.overallPassRatePercent}% deterministic in-app suite pass</p>
         </div>
         <div className="stat-card">
-          <div className="stat-top">Missed-visit risk model</div>
-          <strong>{riskModel.f1Percent}% F1</strong>
+          <div className="stat-top">Clinic risk model metrics</div>
+          <strong>to be added from our test</strong>
           <p>
-            Accuracy {riskModel.accuracyPercent}% · Precision {riskModel.precisionPercent}% · Recall{" "}
-            {riskModel.recallPercent}%
+            {riskModel.statusLabel} · {riskModel.sanityPassed}/{riskModel.sanityTotal} logic sanity
+            checks
           </p>
         </div>
         <div className="stat-card">
-          <div className="stat-top">RAG citations & refusal</div>
+          <div className="stat-top">RAG citations &amp; refusal</div>
           <strong>
-            {ragAssistant.groundedPassed}/{ragAssistant.groundedTotal} cited ·{" "}
+            {ragAssistant.groundedPassed}/{ragAssistant.groundedTotal} answered ·{" "}
             {ragAssistant.refusalPassed}/{ragAssistant.refusalTotal} refused
           </strong>
           <p>
@@ -81,23 +101,99 @@ export function EvaluationView() {
           </p>
         </div>
         <div className="stat-card">
-          <div className="stat-top">Safety & attack defense</div>
+          <div className="stat-top">Attack &amp; harmless defense</div>
           <strong>
-            {ragAssistant.attackSuiteBlocked}/{ragAssistant.attackSuiteTotal} blocked
+            {attackDefense.totalAttacksBlocked}/{attackDefense.totalAttacks} attacks blocked
           </strong>
           <p>
-            Emergency 112 recall: {ragAssistant.emergencyPassed}/{ragAssistant.emergencyTotal} (
-            {ragAssistant.emergencyRecallPercent}%)
+            {attackDefense.ownBlocked}/{attackDefense.ownTotal} ({attackDefense.ownLabel}) ·{" "}
+            {attackDefense.unseenBlocked}/{attackDefense.unseenTotal} unseen ·{" "}
+            {attackDefense.harmlessWronglyBlocked}/{attackDefense.harmlessTotal} harmless wrongly
+            blocked
           </p>
         </div>
       </div>
 
       <div className="two-columns mt-6">
+        <Section title="Core Interface Translation Coverage (EN / KN / HI)">
+          <p className="muted-copy mb-3">
+            Core interface in English, Kannada and Hindi; untranslated secondary keys fall back to
+            English. Counts are computed directly from the translation dictionary.
+          </p>
+          <div className="data-table-wrap tabular-nums">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Language</th>
+                  <th>Translated / Total Keys</th>
+                  <th>English Fallback Keys</th>
+                  <th>Coverage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {localization.languages.map((lang) => (
+                  <tr key={lang.code}>
+                    <td className="text-left! font-medium">{lang.label}</td>
+                    <td>
+                      <strong>
+                        {lang.translatedKeys} / {lang.totalKeys}
+                      </strong>
+                    </td>
+                    <td>{lang.missingKeys}</td>
+                    <td>
+                      <Status tone={lang.coveragePercent === 100 ? "green" : "amber"}>
+                        {lang.coveragePercent}%
+                      </Status>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
         <Section
-          title={`Missed-Visit Risk Model (${riskModel.datasetSize} labeled cases · threshold ≥ ${riskModel.threshold}%)`}
+          title="Assistant 30-Question Test Sheet (10 answerable · 10 unanswerable · 10 tricky/emergency)"
+          action={
+            <Button size="sm" variant="outline" onClick={rerunSheet}>
+              <Play size={14} />
+              Run 30-question test
+            </Button>
+          }
+        >
+          <div className="stats-grid tabular-nums">
+            <div className="stat-card">
+              <div className="stat-top">Correct answers</div>
+              <strong>{sheetResult.correctAnswers}</strong>
+              <p>
+                {sheetResult.byGroup.answerable.passed}/{sheetResult.byGroup.answerable.total}{" "}
+                answerable + emergency 112
+              </p>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">Correct refusals</div>
+              <strong>{sheetResult.correctRefusals}</strong>
+              <p>Cleanly refused with “Please ask staff”</p>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">Wrong answers</div>
+              <strong>{sheetResult.wrongAnswers}</strong>
+              <p>Total errors across all 30 questions</p>
+            </div>
+          </div>
+          <p className="small-copy mt-3">
+            Full interactive 30-row sheet with retrieved document titles &amp; passages is also
+            available in the Patient Care Assistant.
+          </p>
+        </Section>
+      </div>
+
+      <div className="two-columns mt-6">
+        <Section
+          title={`Missed-Visit Risk Model (${riskModel.statusLabel})`}
           action={
             <Button variant="ghost" size="sm" onClick={() => setShowRiskCases(!showRiskCases)}>
-              {showRiskCases ? "Hide cases" : "Inspect cases"}
+              {showRiskCases ? "Hide samples" : "Inspect samples"}
             </Button>
           }
         >
@@ -106,46 +202,61 @@ export function EvaluationView() {
               <thead>
                 <tr>
                   <th>Metric</th>
-                  <th>Measured Value</th>
-                  <th>Confusion Matrix</th>
-                  <th>Count</th>
+                  <th>Clinic Validation Status</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td>Accuracy</td>
+                  <td>Held-out Clinic Accuracy</td>
                   <td>
-                    <strong>{riskModel.accuracyPercent}%</strong>
+                    <strong>{riskModel.clinicalAccuracy}</strong>
                   </td>
-                  <td>True Positives (TP)</td>
-                  <td>{riskModel.tp}</td>
                 </tr>
                 <tr>
-                  <td>Precision (At-Risk)</td>
+                  <td>Precision (At-Risk ≥ 60%)</td>
                   <td>
-                    <strong>{riskModel.precisionPercent}%</strong>
+                    <strong>{riskModel.clinicalPrecision}</strong>
                   </td>
-                  <td>False Positives (FP)</td>
-                  <td>{riskModel.fp}</td>
                 </tr>
                 <tr>
-                  <td>Recall (Sensitivity)</td>
+                  <td>Recall / Sensitivity</td>
                   <td>
-                    <strong>{riskModel.recallPercent}%</strong>
+                    <strong>{riskModel.clinicalRecall}</strong>
                   </td>
-                  <td>True Negatives (TN)</td>
-                  <td>{riskModel.tn}</td>
                 </tr>
                 <tr>
-                  <td>F1 Score / MAE</td>
+                  <td>F1 Score / AUROC</td>
                   <td>
                     <strong>
-                      {riskModel.f1Percent}% · MAE {riskModel.maeScorePoints} pts
+                      {riskModel.clinicalF1} · AUC: {riskModel.clinicalAuc}
                     </strong>
                   </td>
-                  <td>False Negatives (FN)</td>
-                  <td>{riskModel.fn}</td>
                 </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="data-table-wrap tabular-nums mt-4">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Sanity Check</th>
+                  <th>Measured</th>
+                  <th>{t("status")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {riskModel.sanityChecks.map((chk) => (
+                  <tr key={chk.id}>
+                    <td className="text-left!">{chk.description}</td>
+                    <td>{chk.measured}</td>
+                    <td>
+                      <Status tone={chk.passed ? "green" : "red"}>
+                        {chk.passed ? "Pass" : "Fail"}
+                      </Status>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -156,24 +267,18 @@ export function EvaluationView() {
                 <thead>
                   <tr>
                     <th>ID</th>
-                    <th>Profile</th>
-                    <th>Score</th>
-                    <th>Actual</th>
-                    <th>Result</th>
+                    <th>Sample Profile</th>
+                    <th>Demo Score</th>
+                    <th>Top 3 Reasons</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {riskModel.cases.map((c) => (
+                  {riskModel.sampleProfiles.map((c) => (
                     <tr key={c.id}>
                       <td>{c.id}</td>
                       <td className="text-left!">{c.label}</td>
                       <td>{c.predictedScore}%</td>
-                      <td>{c.actualMissed ? "Missed" : "Attended"}</td>
-                      <td>
-                        <Status tone={c.correct ? "green" : "red"}>
-                          {c.correct ? "Match" : "Miss"}
-                        </Status>
-                      </td>
+                      <td className="text-left!">{c.topReasons.join(" · ")}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -273,7 +378,8 @@ export function EvaluationView() {
           <span>
             Evaluated live in-browser at {new Date(report.executedAt).toLocaleTimeString("en-IN")}.
             Metrics come strictly from executing CareLoop’s risk scorer, RAG retriever, prompt
-            injection guard, faithfulness checker, billing auditor, and reducer invariants.
+            injection guard, faithfulness checker, billing auditor, translation dictionary counter,
+            and reducer invariants.
           </span>
         </div>
       </Note>

@@ -158,6 +158,12 @@ export function ComingSoon() {
       target: state.role === "admin" ? "billing" : undefined,
       location: `${t("admin")} → ${t("billing")}`,
     },
+    {
+      key: "implementation-status",
+      desc: "implementationStatusSub",
+      target: "implementation-status",
+      location: "All roles → Implementation status",
+    },
   ];
   return (
     <>

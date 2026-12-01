@@ -36,6 +36,7 @@ import {
 } from "./admin-views";
 import { RegisterView, TeleconsultView, ConsultView, HospitalsView } from "./walkin-views";
 import { EvaluationView } from "./evaluation-view";
+import { ImplementationStatusView } from "./implementation-status-view";
 export function WorkspaceView({ view }: { view: string }) {
   const { state, t } = useCare();
   if (!canAccess(state.role, view))
@@ -112,6 +113,8 @@ export function WorkspaceView({ view }: { view: string }) {
       return <ConsultView />;
     case "hospitals":
       return <HospitalsView />;
+    case "implementation-status":
+      return <ImplementationStatusView />;
     default:
       return <ComingSoon />;
   }
