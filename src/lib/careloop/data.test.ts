@@ -18,6 +18,8 @@ import {
 import {
   ASSISTANT_TEST_SHEET,
   computeTranslationCoverage,
+  formatExactMetric,
+  parseColabMetricsJson,
   runAssistantTestSheet,
   runLiveEvaluation,
 } from "./evaluation";
@@ -481,5 +483,90 @@ describe("CareLoop demo care rules", () => {
     expect(cov.languages.find((l) => l.code === "en")?.coveragePercent).toBe(100);
     expect(cov.languages.find((l) => l.code === "kn")?.translatedKeys).toBeGreaterThanOrEqual(130);
     expect(cov.languages.find((l) => l.code === "hi")?.translatedKeys).toBeGreaterThanOrEqual(130);
+  });
+  it("validates Colab metrics JSON schema and formats decimals without rounding up", () => {
+    expect(formatExactMetric(0.72899)).toBe("0.7289");
+    expect(formatExactMetric(null)).toBe("N/A");
+    expect(() => parseColabMetricsJson({ bad: true })).toThrow();
+
+    const parsed = parseColabMetricsJson({
+      schemaVersion: "1.0.0",
+      generatedAt: "2026-12-01T10:00:00Z",
+      dataset: {
+        name: "Medical Appointment No Shows",
+        kaggleSlug: "joniarroba/noshowappointments",
+        rawRows: 110527,
+        cleanedRows: 110521,
+        removedRows: 6,
+        overallNoShowRate: 0.20193,
+      },
+      split: {
+        strategy: "Chronological time split by AppointmentDay",
+        trainRows: 77000,
+        valRows: 16500,
+        testRows: 17021,
+        trainDateRange: "2016-04-29 to 2016-05-24",
+        valDateRange: "2016-05-25 to 2016-06-01",
+        testDateRange: "2016-06-02 to 2016-06-08",
+        patientGroupCvAurocMean: 0.71234,
+        patientGroupCvAurocStd: 0.00412,
+      },
+      chosenThreshold: 0.31,
+      thresholdSelectionMethod: "Maximized F1 on validation split",
+      models: {
+        logisticRegression: {
+          auroc: 0.67899,
+          precision: 0.34129,
+          recall: 0.58129,
+          f1: 0.43019,
+          brierScore: 0.14989,
+          ece: 0.02119,
+        },
+        xgboost: {
+          auroc: 0.73149,
+          precision: 0.38219,
+          recall: 0.62149,
+          f1: 0.47329,
+          brierScore: 0.14119,
+          ece: 0.01549,
+        },
+      },
+      topShapFeatures: [{ feature: "waiting_days", meanAbsShap: 0.41239 }],
+      fairness: {
+        byAgeGroup: [
+          {
+            group: "18-35",
+            count: 4200,
+            baseRate: 0.2412,
+            predictedPositiveRate: 0.3101,
+            auroc: 0.72899,
+            precision: 0.3911,
+            recall: 0.6102,
+            fpr: 0.2201,
+            f1: 0.4766,
+          },
+        ],
+        byGender: [
+          {
+            group: "F",
+            count: 11000,
+            baseRate: 0.201,
+            predictedPositiveRate: 0.28,
+            auroc: 0.731,
+            precision: 0.382,
+            recall: 0.621,
+            fpr: 0.21,
+            f1: 0.473,
+          },
+        ],
+        maxAgeTprGap: 0.05129,
+        maxAgeFprGap: 0.04119,
+        maxGenderTprGap: 0.02119,
+        maxGenderFprGap: 0.01509,
+      },
+      limitations: ["Training clinic mismatch."],
+    });
+    expect(parsed.models.xgboost.auroc).toBe(0.73149);
+    expect(formatExactMetric(parsed.models.xgboost.auroc)).toBe("0.7314");
   });
 });

@@ -1,11 +1,15 @@
-import { useState } from "react";
-import { CheckCircle2, Download, Play, ShieldCheck, XCircle } from "lucide-react";
+import { useRef, useState, type ChangeEvent } from "react";
+import { CheckCircle2, Download, Play, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
 import {
+  formatExactMetric,
+  parseColabMetricsJson,
   runLiveEvaluation,
   runAssistantTestSheet,
   type AssistantTestSheetResult,
+  type ColabModelMetricsPayload,
   type EvaluationReport,
 } from "@/lib/careloop/evaluation";
 import { PageHeading, Section, Status, Note, Go } from "./shared";
@@ -16,6 +20,9 @@ export function EvaluationView() {
   const [sheetResult, setSheetResult] = useState<AssistantTestSheetResult>(
     () => report.assistantSheet,
   );
+  const [colabMetrics, setColabMetrics] = useState<ColabModelMetricsPayload | null>(null);
+  const [importError, setImportError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showRiskCases, setShowRiskCases] = useState(false);
   const [showRagCases, setShowRagCases] = useState(true);
 
@@ -40,7 +47,9 @@ export function EvaluationView() {
 
   function exportJson() {
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+      new Blob([JSON.stringify({ ...report, importedNotebookMetrics: colabMetrics }, null, 2)], {
+        type: "application/json",
+      }),
     );
     const a = document.createElement("a");
     a.href = url;
@@ -48,6 +57,42 @@ export function EvaluationView() {
     a.click();
     URL.revokeObjectURL(url);
     dispatch({ type: "log", message: "Exported live evaluation JSON report" });
+  }
+
+  async function handleImportColabJson(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportError("");
+    if (!file.name.toLowerCase().endsWith(".json")) {
+      const msg = "Only .json files exported from the CareLoop Colab notebook are accepted.";
+      setImportError(msg);
+      toast.error(msg);
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      const msg = "Metrics JSON file must be under 2 MB.";
+      setImportError(msg);
+      toast.error(msg);
+      e.target.value = "";
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseColabMetricsJson(JSON.parse(text) as unknown);
+      setColabMetrics(parsed);
+      dispatch({
+        type: "log",
+        message: `Imported Colab model metrics (${parsed.dataset.name}, XGBoost AUROC ${formatExactMetric(parsed.models.xgboost.auroc)})`,
+      });
+      toast.success("Loaded notebook evaluation metrics JSON.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not parse Colab metrics JSON.";
+      setImportError(msg);
+      toast.error(msg);
+    } finally {
+      e.target.value = "";
+    }
   }
 
   const { localization, riskModel, ragAssistant, invariants, summary } = report;
@@ -83,10 +128,15 @@ export function EvaluationView() {
         </div>
         <div className="stat-card">
           <div className="stat-top">Clinic risk model metrics</div>
-          <strong>to be added from our test</strong>
+          <strong>
+            {colabMetrics
+              ? `AUROC ${formatExactMetric(colabMetrics.models.xgboost.auroc)}`
+              : "to be added from our test"}
+          </strong>
           <p>
-            {riskModel.statusLabel} · {riskModel.sanityPassed}/{riskModel.sanityTotal} logic sanity
-            checks
+            {colabMetrics
+              ? `XGBoost @ thr=${formatExactMetric(colabMetrics.chosenThreshold)} · ${colabMetrics.split.testRows.toLocaleString("en-IN")} test rows`
+              : `${riskModel.statusLabel} · ${riskModel.sanityPassed}/${riskModel.sanityTotal} logic sanity checks`}
           </p>
         </div>
         <div className="stat-card">
@@ -190,51 +240,232 @@ export function EvaluationView() {
 
       <div className="two-columns mt-6">
         <Section
-          title={`Missed-Visit Risk Model (${riskModel.statusLabel})`}
+          title={`Missed-Visit Risk Model (${colabMetrics ? "Notebook Run Imported" : riskModel.statusLabel})`}
           action={
-            <Button variant="ghost" size="sm" onClick={() => setShowRiskCases(!showRiskCases)}>
-              {showRiskCases ? "Hide samples" : "Inspect samples"}
-            </Button>
+            <div className="row-actions">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                aria-label="Import Colab metrics JSON"
+                className="sr-only"
+                onChange={(e) => {
+                  void handleImportColabJson(e);
+                }}
+              />
+              <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                <Upload size={14} />
+                Import Colab JSON
+              </Button>
+              {colabMetrics && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setColabMetrics(null);
+                    setImportError("");
+                  }}
+                >
+                  <Trash2 size={14} />
+                  Clear
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => setShowRiskCases(!showRiskCases)}>
+                {showRiskCases ? "Hide samples" : "Inspect samples"}
+              </Button>
+            </div>
           }
         >
+          <p className="muted-copy mb-3">
+            Run <code>notebooks/careloop_missed_appointment_model.ipynb</code> in Google Colab on
+            Kaggle&apos;s Medical Appointment No-Shows dataset and import{" "}
+            <code>careloop_model_metrics.json</code> to view exact unrounded held-out metrics, SHAP
+            reasons, calibration, and fairness slices.
+          </p>
+          {importError && (
+            <p role="alert" className="text-xs font-medium text-destructive mb-3">
+              {importError}
+            </p>
+          )}
           <div className="data-table-wrap tabular-nums">
             <table className="data-table">
               <thead>
                 <tr>
                   <th>Metric</th>
-                  <th>Clinic Validation Status</th>
+                  {colabMetrics ? (
+                    <>
+                      <th>Logistic Regression (Baseline)</th>
+                      <th>XGBoost (Threshold {formatExactMetric(colabMetrics.chosenThreshold)})</th>
+                    </>
+                  ) : (
+                    <th>Clinic Validation Status</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td>Held-out Clinic Accuracy</td>
-                  <td>
-                    <strong>{riskModel.clinicalAccuracy}</strong>
-                  </td>
+                  <td>Held-out Test AUROC</td>
+                  {colabMetrics ? (
+                    <>
+                      <td>{formatExactMetric(colabMetrics.models.logisticRegression.auroc)}</td>
+                      <td>
+                        <strong>{formatExactMetric(colabMetrics.models.xgboost.auroc)}</strong>
+                      </td>
+                    </>
+                  ) : (
+                    <td>
+                      <strong>{riskModel.clinicalAuc}</strong>
+                    </td>
+                  )}
                 </tr>
                 <tr>
-                  <td>Precision (At-Risk ≥ 60%)</td>
-                  <td>
-                    <strong>{riskModel.clinicalPrecision}</strong>
-                  </td>
+                  <td>Precision</td>
+                  {colabMetrics ? (
+                    <>
+                      <td>{formatExactMetric(colabMetrics.models.logisticRegression.precision)}</td>
+                      <td>
+                        <strong>{formatExactMetric(colabMetrics.models.xgboost.precision)}</strong>
+                      </td>
+                    </>
+                  ) : (
+                    <td>
+                      <strong>{riskModel.clinicalPrecision}</strong>
+                    </td>
+                  )}
                 </tr>
                 <tr>
                   <td>Recall / Sensitivity</td>
-                  <td>
-                    <strong>{riskModel.clinicalRecall}</strong>
-                  </td>
+                  {colabMetrics ? (
+                    <>
+                      <td>{formatExactMetric(colabMetrics.models.logisticRegression.recall)}</td>
+                      <td>
+                        <strong>{formatExactMetric(colabMetrics.models.xgboost.recall)}</strong>
+                      </td>
+                    </>
+                  ) : (
+                    <td>
+                      <strong>{riskModel.clinicalRecall}</strong>
+                    </td>
+                  )}
                 </tr>
                 <tr>
-                  <td>F1 Score / AUROC</td>
-                  <td>
-                    <strong>
-                      {riskModel.clinicalF1} · AUC: {riskModel.clinicalAuc}
-                    </strong>
-                  </td>
+                  <td>F1 Score</td>
+                  {colabMetrics ? (
+                    <>
+                      <td>{formatExactMetric(colabMetrics.models.logisticRegression.f1)}</td>
+                      <td>
+                        <strong>{formatExactMetric(colabMetrics.models.xgboost.f1)}</strong>
+                      </td>
+                    </>
+                  ) : (
+                    <td>
+                      <strong>{riskModel.clinicalF1}</strong>
+                    </td>
+                  )}
+                </tr>
+                <tr>
+                  <td>{colabMetrics ? "Calibration (Brier / ECE)" : "Held-out Clinic Accuracy"}</td>
+                  {colabMetrics ? (
+                    <>
+                      <td>
+                        {formatExactMetric(colabMetrics.models.logisticRegression.brierScore)} ·{" "}
+                        {formatExactMetric(colabMetrics.models.logisticRegression.ece)}
+                      </td>
+                      <td>
+                        <strong>
+                          {formatExactMetric(colabMetrics.models.xgboost.brierScore)} ·{" "}
+                          {formatExactMetric(colabMetrics.models.xgboost.ece)}
+                        </strong>
+                      </td>
+                    </>
+                  ) : (
+                    <td>
+                      <strong>{riskModel.clinicalAccuracy}</strong>
+                    </td>
+                  )}
                 </tr>
               </tbody>
             </table>
           </div>
+          {colabMetrics && (
+            <div className="mt-4 space-y-4 tabular-nums">
+              <p className="small-copy">
+                Dataset: <strong>{colabMetrics.dataset.name}</strong> (
+                {colabMetrics.dataset.cleanedRows.toLocaleString("en-IN")} cleaned /{" "}
+                {colabMetrics.dataset.rawRows.toLocaleString("en-IN")} raw) · Split:{" "}
+                {colabMetrics.split.strategy} ({colabMetrics.split.testDateRange})
+                {colabMetrics.split.patientGroupCvAurocMean !== null &&
+                  colabMetrics.split.patientGroupCvAurocMean !== undefined &&
+                  ` · 5-fold Patient-Group CV AUROC: ${formatExactMetric(colabMetrics.split.patientGroupCvAurocMean)}`}
+              </p>
+
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Top SHAP Feature</th>
+                      <th>Mean |SHAP|</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {colabMetrics.topShapFeatures.map((feat) => (
+                      <tr key={feat.feature}>
+                        <td className="text-left!">{feat.feature}</td>
+                        <td>{formatExactMetric(feat.meanAbsShap)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Fairness Slice</th>
+                      <th>n</th>
+                      <th>No-Show Rate</th>
+                      <th>AUROC</th>
+                      <th>Recall (TPR)</th>
+                      <th>FPR</th>
+                      <th>F1</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...colabMetrics.fairness.byAgeGroup, ...colabMetrics.fairness.byGender].map(
+                      (row) => (
+                        <tr key={row.group}>
+                          <td className="text-left! font-medium">{row.group}</td>
+                          <td>{row.count}</td>
+                          <td>{formatExactMetric(row.baseRate)}</td>
+                          <td>{formatExactMetric(row.auroc)}</td>
+                          <td>{formatExactMetric(row.recall)}</td>
+                          <td>{formatExactMetric(row.fpr)}</td>
+                          <td>{formatExactMetric(row.f1)}</td>
+                        </tr>
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small-copy">
+                Disparity gaps — Age TPR gap:{" "}
+                <strong>{formatExactMetric(colabMetrics.fairness.maxAgeTprGap)}</strong> · Age FPR
+                gap: <strong>{formatExactMetric(colabMetrics.fairness.maxAgeFprGap)}</strong> ·
+                Gender TPR gap:{" "}
+                <strong>{formatExactMetric(colabMetrics.fairness.maxGenderTprGap)}</strong> · Gender
+                FPR gap: <strong>{formatExactMetric(colabMetrics.fairness.maxGenderFprGap)}</strong>
+              </p>
+              <div className="rounded-md bg-secondary/40 p-3 text-xs space-y-1">
+                <strong>Honest limitations:</strong>
+                <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
+                  {colabMetrics.limitations.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
 
           <div className="data-table-wrap tabular-nums mt-4">
             <table className="data-table">

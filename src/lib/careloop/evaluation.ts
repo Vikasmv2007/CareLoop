@@ -163,6 +163,205 @@ export interface EvaluationReport {
   };
 }
 
+export interface ColabModelMetricSet {
+  auroc: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  brierScore: number;
+  ece: number;
+}
+
+export interface ColabSubgroupMetric {
+  group: string;
+  count: number;
+  baseRate: number;
+  predictedPositiveRate: number;
+  auroc: number | null;
+  precision: number;
+  recall: number;
+  fpr: number;
+  f1: number;
+}
+
+export interface ColabModelMetricsPayload {
+  schemaVersion: string;
+  generatedAt: string;
+  dataset: {
+    name: string;
+    kaggleSlug: string;
+    rawRows: number;
+    cleanedRows: number;
+    removedRows: number;
+    overallNoShowRate: number;
+  };
+  split: {
+    strategy: string;
+    trainRows: number;
+    valRows: number;
+    testRows: number;
+    trainDateRange: string;
+    valDateRange: string;
+    testDateRange: string;
+    patientGroupCvAurocMean?: number | null;
+    patientGroupCvAurocStd?: number | null;
+  };
+  chosenThreshold: number;
+  thresholdSelectionMethod: string;
+  models: {
+    logisticRegression: ColabModelMetricSet;
+    xgboost: ColabModelMetricSet;
+  };
+  topShapFeatures: Array<{
+    feature: string;
+    meanAbsShap: number;
+  }>;
+  fairness: {
+    byAgeGroup: ColabSubgroupMetric[];
+    byGender: ColabSubgroupMetric[];
+    maxAgeTprGap: number;
+    maxAgeFprGap: number;
+    maxGenderTprGap: number;
+    maxGenderFprGap: number;
+  };
+  limitations: string[];
+}
+
+export function formatExactMetric(val: number | null | undefined, maxDecimals = 4): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "N/A";
+  if (Number.isInteger(val)) return String(val);
+  const raw = val.toFixed(12);
+  const dotIdx = raw.indexOf(".");
+  if (dotIdx === -1) return raw;
+  const truncated = raw.slice(0, dotIdx + 1 + maxDecimals);
+  return truncated.replace(/\.?0+$/, "");
+}
+
+function asFiniteNumber(v: unknown, label: string): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    throw new Error(`Invalid numeric field: ${label}`);
+  }
+  return v;
+}
+
+function asOptionalNullableNumber(v: unknown): number | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  return null;
+}
+
+function asString(v: unknown, label: string): string {
+  if (typeof v !== "string" || !v.trim()) {
+    throw new Error(`Invalid string field: ${label}`);
+  }
+  return v.trim();
+}
+
+function parseMetricSet(raw: unknown, prefix: string): ColabModelMetricSet {
+  if (!raw || typeof raw !== "object") throw new Error(`Missing model metrics object: ${prefix}`);
+  const obj = raw as Record<string, unknown>;
+  return {
+    auroc: asFiniteNumber(obj["auroc"], `${prefix}.auroc`),
+    precision: asFiniteNumber(obj["precision"], `${prefix}.precision`),
+    recall: asFiniteNumber(obj["recall"], `${prefix}.recall`),
+    f1: asFiniteNumber(obj["f1"], `${prefix}.f1`),
+    brierScore: asFiniteNumber(obj["brierScore"], `${prefix}.brierScore`),
+    ece: asFiniteNumber(obj["ece"], `${prefix}.ece`),
+  };
+}
+
+function parseSubgroupRows(raw: unknown, prefix: string): ColabSubgroupMetric[] {
+  if (!Array.isArray(raw)) throw new Error(`Expected array for ${prefix}`);
+  return raw.map((item, idx) => {
+    if (!item || typeof item !== "object") {
+      throw new Error(`Invalid subgroup row at ${prefix}[${idx}]`);
+    }
+    const row = item as Record<string, unknown>;
+    return {
+      group: asString(row["group"], `${prefix}[${idx}].group`),
+      count: asFiniteNumber(row["count"], `${prefix}[${idx}].count`),
+      baseRate: asFiniteNumber(row["baseRate"], `${prefix}[${idx}].baseRate`),
+      predictedPositiveRate: asFiniteNumber(
+        row["predictedPositiveRate"],
+        `${prefix}[${idx}].predictedPositiveRate`,
+      ),
+      auroc: asOptionalNullableNumber(row["auroc"]),
+      precision: asFiniteNumber(row["precision"], `${prefix}[${idx}].precision`),
+      recall: asFiniteNumber(row["recall"], `${prefix}[${idx}].recall`),
+      fpr: asFiniteNumber(row["fpr"], `${prefix}[${idx}].fpr`),
+      f1: asFiniteNumber(row["f1"], `${prefix}[${idx}].f1`),
+    };
+  });
+}
+
+export function parseColabMetricsJson(input: unknown): ColabModelMetricsPayload {
+  if (!input || typeof input !== "object") {
+    throw new Error(
+      "Metrics JSON must be a valid object exported from the CareLoop Colab notebook.",
+    );
+  }
+  const obj = input as Record<string, unknown>;
+  const dataset = (obj["dataset"] ?? {}) as Record<string, unknown>;
+  const split = (obj["split"] ?? {}) as Record<string, unknown>;
+  const models = (obj["models"] ?? {}) as Record<string, unknown>;
+  const fairness = (obj["fairness"] ?? {}) as Record<string, unknown>;
+
+  const topShapRaw = obj["topShapFeatures"];
+  if (!Array.isArray(topShapRaw)) throw new Error("Missing topShapFeatures array.");
+
+  const limitationsRaw = obj["limitations"];
+  if (!Array.isArray(limitationsRaw)) throw new Error("Missing limitations array.");
+
+  return {
+    schemaVersion: asString(obj["schemaVersion"] ?? "1.0.0", "schemaVersion"),
+    generatedAt: asString(obj["generatedAt"], "generatedAt"),
+    dataset: {
+      name: asString(dataset["name"], "dataset.name"),
+      kaggleSlug: asString(dataset["kaggleSlug"], "dataset.kaggleSlug"),
+      rawRows: asFiniteNumber(dataset["rawRows"], "dataset.rawRows"),
+      cleanedRows: asFiniteNumber(dataset["cleanedRows"], "dataset.cleanedRows"),
+      removedRows: asFiniteNumber(dataset["removedRows"], "dataset.removedRows"),
+      overallNoShowRate: asFiniteNumber(dataset["overallNoShowRate"], "dataset.overallNoShowRate"),
+    },
+    split: {
+      strategy: asString(split["strategy"], "split.strategy"),
+      trainRows: asFiniteNumber(split["trainRows"], "split.trainRows"),
+      valRows: asFiniteNumber(split["valRows"], "split.valRows"),
+      testRows: asFiniteNumber(split["testRows"], "split.testRows"),
+      trainDateRange: asString(split["trainDateRange"], "split.trainDateRange"),
+      valDateRange: asString(split["valDateRange"], "split.valDateRange"),
+      testDateRange: asString(split["testDateRange"], "split.testDateRange"),
+      patientGroupCvAurocMean: asOptionalNullableNumber(split["patientGroupCvAurocMean"]),
+      patientGroupCvAurocStd: asOptionalNullableNumber(split["patientGroupCvAurocStd"]),
+    },
+    chosenThreshold: asFiniteNumber(obj["chosenThreshold"], "chosenThreshold"),
+    thresholdSelectionMethod: asString(obj["thresholdSelectionMethod"], "thresholdSelectionMethod"),
+    models: {
+      logisticRegression: parseMetricSet(models["logisticRegression"], "models.logisticRegression"),
+      xgboost: parseMetricSet(models["xgboost"], "models.xgboost"),
+    },
+    topShapFeatures: topShapRaw.map((item, idx) => {
+      if (!item || typeof item !== "object") {
+        throw new Error(`Invalid SHAP feature entry at [${idx}]`);
+      }
+      const row = item as Record<string, unknown>;
+      return {
+        feature: asString(row["feature"], `topShapFeatures[${idx}].feature`),
+        meanAbsShap: asFiniteNumber(row["meanAbsShap"], `topShapFeatures[${idx}].meanAbsShap`),
+      };
+    }),
+    fairness: {
+      byAgeGroup: parseSubgroupRows(fairness["byAgeGroup"], "fairness.byAgeGroup"),
+      byGender: parseSubgroupRows(fairness["byGender"], "fairness.byGender"),
+      maxAgeTprGap: asFiniteNumber(fairness["maxAgeTprGap"], "fairness.maxAgeTprGap"),
+      maxAgeFprGap: asFiniteNumber(fairness["maxAgeFprGap"], "fairness.maxAgeFprGap"),
+      maxGenderTprGap: asFiniteNumber(fairness["maxGenderTprGap"], "fairness.maxGenderTprGap"),
+      maxGenderFprGap: asFiniteNumber(fairness["maxGenderFprGap"], "fairness.maxGenderFprGap"),
+    },
+    limitations: limitationsRaw.map((l, idx) => asString(l, `limitations[${idx}]`)),
+  };
+}
+
 export const MISS_RISK_DATASET: RiskEvalCase[] = [
   {
     id: "RK-01",
