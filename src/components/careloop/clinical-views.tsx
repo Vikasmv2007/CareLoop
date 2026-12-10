@@ -23,8 +23,7 @@ import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
 import {
   doctors,
-  demoDate,
-  followupDefaultDate,
+  formatLocalIsoDate,
   formatRelativeDisplayDate,
   isPastIsoDate,
   emergencyWords,
@@ -358,6 +357,7 @@ export function InteractionAlerts() {
 }
 export function PrescribeView() {
   const { state, dispatch, t } = useCare();
+  const todayIso = formatLocalIsoDate(0);
   const [rxSystem, setRxSystem] = useState<"Allopathy" | "Ayurveda">("Allopathy");
   const [drug, setDrug] = useState("Metformin");
   const [dose, setDose] = useState("");
@@ -365,17 +365,21 @@ export function PrescribeView() {
   const [duration, setDuration] = useState("");
   const [instructions, setInstructions] = useState("");
   const [refill, setRefill] = useState(false);
-  const [date, setDate] = useState(followupDefaultDate);
+  const [date, setDate] = useState(() => formatLocalIsoDate(7));
+  const [dateError, setDateError] = useState("");
   const [type, setType] = useState("In person");
   const systemBlocked = rxSystem !== "Allopathy";
   const severe = drug === "Amoxicillin" && /penicillin/i.test(state.patient.allergies);
   function submit(e: FormEvent) {
     e.preventDefault();
     if (severe || systemBlocked) return;
-    if (isPastIsoDate(date)) {
+    if (!date || isPastIsoDate(date)) {
+      setDateError(t("pastDateBlocked"));
       toast.error(t("pastDateBlocked"));
+      document.getElementById("rx-followup-date")?.focus();
       return;
     }
+    setDateError("");
     const medicine: Medicine = {
       id: crypto.randomUUID(),
       name: drug,
@@ -444,12 +448,27 @@ export function PrescribeView() {
               </Field>
               <Field label={t("date")}>
                 <input
+                  id="rx-followup-date"
                   required
+                  aria-required="true"
                   type="date"
-                  min={demoDate}
+                  min={todayIso}
+                  aria-invalid={Boolean(dateError)}
+                  aria-describedby={dateError ? "rx-date-error" : undefined}
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setDate(nextDate);
+                    if (dateError && nextDate && !isPastIsoDate(nextDate)) {
+                      setDateError("");
+                    }
+                  }}
                 />
+                {dateError && (
+                  <span id="rx-date-error" role="alert" className="field-error">
+                    {dateError}
+                  </span>
+                )}
               </Field>
               <Field label={t("followupType")}>
                 <select value={type} onChange={(e) => setType(e.target.value)}>

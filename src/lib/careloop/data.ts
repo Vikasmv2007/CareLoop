@@ -188,6 +188,54 @@ export function isPastIsoDate(dateStr: string, base: Date = new Date()): boolean
   return dateStr < formatLocalIsoDate(0, base);
 }
 
+export const APPOINTMENT_SLOTS = [
+  "09:00 AM",
+  "09:30 AM",
+  "10:00 AM",
+  "10:30 AM",
+  "11:00 AM",
+  "11:30 AM",
+  "12:00 PM",
+  "12:30 PM",
+  "02:00 PM",
+  "03:00 PM",
+] as const;
+
+export interface AppointmentValidationResult {
+  valid: boolean;
+  code?: "pastDate" | "slotUnavailable" | "unauthorized";
+}
+
+export function validateAppointmentBooking(params: {
+  role: Role | null;
+  date: string;
+  slot: string;
+  doctorId: string;
+  appointments: Appointment[];
+  excludeId?: string;
+  baseDate?: Date;
+}): AppointmentValidationResult {
+  const { role, date, slot, doctorId, appointments, excludeId, baseDate } = params;
+  if (!role || (!canAccess(role, "appointments") && role !== "walkin" && role !== "admin")) {
+    return { valid: false, code: "unauthorized" };
+  }
+  if (!date || isPastIsoDate(date, baseDate)) {
+    return { valid: false, code: "pastDate" };
+  }
+  const slotTaken = appointments.some(
+    (a) =>
+      a.id !== excludeId &&
+      a.doctorId === doctorId &&
+      a.date === date &&
+      a.slot === slot &&
+      a.status === "confirmed",
+  );
+  if (slotTaken) {
+    return { valid: false, code: "slotUnavailable" };
+  }
+  return { valid: true };
+}
+
 const localeByLanguage: Record<"en" | "kn" | "hi", string> = {
   en: "en-IN",
   kn: "kn-IN",
@@ -862,6 +910,9 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       message = `Demo role changed to ${action.role ?? "signed out"}`;
       break;
     case "consent": {
+      if (state.consent[action.key] === action.value) {
+        return state;
+      }
       const updatedConsent = { ...state.consent, [action.key]: action.value };
       next.consent = updatedConsent;
       next.consentHistory = [

@@ -14,6 +14,8 @@ import {
   careReducer,
   initialState,
   scoreMissedVisitRisk,
+  validateAppointmentBooking,
+  type Appointment,
   type CareState,
   type CareAction,
   type ConsentHistoryEntry,
@@ -46,15 +48,26 @@ import {
 
 export type SessionMode = "demo" | "backend";
 
-interface ConsentSaveResult {
+export interface ConsentSaveResult {
   ok: boolean;
+  unchanged?: boolean;
   error?: string;
+  pendingSync?: Promise<void>;
+}
+
+export interface BookingSaveResult {
+  ok: boolean;
+  code?: "pastDate" | "slotUnavailable" | "unauthorized" | "storageError";
+  error?: string;
+  pendingSync?: Promise<void>;
 }
 
 interface Context {
   state: CareState;
   dispatch: Dispatch<CareAction>;
   saveConsent: (key: ConsentKey, value: boolean) => ConsentSaveResult;
+  saveAppointment: (appointment: Appointment) => BookingSaveResult;
+  saveReschedule: (id: string, date: string, slot: string) => BookingSaveResult;
   language: Language;
   setLanguage: (l: Language) => void;
   t: (key: TextKey) => string;
@@ -78,8 +91,15 @@ const CareContext = createContext<Context | null>(null);
 const LANG_STORAGE_KEY = "careloop_lang";
 export const ROLE_STORAGE_KEY = "careloop_demo_role";
 export const CONSENT_STORAGE_KEY = "careloop_demo_consent";
+export const APPOINTMENTS_STORAGE_KEY = "careloop_demo_appointments";
 
 const VALID_ROLES = new Set<Role>(["patient", "doctor", "admin", "pharmacist", "walkin"]);
+const VALID_APPT_STATUSES = new Set<Appointment["status"]>([
+  "confirmed",
+  "cancelled",
+  "completed",
+  "missed",
+]);
 const CONSENT_KEYS: ConsentKey[] = [
   "reminders",
   "recording",
@@ -175,13 +195,50 @@ function writeStoredConsent(payload: StoredConsentPayload): void {
   window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(payload));
 }
 
+function readStoredAppointments(): Appointment[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(APPOINTMENTS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    const valid = parsed.filter((item): item is Appointment => {
+      if (!item || typeof item !== "object") return false;
+      const a = item as Record<string, unknown>;
+      return (
+        typeof a["id"] === "string" &&
+        typeof a["patient"] === "string" &&
+        typeof a["doctorId"] === "string" &&
+        typeof a["date"] === "string" &&
+        typeof a["slot"] === "string" &&
+        VALID_APPT_STATUSES.has(a["status"] as Appointment["status"]) &&
+        typeof a["mode"] === "string" &&
+        typeof a["risk"] === "number" &&
+        Array.isArray(a["reasons"])
+      );
+    });
+    return valid;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredAppointments(appointments: Appointment[]): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(APPOINTMENTS_STORAGE_KEY, JSON.stringify(appointments));
+}
+
 function getInitialCareState(): CareState {
   const base = structuredClone(initialState);
   const storedRole = readStoredDemoRole();
   const storedConsent = readStoredConsent();
+  const storedAppointments = readStoredAppointments();
 
   if (storedRole) {
     base.role = storedRole;
+  }
+  if (storedAppointments) {
+    base.appointments = storedAppointments;
   }
   if (storedConsent) {
     base.consent = storedConsent.consent;
@@ -303,6 +360,10 @@ export function CareProvider({ children }: { children: ReactNode }) {
 
   const saveConsent = useCallback(
     (key: ConsentKey, value: boolean): ConsentSaveResult => {
+      if (state.consent[key] === value) {
+        return { ok: true, unchanged: true };
+      }
+
       const nextConsent = { ...state.consent, [key]: value };
       const entry: ConsentHistoryEntry = {
         id: crypto.randomUUID(),
@@ -320,15 +381,128 @@ export function CareProvider({ children }: { children: ReactNode }) {
       }
 
       rawDispatch({ type: "consent", key, value });
+
       if (sessionMode === "backend") {
-        void syncBackendConsent(nextConsent).catch((err) => {
-          const msg = err instanceof Error ? err.message : "Backend sync failed";
-          toast.error(`Spring Boot sync: ${msg}`);
+        const pendingSync = syncBackendConsent(nextConsent).catch((err) => {
+          // Revert optimistic state if backend persistence rejects
+          rawDispatch({ type: "consent", key, value: !value });
+          try {
+            writeStoredConsent({ consent: state.consent, history: state.consentHistory });
+          } catch {
+            // ignore storage rollback error
+          }
+          throw err;
         });
+        return { ok: true, pendingSync };
       }
+
       return { ok: true };
     },
     [sessionMode, state.consent, state.consentHistory, state.role, t],
+  );
+
+  const saveAppointment = useCallback(
+    (appointment: Appointment): BookingSaveResult => {
+      const check = validateAppointmentBooking({
+        role: state.role,
+        date: appointment.date,
+        slot: appointment.slot,
+        doctorId: appointment.doctorId,
+        appointments: state.appointments,
+      });
+      if (!check.valid) {
+        return {
+          ok: false,
+          code: check.code,
+          error:
+            check.code === "pastDate"
+              ? t("pastDateBlocked")
+              : check.code === "slotUnavailable"
+                ? t("slotUnavailable")
+                : t("accessDenied"),
+        };
+      }
+
+      const nextAppointments = [...state.appointments, appointment];
+      if (sessionMode === "demo") {
+        try {
+          writeStoredAppointments(nextAppointments);
+        } catch {
+          return { ok: false, code: "storageError", error: t("bookingSaveFailed") };
+        }
+      }
+
+      rawDispatch({ type: "appointment", appointment });
+
+      if (sessionMode === "backend") {
+        const maps = mapsRef.current;
+        const docId =
+          maps.doctorBackendByFrontendId[appointment.doctorId] ??
+          Object.values(maps.doctorBackendByFrontendId)[0];
+        if (docId) {
+          const pendingSync = syncBackendBookAppointment({
+            doctorBackendId: docId,
+            date: appointment.date,
+            slot: appointment.slot,
+            mode: appointment.mode,
+          });
+          return { ok: true, pendingSync };
+        }
+      }
+
+      return { ok: true };
+    },
+    [sessionMode, state.appointments, state.role, t],
+  );
+
+  const saveReschedule = useCallback(
+    (id: string, date: string, slot: string): BookingSaveResult => {
+      const target = state.appointments.find((a) => a.id === id);
+      if (!target) {
+        return { ok: false, code: "unauthorized", error: t("bookingSaveFailed") };
+      }
+      const check = validateAppointmentBooking({
+        role: state.role,
+        date,
+        slot,
+        doctorId: target.doctorId,
+        appointments: state.appointments,
+        excludeId: id,
+      });
+      if (!check.valid) {
+        return {
+          ok: false,
+          code: check.code,
+          error:
+            check.code === "pastDate"
+              ? t("pastDateBlocked")
+              : check.code === "slotUnavailable"
+                ? t("slotUnavailable")
+                : t("accessDenied"),
+        };
+      }
+
+      const nextAppointments = state.appointments.map((a) =>
+        a.id === id ? { ...a, date, slot, status: "confirmed" as const } : a,
+      );
+      if (sessionMode === "demo") {
+        try {
+          writeStoredAppointments(nextAppointments);
+        } catch {
+          return { ok: false, code: "storageError", error: t("bookingSaveFailed") };
+        }
+      }
+
+      rawDispatch({ type: "reschedule", id, date, slot });
+
+      if (sessionMode === "backend") {
+        const pendingSync = syncBackendRescheduleAppointment(id, date, slot);
+        return { ok: true, pendingSync };
+      }
+
+      return { ok: true };
+    },
+    [sessionMode, state.appointments, state.role, t],
   );
 
   const dispatch: Dispatch<CareAction> = useCallback(
@@ -339,6 +513,7 @@ export function CareProvider({ children }: { children: ReactNode }) {
         try {
           if (typeof window !== "undefined") {
             window.localStorage.removeItem(CONSENT_STORAGE_KEY);
+            window.localStorage.removeItem(APPOINTMENTS_STORAGE_KEY);
           }
         } catch {
           // ignore
@@ -356,10 +531,14 @@ export function CareProvider({ children }: { children: ReactNode }) {
             },
             history: [],
           });
+          writeStoredAppointments(
+            state.appointments.filter((a) => a.patient !== state.patient.name),
+          );
         } catch {
           // ignore
         }
       } else if (action.type === "consent") {
+        if (state.consent[action.key] === action.value) return;
         const nextConsent = { ...state.consent, [action.key]: action.value };
         const entry: ConsentHistoryEntry = {
           id: crypto.randomUUID(),
@@ -375,6 +554,21 @@ export function CareProvider({ children }: { children: ReactNode }) {
           });
         } catch {
           // ignore if dispatched programmatically outside ConsentView
+        }
+      } else if (
+        sessionMode === "demo" &&
+        (action.type === "appointment" ||
+          action.type === "reschedule" ||
+          action.type === "cancel" ||
+          action.type === "missAppointment")
+      ) {
+        const projected = careReducer(state, action);
+        if (projected !== state) {
+          try {
+            writeStoredAppointments(projected.appointments);
+          } catch {
+            // ignore storage errors on direct dispatch
+          }
         }
       }
 
@@ -459,7 +653,7 @@ export function CareProvider({ children }: { children: ReactNode }) {
 
       void syncAsync();
     },
-    [sessionMode, state.consent, state.consentHistory, state.role],
+    [sessionMode, state],
   );
 
   return (
@@ -468,6 +662,8 @@ export function CareProvider({ children }: { children: ReactNode }) {
         state,
         dispatch,
         saveConsent,
+        saveAppointment,
+        saveReschedule,
         language,
         setLanguage,
         t,

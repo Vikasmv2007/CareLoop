@@ -3,7 +3,12 @@ import { CalendarDays, ShieldCheck, Stethoscope, MapPin, Send } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
-import { doctors, demoDate, isPastIsoDate, scoreMissedVisitRisk } from "@/lib/careloop/data";
+import {
+  doctors,
+  formatLocalIsoDate,
+  isPastIsoDate,
+  scoreMissedVisitRisk,
+} from "@/lib/careloop/data";
 import { PageHeading, Section, Field, Note, Status, Go } from "./shared";
 export function RegisterView() {
   const { state, dispatch, t } = useCare();
@@ -59,63 +64,87 @@ export function RegisterView() {
   );
 }
 export function TeleconsultView() {
-  const { state, dispatch, t } = useCare();
+  const { state, saveAppointment, t } = useCare();
+  const todayIso = formatLocalIsoDate(0);
   const [doctor, setDoctor] = useState("meera");
-  const [date, setDate] = useState(demoDate);
+  const [date, setDate] = useState(() => formatLocalIsoDate(0));
   const [slot, setSlot] = useState("03:00 PM");
   const [booked, setBooked] = useState(false);
   const [teleError, setTeleError] = useState("");
+  const [teleErrorField, setTeleErrorField] = useState<"date" | "slot" | "general" | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const guestName = state.walkinGuestName || "Walk-in demo patient";
   const isSlotTaken = (s: string) =>
     state.appointments.some(
       (a) => a.doctorId === doctor && a.date === date && a.slot === s && a.status === "confirmed",
     );
+  async function handleTeleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!state.walkinRegistered || submitting) return;
+    setTeleError("");
+    setTeleErrorField(null);
+    if (!date || isPastIsoDate(date)) {
+      setTeleError(t("pastDateBlocked"));
+      setTeleErrorField("date");
+      toast.error(t("pastDateBlocked"));
+      document.getElementById("tele-date-input")?.focus();
+      return;
+    }
+    if (isSlotTaken(slot)) {
+      setTeleError(t("slotUnavailable"));
+      setTeleErrorField("slot");
+      toast.error(t("slotUnavailable"));
+      document.getElementById("tele-slot-select")?.focus();
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const assessed = scoreMissedVisitRisk({
+        priorMissedVisits: 0,
+        remindersEnabled: state.consent.reminders,
+        mode: "Teleconsult",
+        distanceKm: 5,
+        leadDays: 0,
+      });
+      const res = saveAppointment({
+        id: crypto.randomUUID(),
+        patient: guestName,
+        doctorId: doctor,
+        date,
+        slot,
+        status: "confirmed",
+        mode: "Teleconsult",
+        risk: assessed.score,
+        reasons: assessed.topReasons,
+      });
+      if (!res.ok) {
+        const errMsg = res.error ?? t("bookingSaveFailed");
+        setTeleError(errMsg);
+        setTeleErrorField(
+          res.code === "pastDate" ? "date" : res.code === "slotUnavailable" ? "slot" : "general",
+        );
+        toast.error(errMsg);
+        return;
+      }
+      if (res.pendingSync) {
+        await res.pendingSync;
+      }
+      setBooked(true);
+      toast.success(t("bookedToast"));
+    } catch {
+      setTeleError(t("bookingSaveFailed"));
+      setTeleErrorField("general");
+      toast.error(t("bookingSaveFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
   return (
     <>
       <PageHeading title={t("teleconsult")} subtitle={t("teleSub")} />
       <div className="two-columns">
         <Section title={t("book")}>
-          <form
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!state.walkinRegistered) return;
-              setTeleError("");
-              if (!date || isPastIsoDate(date)) {
-                setTeleError(t("pastDateBlocked"));
-                toast.error(t("pastDateBlocked"));
-                return;
-              }
-              if (isSlotTaken(slot)) {
-                setTeleError(t("slotUnavailable"));
-                toast.error(t("slotUnavailable"));
-                return;
-              }
-              const assessed = scoreMissedVisitRisk({
-                priorMissedVisits: 0,
-                remindersEnabled: state.consent.reminders,
-                mode: "Teleconsult",
-                distanceKm: 5,
-                leadDays: 0,
-              });
-              dispatch({
-                type: "appointment",
-                appointment: {
-                  id: crypto.randomUUID(),
-                  patient: guestName,
-                  doctorId: doctor,
-                  date,
-                  slot,
-                  status: "confirmed",
-                  mode: "Teleconsult",
-                  risk: assessed.score,
-                  reasons: assessed.topReasons,
-                },
-              });
-              setBooked(true);
-              toast.success(t("bookedToast"));
-            }}
-          >
+          <form noValidate onSubmit={(e) => void handleTeleSubmit(e)}>
             <div className="view-stack">
               <Field label={t("chooseDoctor")}>
                 <select
@@ -123,6 +152,7 @@ export function TeleconsultView() {
                   onChange={(e) => {
                     setDoctor(e.target.value);
                     setTeleError("");
+                    setTeleErrorField(null);
                   }}
                 >
                   {doctors
@@ -137,22 +167,37 @@ export function TeleconsultView() {
               <div className="form-grid">
                 <Field label={t("date")}>
                   <input
+                    id="tele-date-input"
                     type="date"
-                    min={demoDate}
+                    min={todayIso}
                     required
+                    aria-required="true"
+                    aria-invalid={teleErrorField === "date"}
+                    aria-describedby={teleErrorField === "date" ? "tele-form-error" : undefined}
                     value={date}
                     onChange={(e) => {
-                      setDate(e.target.value);
-                      setTeleError("");
+                      const nextDate = e.target.value;
+                      setDate(nextDate);
+                      if (teleError && (!nextDate || !isPastIsoDate(nextDate))) {
+                        setTeleError("");
+                        setTeleErrorField(null);
+                      }
                     }}
                   />
                 </Field>
                 <Field label={t("slot")}>
                   <select
+                    id="tele-slot-select"
                     value={slot}
+                    aria-required="true"
+                    aria-invalid={teleErrorField === "slot"}
+                    aria-describedby={teleErrorField === "slot" ? "tele-form-error" : undefined}
                     onChange={(e) => {
                       setSlot(e.target.value);
-                      setTeleError("");
+                      if (teleErrorField === "slot") {
+                        setTeleError("");
+                        setTeleErrorField(null);
+                      }
                     }}
                   >
                     {["03:00 PM", "03:30 PM", "04:00 PM"].map((s) => {
@@ -168,13 +213,13 @@ export function TeleconsultView() {
                 </Field>
               </div>
               {teleError && (
-                <p role="alert" className="field-error">
+                <p id="tele-form-error" role="alert" aria-live="assertive" className="field-error">
                   {teleError}
                 </p>
               )}
-              <Button disabled={!state.walkinRegistered} type="submit">
+              <Button disabled={!state.walkinRegistered || submitting} type="submit">
                 <CalendarDays />
-                {t("bookTele")}
+                {submitting ? t("bookingInProgress") : t("bookTele")}
               </Button>
             </div>
           </form>

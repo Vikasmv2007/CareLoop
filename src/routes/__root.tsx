@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { CareProvider } from "@/lib/careloop/store";
+import { ThemeProvider } from "@/lib/careloop/theme";
 import { CareShell } from "@/components/careloop/shell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -114,7 +115,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap",
       },
     ],
   }),
@@ -177,12 +178,14 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CareProvider>
-        <CareShell>
-          <Outlet />
-        </CareShell>
-        <Toaster position="bottom-right" />
-      </CareProvider>
+      <ThemeProvider>
+        <CareProvider>
+          <CareShell>
+            <Outlet />
+          </CareShell>
+          <Toaster position="bottom-right" />
+        </CareProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

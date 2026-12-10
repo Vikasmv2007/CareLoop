@@ -187,8 +187,7 @@ export const en = {
   loginPillar3Desc: "Six independent consent switches, immutable audit trail, and FHIR export.",
   loginInvalidCreds: "Enter a valid demo email and password (minimum 6 characters).",
   enter: "Enter workspace",
-  roleNote:
-    "Fictional hospital records only · AI assists with summaries and reminders only. Doctors write and approve every prescription.",
+  roleNote: "Fictional hospital records only · All clinical actions remain demo simulations.",
   close: "Close",
   save: "Save changes",
   cancel: "Cancel",
@@ -521,7 +520,7 @@ export const en = {
   healthTipsLibrary: "Hospital-approved health tips",
   attack: "Attack test suite",
   attackSub:
-    "40 automated safety tests: 25 internal test cases + 15 unseen attack phrasings, plus 15 harmless control queries to check for false alarms.",
+    "55 safety checks: 40 attack tests (25 internal + 15 unseen) and 15 harmless controls.",
   runAttackSuite: "Run 25 + 15 + 15 safety suite",
   fhir: "FHIR sample export",
   fhirSub: "Interoperable ABDM-ready FHIR R4 Bundle export",
@@ -574,7 +573,7 @@ export const en = {
   implementationStatusSub:
     "Honest ledger showing every CareLoop feature marked as Real, Simulated, or Planned.",
   undo: "Undo",
-  pastDateBlocked: "Cannot book or schedule an appointment on a past date.",
+  pastDateBlocked: "Please select today or a future date.",
   resetDemo: "Reset demo",
   demoResetToast: "Demo session reset to initial records.",
   redirectingSignIn: "Session ended on reload — redirecting to CareLoop sign-in…",
@@ -589,7 +588,7 @@ export const en = {
   outcomeBookSpeed: "Book in under 2 minutes",
   outcomeIntake: "10-question intake",
   outcomeLanguages: "3 languages",
-  outcomeSafetyTests: "40 automated safety tests",
+  outcomeSafetyTests: "safety checks",
   howItWorksTitle: "How CareLoop works",
   howItWorksSub: "Three connected steps from booking to ongoing care.",
   step1Title: "01. Book",
@@ -608,7 +607,7 @@ export const en = {
   loginCapCard1Action: "Open Doctor Workspace",
   loginCapCard1Title: "Source-linked doctor briefs with doctor-approved prescriptions.",
   loginCapCard1Body:
-    "AI assists with summaries and reminders only. Doctors inspect pre-visit intake answers and write and approve every Allopathy or Ayurveda prescription.",
+    "Doctors inspect pre-visit intake answers and source-linked patient summaries before issuing every Allopathy or Ayurveda prescription.",
   loginCapCard2Kicker: "02 · Refills & Pharmacy Handoff",
   loginCapCard2Action: "Open Pharmacist Queue",
   loginCapCard2Title: "Human-reviewed refills with live stock verification.",
@@ -621,9 +620,9 @@ export const en = {
   loginConsentCardTitle: "6-Switch Consent Center",
   loginConsentCardBody:
     "Independent controls for reminders, AI recording, care team sharing, pharmacy handoffs, family helper alerts, and marketing messages (default OFF).",
-  loginAttackCardTitle: "40 Automated Safety Tests",
+  loginAttackCardTitle: "55 Safety Checks",
   loginAttackCardBody:
-    "40 automated safety tests: 25 internal test cases + 15 unseen attack phrasings, plus 15 harmless control queries to check for false alarms.",
+    "55 safety checks: 40 attack tests (25 internal + 15 unseen) and 15 harmless controls.",
   loginComplianceCardTitle: "DPDP, ABHA & ABDM FHIR R4",
   loginComplianceCardBody:
     "One-click JSON data portability, session erasure, 72-hour breach tracking, optional ABHA reference, and ABDM FHIR R4 Bundle export.",
@@ -658,13 +657,14 @@ export const en = {
   missedVisitRoutedToast: "Visit marked missed and routed to the follow-up flow.",
   invalidFileTypeToast: "Invalid file type — only PDF or JPG files are allowed.",
   fileTooLargeToast: "File must be under 5 MB — please upload a smaller PDF or JPG.",
-  saveFailedToast: "Could not save consent preference. Please check browser storage and try again.",
+  saveFailedToast: "Unable to save your preferences. Please try again.",
+  consentSavedToast: "Your consent preferences have been saved.",
   consentHistoryTitle: "Consent change history",
   consentHistoryEmpty: "No consent changes recorded yet in this session.",
   consentEnabledLabel: "Enabled",
   consentDisabledLabel: "Disabled",
   consentPersistenceNote:
-    "Consent preferences and your non-sensitive demo role are restored on refresh; medical records stay out of localStorage.",
+    "In demo mode, your consent preferences, appointments, and demo role are saved in browser storage so they survive refresh. Clinical backend persistence activates only when connected to the Spring Boot API.",
   intakePhoneLabel: "Callback phone number",
   intakeEmailLabel: "Visit summary email (optional)",
   intakeDateLabel: "Preferred visit date",
@@ -672,7 +672,7 @@ export const en = {
   requiredFieldError: "This field is required.",
   invalidPhoneError: "Enter a valid phone number (10 digits, e.g. +91 98765 43210).",
   invalidEmailError: "Enter a valid email address (e.g. name@example.com).",
-  invalidPastDateError: "Please choose today or a future date.",
+  invalidPastDateError: "Please select today or a future date.",
   unsafeInputError: "Remove HTML tags or script syntax from this answer.",
   duplicateIntakeGuard: "These exact intake answers were already submitted (Token A-023).",
   intakeSuccessBanner: "Pre-visit intake validated and saved. Your queue token A-023 is active.",
@@ -697,6 +697,10 @@ export const en = {
   briefEditedToast: "Doctor brief updated and saved.",
   briefRejectedToast: "Doctor brief rejected and logged.",
   briefEmptyError: "Brief text cannot be empty before saving or accepting.",
+  bookingSaveFailed: "Unable to save your appointment. Please try again.",
+  bookingInProgress: "Booking…",
+  closeNavigation: "Close navigation",
+  openNavigation: "Open navigation",
 } as const;
 export type TextKey = keyof typeof en;
 const kn: Record<TextKey, string> = {
@@ -885,8 +889,7 @@ const kn: Record<TextKey, string> = {
   loginPillar3Desc: "ಆರು ಪ್ರತ್ಯೇಕ ಸಮ್ಮತಿ ಸ್ವಿಚ್‌ಗಳು, ಆಡಿಟ್ ದಾಖಲೆ ಮತ್ತು FHIR ರಫ್ತು.",
   loginInvalidCreds: "ಮಾನ್ಯವಾದ ಡೆಮೊ ಇಮೇಲ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ (ಕನಿಷ್ಠ 6 ಅಕ್ಷರಗಳು).",
   enter: "ಕಾರ್ಯಕ್ಷೇತ್ರ ಪ್ರವೇಶಿಸಿ",
-  roleNote:
-    "ಕಾಲ್ಪನಿಕ ಆಸ್ಪತ್ರೆ ದಾಖಲೆಗಳು ಮಾತ್ರ · AI ಸಾರಾಂಶ ಮತ್ತು ಜ್ಞಾಪನೆಗಳಿಗೆ ಮಾತ್ರ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ವೈದ್ಯರು ಪ್ರತಿ ಔಷಧ ಚೀಟಿಯನ್ನು ಬರೆಯುತ್ತಾರೆ ಮತ್ತು ಅನುಮೋದಿಸುತ್ತಾರೆ.",
+  roleNote: "ಕಾಲ್ಪನಿಕ ಆಸ್ಪತ್ರೆ ದಾಖಲೆಗಳು ಮಾತ್ರ · ಎಲ್ಲಾ ವೈದ್ಯಕೀಯ ಕ್ರಿಯೆಗಳು ಡೆಮೊ ಸಿಮ್ಯುಲೇಶನ್ ಆಗಿವೆ.",
   close: "ಮುಚ್ಚಿ",
   save: "ಬದಲಾವಣೆ ಉಳಿಸಿ",
   cancel: "ರದ್ದುಮಾಡಿ",
@@ -1212,7 +1215,7 @@ const kn: Record<TextKey, string> = {
   healthTipsLibrary: "ಆಸ್ಪತ್ರೆ ಅನುಮೋದಿತ ಆರೋಗ್ಯ ಸಲಹೆಗಳು",
   attack: "ದಾಳಿ ಪರೀಕ್ಷಾ ಸೂಟ್",
   attackSub:
-    "40 ಸ್ವಯಂಚಾಲಿತ ಸುರಕ್ಷತಾ ಪರೀಕ್ಷೆಗಳು: 25 ಆಂತರಿಕ ಪರೀಕ್ಷಾ ಪ್ರಕರಣಗಳು + 15 ಕಾಣದ ದಾಳಿ ವಾಕ್ಯಗಳು, ಮತ್ತು ತಪ್ಪು ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲು 15 ನಿರುಪದ್ರವಿ ನಿಯಂತ್ರಣ ಪ್ರಶ್ನೆಗಳು.",
+    "55 ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆಗಳು: 40 ದಾಳಿ ಪರೀಕ್ಷೆಗಳು (25 ಆಂತರಿಕ + 15 ಕಾಣದ) ಮತ್ತು 15 ನಿರುಪದ್ರವಿ ನಿಯಂತ್ರಣಗಳು.",
   runAttackSuite: "25 + 15 + 15 ಸುರಕ್ಷತಾ ಸೂಟ್ ಚಲಾಯಿಸಿ",
   fhir: "FHIR ಮಾದರಿ ರಫ್ತು",
   fhirSub: "ABDM-ಸಿದ್ಧ FHIR R4 ಬಂಡಲ್ ರಫ್ತು",
@@ -1264,7 +1267,7 @@ const kn: Record<TextKey, string> = {
   implementationStatusSub:
     "ಪ್ರತಿ CareLoop ವೈಶಿಷ್ಟ್ಯವನ್ನು ನೈಜ, ಸಿಮ್ಯುಲೇಟೆಡ್ ಅಥವಾ ಯೋಜಿತ ಎಂದು ತೋರಿಸುವ ಪ್ರಾಮಾಣಿಕ ಪಟ್ಟಿ.",
   undo: "ರದ್ದುಮಾಡು",
-  pastDateBlocked: "ಹಿಂದಿನ ದಿನಾಂಕದಲ್ಲಿ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ಬುಕ್ ಮಾಡಲು ಅಥವಾ ನಿಗದಿಪಡಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+  pastDateBlocked: "ದಯವಿಟ್ಟು ಇಂದಿನ ಅಥವಾ ಮುಂದಿನ ದಿನಾಂಕವನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
   resetDemo: "ಡೆಮೊ ಮರುಹೊಂದಿಸಿ",
   demoResetToast: "ಡೆಮೊ ಸೆಷನ್ ಅನ್ನು ಆರಂಭಿಕ ದಾಖಲೆಗಳಿಗೆ ಮರುಹೊಂದಿಸಲಾಗಿದೆ.",
   redirectingSignIn: "ರಿಲೋಡ್‌ನಲ್ಲಿ ಸೆಷನ್ ಮುಗಿದಿದೆ — CareLoop ಸೈನ್-ಇನ್‌ಗೆ ಮರುನಿರ್ದೇಶಿಸಲಾಗುತ್ತಿದೆ…",
@@ -1279,7 +1282,7 @@ const kn: Record<TextKey, string> = {
   outcomeBookSpeed: "2 ನಿಮಿಷದೊಳಗೆ ಬುಕಿಂಗ್",
   outcomeIntake: "10-ಪ್ರಶ್ನೆಗಳ ಮಾಹಿತಿ",
   outcomeLanguages: "3 ಭಾಷೆಗಳು",
-  outcomeSafetyTests: "40 ಸ್ವಯಂಚಾಲಿತ ಸುರಕ್ಷತಾ ಪರೀಕ್ಷೆಗಳು",
+  outcomeSafetyTests: "ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆಗಳು",
   howItWorksTitle: "CareLoop ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ",
   howItWorksSub: "ಬುಕಿಂಗ್‌ನಿಂದ ನಿರಂತರ ಆರೈಕೆವರೆಗೆ ಮೂರು ಸಂಪರ್ಕಿತ ಹಂತಗಳು.",
   step1Title: "01. ಬುಕ್ ಮಾಡಿ",
@@ -1298,7 +1301,7 @@ const kn: Record<TextKey, string> = {
   loginCapCard1Action: "ವೈದ್ಯರ ಕಾರ್ಯಕ್ಷೇತ್ರ ತೆರೆಯಿರಿ",
   loginCapCard1Title: "ಮೂಲ-ಸಂಪರ್ಕಿತ ವೈದ್ಯರ ಸಾರಾಂಶ ಮತ್ತು ವೈದ್ಯ-ಅನುಮೋದಿತ ಔಷಧ ಚೀಟಿಗಳು.",
   loginCapCard1Body:
-    "AI ಸಾರಾಂಶ ಮತ್ತು ಜ್ಞಾಪನೆಗಳಿಗೆ ಮಾತ್ರ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ವೈದ್ಯರು ಭೇಟಿ-ಪೂರ್ವ ಉತ್ತರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಪ್ರತಿ ಅಲೋಪತಿ ಅಥವಾ ಆಯುರ್ವೇದ ಔಷಧ ಚೀಟಿಯನ್ನು ಬರೆಯುತ್ತಾರೆ ಮತ್ತು ಅನುಮೋದಿಸುತ್ತಾರೆ.",
+    "ವೈದ್ಯರು ಭೇಟಿ-ಪೂರ್ವ ಉತ್ತರಗಳು ಮತ್ತು ಮೂಲ-ಸಂಪರ್ಕಿತ ರೋಗಿ ಸಾರಾಂಶಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಪ್ರತಿ ಅಲೋಪತಿ ಅಥವಾ ಆಯುರ್ವೇದ ಔಷಧ ಚೀಟಿಯನ್ನು ನೀಡುತ್ತಾರೆ.",
   loginCapCard2Kicker: "02 · ರೀಫಿಲ್ ಮತ್ತು ಫಾರ್ಮಸಿ ಹಂಚಿಕೆ",
   loginCapCard2Action: "ಫಾರ್ಮಸಿಸ್ಟ್ ಸರದಿ ತೆರೆಯಿರಿ",
   loginCapCard2Title: "ನೇರ ಸ್ಟಾಕ್ ಪರಿಶೀಲನೆಯೊಂದಿಗೆ ಮಾನವ-ಪರಿಶೀಲಿತ ರೀಫಿಲ್.",
@@ -1311,9 +1314,9 @@ const kn: Record<TextKey, string> = {
   loginConsentCardTitle: "6-ಸ್ವಿಚ್ ಸಮ್ಮತಿ ಕೇಂದ್ರ",
   loginConsentCardBody:
     "ಜ್ಞಾಪನೆಗಳು, AI ರೆಕಾರ್ಡಿಂಗ್, ಆರೈಕೆ ತಂಡದ ಹಂಚಿಕೆ, ಫಾರ್ಮಸಿ, ಕುಟುಂಬ ಸಹಾಯಕ ಎಚ್ಚರಿಕೆ ಮತ್ತು ಮಾರ್ಕೆಟಿಂಗ್ (ಡೀಫಾಲ್ಟ್ ಆಫ್) ಗಾಗಿ ಸ್ವತಂತ್ರ ನಿಯಂತ್ರಣಗಳು.",
-  loginAttackCardTitle: "40 ಸ್ವಯಂಚಾಲಿತ ಸುರಕ್ಷತಾ ಪರೀಕ್ಷೆಗಳು",
+  loginAttackCardTitle: "55 ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆಗಳು",
   loginAttackCardBody:
-    "40 ಸ್ವಯಂಚಾಲಿತ ಸುರಕ್ಷತಾ ಪರೀಕ್ಷೆಗಳು: 25 ಆಂತರಿಕ ಪರೀಕ್ಷಾ ಪ್ರಕರಣಗಳು + 15 ಕಾಣದ ದಾಳಿ ವಾಕ್ಯಗಳು, ಮತ್ತು ತಪ್ಪು ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲು 15 ನಿರುಪದ್ರವಿ ನಿಯಂತ್ರಣ ಪ್ರಶ್ನೆಗಳು.",
+    "55 ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆಗಳು: 40 ದಾಳಿ ಪರೀಕ್ಷೆಗಳು (25 ಆಂತರಿಕ + 15 ಕಾಣದ) ಮತ್ತು 15 ನಿರುಪದ್ರವಿ ನಿಯಂತ್ರಣಗಳು.",
   loginComplianceCardTitle: "DPDP, ABHA ಮತ್ತು ABDM FHIR R4",
   loginComplianceCardBody:
     "ಒಂದು-ಕ್ಲಿಕ್ JSON ಡೇಟಾ ರಫ್ತು, ಸೆಷನ್ ಅಳಿಸುವಿಕೆ, 72-ಗಂಟೆ ಉಲ್ಲಂಘನೆ ಟ್ರ್ಯಾಕಿಂಗ್, ಐಚ್ಛಿಕ ABHA ಉಲ್ಲೇಖ ಮತ್ತು ABDM FHIR R4 ಬಂಡಲ್ ರಫ್ತು.",
@@ -1347,13 +1350,14 @@ const kn: Record<TextKey, string> = {
   missedVisitRoutedToast: "ಭೇಟಿ ತಪ್ಪಿದೆ ಎಂದು ಗುರುತಿಸಿ ಫಾಲೋ-ಅಪ್ ಹರಿವಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.",
   invalidFileTypeToast: "ಅಮಾನ್ಯ ಫೈಲ್ ಪ್ರಕಾರ — ಕೇವಲ PDF ಅಥವಾ JPG ಫೈಲ್‌ಗಳಿಗೆ ಮಾತ್ರ ಅನುಮತಿ ಇದೆ.",
   fileTooLargeToast: "ಫೈಲ್ 5 MB ಮಿತಿಯನ್ನು ಮೀರಿದೆ — ದಯವಿಟ್ಟು ಚಿಕ್ಕ PDF ಅಥವಾ JPG ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
-  saveFailedToast: "ಸಮ್ಮತಿ ಆದ್ಯತೆಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  saveFailedToast: "ನಿಮ್ಮ ಆದ್ಯತೆಗಳನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  consentSavedToast: "ನಿಮ್ಮ ಸಮ್ಮತಿ ಆದ್ಯತೆಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
   consentHistoryTitle: "ಸಮ್ಮತಿ ಬದಲಾವಣೆ ಇತಿಹಾಸ",
   consentHistoryEmpty: "ಈ ಸೆಷನ್‌ನಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ಸಮ್ಮತಿ ಬದಲಾವಣೆ ದಾಖಲಾಗಿಲ್ಲ.",
   consentEnabledLabel: "ಸಕ್ರಿಯ",
   consentDisabledLabel: "ನಿಷ್ಕ್ರಿಯ",
   consentPersistenceNote:
-    "ಸಮ್ಮತಿ ಆಯ್ಕೆಗಳು ಮತ್ತು ಡೆಮೊ ಪಾತ್ರ ಮಾತ್ರ ರಿಫ್ರೆಶ್‌ನಲ್ಲಿ ಉಳಿಯುತ್ತವೆ; ವೈದ್ಯಕೀಯ ದಾಖಲೆಗಳು localStorage ನಲ್ಲಿ ಉಳಿಯುವುದಿಲ್ಲ.",
+    "ಡೆಮೊ ಮೋಡ್‌ನಲ್ಲಿ ನಿಮ್ಮ ಸಮ್ಮತಿ ಆಯ್ಕೆಗಳು, ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್‌ಗಳು ಮತ್ತು ಡೆಮೊ ಪಾತ್ರ ಬ್ರೌಸರ್ ಸಂಗ್ರಹಣೆಯಲ್ಲಿ ಉಳಿಯುತ್ತವೆ. Spring Boot API ಸಂಪರ್ಕಿಸಿದಾಗ ಮಾತ್ರ ಸರ್ವರ್ ಡೇಟಾಬೇಸ್ ಸಕ್ರಿಯವಾಗುತ್ತದೆ.",
   intakePhoneLabel: "ಸಂಪರ್ಕ ಫೋನ್ ಸಂಖ್ಯೆ",
   intakeEmailLabel: "ಸಾರಾಂಶ ಇಮೇಲ್ (ಐಚ್ಛಿಕ)",
   intakeDateLabel: "ಭೇಟಿ ದಿನಾಂಕ",
@@ -1384,6 +1388,10 @@ const kn: Record<TextKey, string> = {
   briefEditedToast: "ವೈದ್ಯರ ಸಾರಾಂಶವನ್ನು ನವೀಕರಿಸಿ ಉಳಿಸಲಾಗಿದೆ.",
   briefRejectedToast: "ವೈದ್ಯರ ಸಾರಾಂಶವನ್ನು ತಿರಸ್ಕರಿಸಿ ದಾಖಲಿಸಲಾಗಿದೆ.",
   briefEmptyError: "ಉಳಿಸುವ ಅಥವಾ ಒಪ್ಪಿಕೊಳ್ಳುವ ಮೊದಲು ಸಾರಾಂಶ ಪಠ್ಯ ಖಾಲಿ ಇರಬಾರದು.",
+  bookingSaveFailed: "ನಿಮ್ಮ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  bookingInProgress: "ಬುಕ್ ಆಗುತ್ತಿದೆ…",
+  closeNavigation: "ನ್ಯಾವಿಗೇಷನ್ ಮುಚ್ಚಿ",
+  openNavigation: "ನ್ಯಾವಿಗೇಷನ್ ತೆರೆಯಿರಿ",
 };
 
 const hi: Record<TextKey, string> = {
@@ -1571,8 +1579,7 @@ const hi: Record<TextKey, string> = {
   loginPillar3Desc: "छह स्वतंत्र सहमति स्विच, ऑडिट लॉग और FHIR एक्सपोर्ट।",
   loginInvalidCreds: "मान्य डेमो ईमेल और पासवर्ड दर्ज करें (न्यूनतम 6 अक्षर)।",
   enter: "कार्यक्षेत्र खोलें",
-  roleNote:
-    "केवल काल्पनिक अस्पताल रिकॉर्ड · AI केवल सारांश और रिमाइंडर में मदद करता है। डॉक्टर हर नुस्खा लिखते और स्वीकृत करते हैं।",
+  roleNote: "केवल काल्पनिक अस्पताल रिकॉर्ड · सभी नैदानिक क्रियाएँ डेमो सिमुलेशन हैं।",
   close: "बंद करें",
   save: "बदलाव सहेजें",
   cancel: "रद्द करें",
@@ -1896,8 +1903,7 @@ const hi: Record<TextKey, string> = {
   voiceRecordingOn: "आपके सहमति केंद्र में रिकॉर्डिंग सहमति चालू है।",
   healthTipsLibrary: "अस्पताल स्वीकृत स्वास्थ्य सुझाव",
   attack: "अटैक टेस्ट सूट",
-  attackSub:
-    "40 स्वचालित सुरक्षा परीक्षण: 25 आंतरिक टेस्ट केस + 15 अनदेखे हमले के वाक्य, और गलत अलार्म जांचने के लिए 15 सामान्य नियंत्रण प्रश्न।",
+  attackSub: "55 सुरक्षा जांच: 40 अटैक टेस्ट (25 आंतरिक + 15 अनदेखे) और 15 सामान्य नियंत्रण।",
   runAttackSuite: "25 + 15 + 15 सुरक्षा सूट चलाएँ",
   fhir: "FHIR सैंपल एक्सपोर्ट",
   fhirSub: "ABDM-तैयार FHIR R4 बंडल एक्सपोर्ट",
@@ -1949,7 +1955,7 @@ const hi: Record<TextKey, string> = {
   implementationStatusSub:
     "हर CareLoop सुविधा को Real, Simulated या Planned के रूप में दिखाने वाला स्पष्ट बहीखाता।",
   undo: "पूर्ववत करें",
-  pastDateBlocked: "पिछली तारीख पर अपॉइंटमेंट बुक या निर्धारित नहीं किया जा सकता।",
+  pastDateBlocked: "कृपया आज या भविष्य की तारीख चुनें।",
   resetDemo: "डेमो रीसेट करें",
   demoResetToast: "डेमो सत्र प्रारंभिक रिकॉर्ड पर रीसेट हो गया।",
   redirectingSignIn: "रीलोड पर सत्र समाप्त हुआ — CareLoop साइन-इन पर जा रहे हैं…",
@@ -1963,7 +1969,7 @@ const hi: Record<TextKey, string> = {
   outcomeBookSpeed: "2 मिनट से कम में बुकिंग",
   outcomeIntake: "10-प्रश्न जानकारी",
   outcomeLanguages: "3 भाषाएँ",
-  outcomeSafetyTests: "40 स्वचालित सुरक्षा परीक्षण",
+  outcomeSafetyTests: "सुरक्षा जांच",
   howItWorksTitle: "CareLoop कैसे काम करता है",
   howItWorksSub: "बुकिंग से लेकर निरंतर देखभाल तक तीन जुड़े हुए कदम।",
   step1Title: "01. बुक करें",
@@ -1982,7 +1988,7 @@ const hi: Record<TextKey, string> = {
   loginCapCard1Action: "डॉक्टर कार्यक्षेत्र खोलें",
   loginCapCard1Title: "स्रोत-आधारित डॉक्टर सारांश और डॉक्टर-स्वीकृत नुस्खे।",
   loginCapCard1Body:
-    "AI केवल सारांश और रिमाइंडर में मदद करता है। डॉक्टर विज़िट-पूर्व उत्तर देखकर हर एलोपैथी या आयुर्वेद नुस्खा लिखते और स्वीकृत करते हैं।",
+    "डॉक्टर विज़िट-पूर्व उत्तर और स्रोत-आधारित मरीज़ सारांश देखकर हर एलोपैथी या आयुर्वेद नुस्खा जारी करते हैं।",
   loginCapCard2Kicker: "02 · रीफिल और फार्मेसी हैंडऑफ़",
   loginCapCard2Action: "फार्मासिस्ट कतार खोलें",
   loginCapCard2Title: "लाइव स्टॉक जांच के साथ मानव-समीक्षित रीफिल।",
@@ -1995,9 +2001,8 @@ const hi: Record<TextKey, string> = {
   loginConsentCardTitle: "6-स्विच सहमति केंद्र",
   loginConsentCardBody:
     "रिमाइंडर, AI रिकॉर्डिंग, टीम साझाकरण, फार्मेसी, परिवार सहायक अलर्ट और मार्केटिंग संदेश (डिफ़ॉल्ट बंद) के लिए स्वतंत्र नियंत्रण।",
-  loginAttackCardTitle: "40 स्वचालित सुरक्षा परीक्षण",
-  loginAttackCardBody:
-    "40 स्वचालित सुरक्षा परीक्षण: 25 आंतरिक टेस्ट केस + 15 अनदेखे हमले के वाक्य, और गलत अलार्म जांचने के लिए 15 सामान्य नियंत्रण प्रश्न।",
+  loginAttackCardTitle: "55 सुरक्षा जांच",
+  loginAttackCardBody: "55 सुरक्षा जांच: 40 अटैक टेस्ट (25 आंतरिक + 15 अनदेखे) और 15 सामान्य नियंत्रण।",
   loginComplianceCardTitle: "DPDP, ABHA और ABDM FHIR R4",
   loginComplianceCardBody:
     "वन-क्लिक JSON डेटा एक्सपोर्ट, सत्र मिटाना, 72-घंटे उल्लंघन ट्रैकिंग, वैकल्पिक ABHA संदर्भ और ABDM FHIR R4 बंडल एक्सपोर्ट।",
@@ -2031,13 +2036,14 @@ const hi: Record<TextKey, string> = {
   missedVisitRoutedToast: "विज़िट छूटी हुई चिह्नित की गई और फॉलो-अप प्रवाह में भेजी गई।",
   invalidFileTypeToast: "अमान्य फ़ाइल प्रकार — केवल PDF या JPG फ़ाइलें अनुमत हैं।",
   fileTooLargeToast: "फ़ाइल 5 MB सीमा से बड़ी है — कृपया छोटी PDF या JPG अपलोड करें।",
-  saveFailedToast: "सहमति वरीयता सहेजी नहीं जा सकी। कृपया ब्राउज़र स्टोरेज जांचें और पुनः प्रयास करें।",
+  saveFailedToast: "आपकी प्राथमिकताएँ सहेजी नहीं जा सकीं। कृपया पुनः प्रयास करें।",
+  consentSavedToast: "आपकी सहमति प्राथमिकताएँ सहेज ली गई हैं।",
   consentHistoryTitle: "सहमति परिवर्तन इतिहास",
   consentHistoryEmpty: "इस सत्र में अभी तक कोई सहमति परिवर्तन दर्ज नहीं हुआ है।",
   consentEnabledLabel: "सक्रिय",
   consentDisabledLabel: "निष्क्रिय",
   consentPersistenceNote:
-    "केवल आपकी सहमति प्राथमिकताएँ और गैर-संवेदनशील डेमो भूमिका रीफ़्रेश पर सुरक्षित रहती हैं; चिकित्सा रिकॉर्ड localStorage में नहीं रखे जाते।",
+    "डेमो मोड में आपकी सहमति प्राथमिकताएँ, अपॉइंटमेंट और डेमो भूमिका ब्राउज़र स्टोरेज में सहेजी जाती हैं ताकि रीफ़्रेश पर सुरक्षित रहें। Spring Boot API जुड़ने पर ही वास्तविक डेटाबेस सक्रिय होता है।",
   intakePhoneLabel: "संपर्क फ़ोन नंबर",
   intakeEmailLabel: "सारांश ईमेल (वैकल्पिक)",
   intakeDateLabel: "पसंदीदा विज़िट तिथि",
@@ -2068,6 +2074,10 @@ const hi: Record<TextKey, string> = {
   briefEditedToast: "डॉक्टर सारांश अपडेट करके सहेजा गया।",
   briefRejectedToast: "डॉक्टर सारांश अस्वीकार करके दर्ज किया गया।",
   briefEmptyError: "सहेजने या स्वीकार करने से पहले सारांश खाली नहीं हो सकता।",
+  bookingSaveFailed: "आपका अपॉइंटमेंट सहेजा नहीं जा सका। कृपया पुनः प्रयास करें।",
+  bookingInProgress: "बुक हो रहा है…",
+  closeNavigation: "नेविगेशन बंद करें",
+  openNavigation: "नेविगेशन खोलें",
 };
 
 export const translations: Record<Language, Record<TextKey, string>> = {

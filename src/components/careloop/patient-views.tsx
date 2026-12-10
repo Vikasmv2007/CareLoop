@@ -20,7 +20,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { SquishSwitch } from "./motion-ui";
 import {
   Dialog,
   DialogContent,
@@ -32,7 +32,8 @@ import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
 import {
   doctors,
-  demoDate,
+  APPOINTMENT_SLOTS,
+  formatLocalIsoDate,
   formatRelativeDisplayDate,
   isPastIsoDate,
   eligibleRefills,
@@ -65,14 +66,19 @@ const missedReasonChoices: { label: TextKey; value: string }[] = [
   { label: "unwell", value: "unwell" },
 ];
 export function AppointmentsView() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, saveAppointment, saveReschedule, t } = useCare();
+  const todayIso = formatLocalIsoDate(0);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [doctor, setDoctor] = useState("meera");
-  const [date, setDate] = useState(demoDate);
+  const [date, setDate] = useState(() => formatLocalIsoDate(0));
   const [slot, setSlot] = useState("10:30 AM");
   const [mode, setMode] = useState("In person");
   const [bookingError, setBookingError] = useState("");
+  const [bookingErrorField, setBookingErrorField] = useState<"date" | "slot" | "general" | null>(
+    null,
+  );
+  const [bookingStatus, setBookingStatus] = useState("");
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [missedAppt, setMissedAppt] = useState<Appointment | null>(null);
@@ -80,62 +86,97 @@ export function AppointmentsView() {
   const appointments = state.appointments.filter(
     (a) => a.patient === state.patient.name && a.status !== "cancelled",
   );
-  function isSlotOccupied(targetSlot: string) {
+  function isSlotOccupied(targetSlot: string, targetDate = date, targetDoctor = doctor) {
     return state.appointments.some(
       (a) =>
         a.id !== editing?.id &&
-        a.doctorId === doctor &&
-        a.date === date &&
+        a.doctorId === targetDoctor &&
+        a.date === targetDate &&
         a.slot === targetSlot &&
         a.status === "confirmed",
     );
   }
-  function submit(e: FormEvent) {
+  function findFirstOpenSlot(targetDate: string, targetDoctor: string, preferred?: string) {
+    if (preferred && !isSlotOccupied(preferred, targetDate, targetDoctor)) return preferred;
+    return (
+      APPOINTMENT_SLOTS.find((s) => !isSlotOccupied(s, targetDate, targetDoctor)) ?? "12:30 PM"
+    );
+  }
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (submittingBooking) return;
     setBookingError("");
+    setBookingErrorField(null);
     if (!date || isPastIsoDate(date)) {
       setBookingError(t("pastDateBlocked"));
+      setBookingErrorField("date");
       toast.error(t("pastDateBlocked"));
+      document.getElementById("booking-date-input")?.focus();
       return;
     }
     if (isSlotOccupied(slot)) {
       setBookingError(t("slotUnavailable"));
+      setBookingErrorField("slot");
       toast.error(t("slotUnavailable"));
+      document.getElementById("booking-slot-select")?.focus();
       return;
     }
     setSubmittingBooking(true);
     try {
-      if (editing) dispatch({ type: "reschedule", id: editing.id, date, slot });
-      else {
-        const priorMissed = state.appointments.filter(
-          (a) => a.patient === state.patient.name && a.status === "missed",
-        ).length;
-        const assessed = scoreMissedVisitRisk({
-          priorMissedVisits: priorMissed,
-          remindersEnabled: state.consent.reminders,
-          mode,
-          distanceKm: 3,
-          leadDays: 2,
-        });
-        dispatch({
-          type: "appointment",
-          appointment: {
-            id: crypto.randomUUID(),
-            patient: state.patient.name,
-            doctorId: doctor,
-            date,
-            slot,
-            status: "confirmed",
-            mode,
-            risk: assessed.score,
-            reasons: assessed.topReasons,
-          },
-        });
+      const result = editing
+        ? saveReschedule(editing.id, date, slot)
+        : (() => {
+            const priorMissed = state.appointments.filter(
+              (a) => a.patient === state.patient.name && a.status === "missed",
+            ).length;
+            const assessed = scoreMissedVisitRisk({
+              priorMissedVisits: priorMissed,
+              remindersEnabled: state.consent.reminders,
+              mode,
+              distanceKm: 3,
+              leadDays: 2,
+            });
+            return saveAppointment({
+              id: crypto.randomUUID(),
+              patient: state.patient.name,
+              doctorId: doctor,
+              date,
+              slot,
+              status: "confirmed",
+              mode,
+              risk: assessed.score,
+              reasons: assessed.topReasons,
+            });
+          })();
+
+      if (!result.ok) {
+        const errText = result.error ?? t("bookingSaveFailed");
+        setBookingError(errText);
+        setBookingErrorField(
+          result.code === "pastDate"
+            ? "date"
+            : result.code === "slotUnavailable"
+              ? "slot"
+              : "general",
+        );
+        toast.error(errText);
+        return;
       }
+
+      if (result.pendingSync) {
+        await result.pendingSync;
+      }
+
       setOpen(false);
       setBookingError("");
+      setBookingErrorField(null);
+      setBookingStatus(t("bookedToast"));
       toast.success(t("bookedToast"));
+    } catch {
+      const errText = t("bookingSaveFailed");
+      setBookingError(errText);
+      setBookingErrorField("general");
+      toast.error(errText);
     } finally {
       setSubmittingBooking(false);
     }
@@ -148,10 +189,12 @@ export function AppointmentsView() {
         action={
           <Button
             onClick={() => {
+              const currentToday = formatLocalIsoDate(0);
               setEditing(null);
-              setDate(demoDate);
-              setSlot("12:30 PM");
+              setDate(currentToday);
+              setSlot(findFirstOpenSlot(currentToday, doctor, "12:30 PM"));
               setBookingError("");
+              setBookingErrorField(null);
               setOpen(true);
             }}
           >
@@ -160,6 +203,14 @@ export function AppointmentsView() {
           </Button>
         }
       />
+      <div aria-live="polite" aria-atomic="true">
+        {bookingStatus && (
+          <div role="status" className="care-note mb-4">
+            <CheckCircle2 size={16} aria-hidden="true" />
+            <span>{bookingStatus}</span>
+          </div>
+        )}
+      </div>
       <Section title={t("upcoming")}>
         {appointments.length === 0 ? (
           <Empty text={t("noAppointments")} />
@@ -247,7 +298,10 @@ export function AppointmentsView() {
         open={open}
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen);
-          if (!nextOpen) setBookingError("");
+          if (!nextOpen) {
+            setBookingError("");
+            setBookingErrorField(null);
+          }
         }}
       >
         <DialogContent>
@@ -255,7 +309,7 @@ export function AppointmentsView() {
             <DialogTitle>{t(editing ? "reschedule" : "book")}</DialogTitle>
             <DialogDescription>{t("appointmentSub")}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={submit} noValidate className="view-stack">
+          <form onSubmit={(e) => void submit(e)} noValidate className="view-stack">
             <Field label={t("chooseDoctor")}>
               <select
                 value={doctor}
@@ -263,6 +317,7 @@ export function AppointmentsView() {
                 onChange={(e) => {
                   setDoctor(e.target.value);
                   setBookingError("");
+                  setBookingErrorField(null);
                 }}
               >
                 {doctors.map((d) => (
@@ -275,38 +330,40 @@ export function AppointmentsView() {
             <div className="form-grid">
               <Field label={t("date")}>
                 <input
+                  id="booking-date-input"
                   type="date"
                   required
-                  min={demoDate}
-                  aria-invalid={bookingError === t("pastDateBlocked")}
+                  aria-required="true"
+                  min={todayIso}
+                  aria-invalid={bookingErrorField === "date"}
+                  aria-describedby={bookingErrorField === "date" ? "booking-form-error" : undefined}
                   value={date}
                   onChange={(e) => {
-                    setDate(e.target.value);
-                    setBookingError("");
+                    const nextDate = e.target.value;
+                    setDate(nextDate);
+                    if (bookingError && (!nextDate || !isPastIsoDate(nextDate))) {
+                      setBookingError("");
+                      setBookingErrorField(null);
+                    }
                   }}
                 />
               </Field>
               <Field label={t("slot")}>
                 <select
+                  id="booking-slot-select"
                   value={slot}
-                  aria-invalid={bookingError === t("slotUnavailable")}
+                  aria-required="true"
+                  aria-invalid={bookingErrorField === "slot"}
+                  aria-describedby={bookingErrorField === "slot" ? "booking-form-error" : undefined}
                   onChange={(e) => {
                     setSlot(e.target.value);
-                    setBookingError("");
+                    if (bookingErrorField === "slot") {
+                      setBookingError("");
+                      setBookingErrorField(null);
+                    }
                   }}
                 >
-                  {[
-                    "09:00 AM",
-                    "09:30 AM",
-                    "10:00 AM",
-                    "10:30 AM",
-                    "11:00 AM",
-                    "11:30 AM",
-                    "12:00 PM",
-                    "12:30 PM",
-                    "02:00 PM",
-                    "03:00 PM",
-                  ].map((s) => {
+                  {APPOINTMENT_SLOTS.map((s) => {
                     const taken = isSlotOccupied(s);
                     return (
                       <option key={s} value={s} disabled={taken}>
@@ -325,12 +382,12 @@ export function AppointmentsView() {
               </select>
             </Field>
             {bookingError && (
-              <p role="alert" className="field-error">
+              <p id="booking-form-error" role="alert" aria-live="assertive" className="field-error">
                 {bookingError}
               </p>
             )}
             <Button type="submit" disabled={submittingBooking}>
-              {t(editing ? "save" : "book")}
+              {submittingBooking ? t("bookingInProgress") : t(editing ? "save" : "book")}
             </Button>
           </form>
         </DialogContent>
@@ -389,11 +446,14 @@ export function AppointmentsView() {
                   variant="outline"
                   onClick={() => {
                     const target = missedAppt;
+                    const currentToday = formatLocalIsoDate(0);
                     setMissedAppt(null);
                     setEditing(target);
                     setDoctor(target.doctorId);
-                    setDate(demoDate);
-                    setSlot("12:30 PM");
+                    setDate(currentToday);
+                    setSlot(findFirstOpenSlot(currentToday, target.doctorId, "12:30 PM"));
+                    setBookingError("");
+                    setBookingErrorField(null);
                     setOpen(true);
                   }}
                 >
@@ -424,16 +484,43 @@ const intakeQuestions: TextKey[] = [
 ];
 export function IntakeView() {
   const { state, dispatch, t } = useCare();
+  const todayIso = formatLocalIsoDate(0);
   const [answers, setAnswers] = useState<Record<string, string>>({
     ...state.intake,
     callbackPhone: state.intake["callbackPhone"] ?? state.patient.phone,
-    preferredVisitDate: state.intake["preferredVisitDate"] ?? demoDate,
+    preferredVisitDate: state.intake["preferredVisitDate"] ?? formatLocalIsoDate(0),
   });
   const [reports, setReports] = useState(state.reports);
   const [uploadError, setUploadError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submittedNotice, setSubmittedNotice] = useState("");
   const [lastSignature, setLastSignature] = useState<string>("");
+
+  const orderedFieldKeys: string[] = [
+    ...intakeQuestions,
+    "callbackPhone",
+    "notificationEmail",
+    "preferredVisitDate",
+  ];
+
+  function getFieldLabel(key: string): string {
+    const qIndex = intakeQuestions.indexOf(key as TextKey);
+    if (qIndex >= 0) return t(key as TextKey);
+    if (key === "callbackPhone") return t("intakePhoneLabel");
+    if (key === "notificationEmail") return t("intakeEmailLabel");
+    if (key === "preferredVisitDate") return t("intakeDateLabel");
+    return key;
+  }
+
+  function focusField(key: string) {
+    const el = document.getElementById(`intake-${key}`);
+    if (el) {
+      el.focus();
+      if (typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  }
 
   function validateIntake(): Record<string, string> {
     const errors: Record<string, string> = {};
@@ -478,6 +565,11 @@ export function IntakeView() {
     const errors = validateIntake();
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
+      const firstInvalidKey = orderedFieldKeys.find((k) => Boolean(errors[k]));
+      if (firstInvalidKey) {
+        const targetEl = document.getElementById(`intake-${firstInvalidKey}`);
+        targetEl?.focus();
+      }
       return;
     }
 
@@ -494,7 +586,9 @@ export function IntakeView() {
     toast.success(t("intakeSaved"));
   }
 
-  const errorEntries = Object.entries(fieldErrors);
+  const errorEntries = orderedFieldKeys
+    .filter((k) => Boolean(fieldErrors[k]))
+    .map((k) => [k, fieldErrors[k]!] as const);
 
   return (
     <>
@@ -516,9 +610,13 @@ export function IntakeView() {
                   <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
                     <strong>{t("validationSummaryHeading")}</strong>
-                    <ul className="mt-1 list-disc pl-4 space-y-0.5 text-xs">
+                    <ul className="mt-1 list-disc pl-4 space-y-1 text-xs">
                       {errorEntries.map(([key, msg]) => (
-                        <li key={key}>{msg}</li>
+                        <li key={key}>
+                          <button type="button" onClick={() => focusField(key)}>
+                            {getFieldLabel(key)}: {msg}
+                          </button>
+                        </li>
                       ))}
                     </ul>
                   </div>
@@ -660,17 +758,17 @@ export function IntakeView() {
                 <input
                   id="intake-preferredVisitDate"
                   type="date"
-                  min={demoDate}
+                  min={todayIso}
                   aria-required="true"
                   aria-invalid={Boolean(fieldErrors["preferredVisitDate"])}
                   aria-describedby={
                     fieldErrors["preferredVisitDate"] ? "err-preferredVisitDate" : undefined
                   }
-                  value={answers["preferredVisitDate"] ?? demoDate}
+                  value={answers["preferredVisitDate"] ?? todayIso}
                   onChange={(e) => {
                     const value = e.target.value;
                     setAnswers((prev) => ({ ...prev, preferredVisitDate: value }));
-                    if (fieldErrors["preferredVisitDate"]) {
+                    if (fieldErrors["preferredVisitDate"] && value && !isPastIsoDate(value)) {
                       setFieldErrors((prev) => {
                         const next = { ...prev };
                         delete next["preferredVisitDate"];
@@ -701,6 +799,8 @@ export function IntakeView() {
                 type="file"
                 multiple
                 accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
+                aria-invalid={Boolean(uploadError)}
+                aria-describedby={uploadError ? "intake-upload-error" : undefined}
                 onChange={async (e) => {
                   const files = Array.from(e.target.files ?? []);
                   e.target.value = "";
@@ -737,7 +837,7 @@ export function IntakeView() {
               {t("uploadLocalNote")} (PDF or JPG only, max 5 MB each)
             </p>
             {uploadError && (
-              <p role="alert" className="field-error mt-2">
+              <p id="intake-upload-error" role="alert" className="field-error mt-2">
                 {uploadError}
               </p>
             )}
@@ -1400,6 +1500,8 @@ export function FollowupView() {
 export function ConsentView() {
   const { state, saveConsent, t } = useCare();
   const [consentError, setConsentError] = useState("");
+  const [consentSavedNotice, setConsentSavedNotice] = useState("");
+  const [savingKey, setSavingKey] = useState<ConsentKey | null>(null);
   const rows: { key: ConsentKey; title: TextKey; desc: TextKey }[] = [
     { key: "reminders", title: "remindersConsent", desc: "remindersDescription" },
     { key: "recording", title: "recordingConsent", desc: "recordingDescription" },
@@ -1412,13 +1514,58 @@ export function ConsentView() {
     ConsentKey,
     TextKey
   >;
+
+  async function handleToggle(key: ConsentKey, value: boolean) {
+    if (value === state.consent[key] || savingKey === key) return;
+    setConsentError("");
+    const res = saveConsent(key, value);
+    if (res.unchanged) return;
+    if (!res.ok) {
+      const errMsg = res.error ?? t("saveFailedToast");
+      setConsentSavedNotice("");
+      setConsentError(errMsg);
+      toast.error(errMsg);
+      return;
+    }
+
+    if (res.pendingSync) {
+      setSavingKey(key);
+      try {
+        await res.pendingSync;
+        setConsentError("");
+        setConsentSavedNotice(t("consentSavedToast"));
+        toast.success(t("consentSavedToast"));
+      } catch {
+        const errMsg = t("saveFailedToast");
+        setConsentSavedNotice("");
+        setConsentError(errMsg);
+        toast.error(errMsg);
+      } finally {
+        setSavingKey(null);
+      }
+      return;
+    }
+
+    setConsentError("");
+    setConsentSavedNotice(t("consentSavedToast"));
+    toast.success(t("consentSavedToast"));
+  }
+
   return (
     <>
       <PageHeading title={t("consent")} subtitle={t("consentSub")} />
       <div className="view-stack">
         <Section title={t("privacyNote")}>
+          <div aria-live="polite" aria-atomic="true">
+            {consentSavedNotice && !consentError && (
+              <div role="status" className="care-note mb-4">
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span>{consentSavedNotice}</span>
+              </div>
+            )}
+          </div>
           {consentError && (
-            <div role="alert" className="error-summary mb-4">
+            <div role="alert" aria-live="assertive" className="error-summary mb-4">
               {consentError}
             </div>
           )}
@@ -1426,21 +1573,16 @@ export function ConsentView() {
             <div className="consent-row" key={r.key}>
               <div>
                 <h3 id={`consent-${r.key}`}>{t(r.title)}</h3>
-                <p>{t(r.desc)}</p>
+                <p id={`consent-desc-${r.key}`}>{t(r.desc)}</p>
               </div>
-              <Switch
-                aria-labelledby={`consent-${r.key}`}
+              <SquishSwitch
+                id={`consent-switch-${r.key}`}
+                ariaLabelledBy={`consent-${r.key}`}
+                ariaDescribedBy={`consent-desc-${r.key}`}
                 checked={state.consent[r.key]}
+                disabled={savingKey === r.key}
                 onCheckedChange={(value) => {
-                  const res = saveConsent(r.key, value);
-                  if (res.ok) {
-                    setConsentError("");
-                    toast.success(t("savedToast"));
-                  } else {
-                    const errMsg = res.error ?? t("saveFailedToast");
-                    setConsentError(errMsg);
-                    toast.error(errMsg);
-                  }
+                  void handleToggle(r.key, value);
                 }}
               />
             </div>
