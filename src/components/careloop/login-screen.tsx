@@ -296,72 +296,70 @@ export function LoginScreen({
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      {/* Persistent Emergency Top Bar */}
-      <div
-        className="sticky top-0 z-40 emergency-top-bar"
-        role="region"
-        aria-label="Emergency notice"
-      >
-        <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-        <span>{t("emergencyTopBar")}</span>
-      </div>
-
-      {/* Three-Zone Top Bar Contract (exactly ONE primary CTA button) */}
-      <header className="sticky top-8 z-30 w-full border-b border-border bg-card/95 backdrop-blur-sm">
-        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
-          <a
-            href="#top"
-            className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0"
-          >
-            <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
-              <Activity size={18} strokeWidth={2.5} aria-hidden="true" />
-            </span>
-            <span>
-              Care<span className="text-primary">Loop</span>
-            </span>
-          </a>
-
-          <nav
-            aria-label="Primary"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground"
-          >
-            <a
-              href="#how-it-works"
-              className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-            >
-              {t("loginNavCapabilities")}
-            </a>
-            <a
-              href="#flow"
-              className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-            >
-              {t("loginNavContinuity")}
-            </a>
-            <a
-              href="#safety-standards"
-              className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-            >
-              {t("loginNavSafety")}
-            </a>
-            <a
-              href="#signin"
-              className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-            >
-              {t("loginNavWorkspaces")}
-            </a>
-          </nav>
-
-          <div className="shrink-0">
-            <Button
-              onClick={() => onSelectRole("patient")}
-              className="whitespace-nowrap shrink-0 px-4 py-2 h-10"
-            >
-              {t("loginQuickPatient")}
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </Button>
-          </div>
+      <div className="sticky top-0 z-40">
+        {/* Persistent Emergency Top Bar */}
+        <div className="emergency-top-bar" role="region" aria-label="Emergency notice">
+          <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+          <span>{t("emergencyTopBar")}</span>
         </div>
-      </header>
+
+        {/* Three-Zone Top Bar Contract (exactly ONE primary CTA button) */}
+        <header className="w-full border-b border-border bg-card/95 backdrop-blur-sm">
+          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
+            <a
+              href="#top"
+              className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0"
+            >
+              <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
+                <Activity size={18} strokeWidth={2.5} aria-hidden="true" />
+              </span>
+              <span>
+                Care<span className="text-primary">Loop</span>
+              </span>
+            </a>
+
+            <nav
+              aria-label="Primary"
+              className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground"
+            >
+              <a
+                href="#how-it-works"
+                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+              >
+                {t("loginNavCapabilities")}
+              </a>
+              <a
+                href="#flow"
+                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+              >
+                {t("loginNavContinuity")}
+              </a>
+              <a
+                href="#safety-standards"
+                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+              >
+                {t("loginNavSafety")}
+              </a>
+              <a
+                href="#signin"
+                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+              >
+                {t("loginNavWorkspaces")}
+              </a>
+            </nav>
+
+            <div className="shrink-0">
+              <Button
+                onClick={() => onSelectRole("patient")}
+                className="whitespace-nowrap shrink-0 px-4 py-2 h-10"
+              >
+                {t("loginQuickPatient")}
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </header>
+      </div>
 
       <main id="top" className="flex-1">
         {/* 1. HERO + 3-STEP HOW IT WORKS + STICKY ROLE SIGN-IN CARD */}

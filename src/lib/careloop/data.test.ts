@@ -626,4 +626,36 @@ describe("CareLoop demo care rules", () => {
     expect(state.medicines.find((m) => m.id === "metformin")?.status).toBe("pending");
     expect(state.medicines.find((m) => m.id === "metformin")?.misses).toBe(0);
   });
+  it("records consentHistory timestamps, prevents duplicate appointment bookings, rejects unsafe markup, and enforces reducer RBAC", () => {
+    const consented = careReducer(fresh(), { type: "consent", key: "marketing", value: true });
+    expect(consented.consentHistory).toHaveLength(1);
+    expect(consented.consentHistory[0]?.key).toBe("marketing");
+    expect(consented.consentHistory[0]?.value).toBe(true);
+
+    const base = fresh();
+    const ap = base.appointments[0]!;
+    const duplicate = careReducer(base, {
+      type: "appointment",
+      appointment: { ...ap, id: "dup-slot", doctorId: "meera", date: demoDate, slot: "10:30 AM" },
+    });
+    expect(duplicate.appointments.some((a) => a.id === "dup-slot")).toBe(false);
+
+    const xssIntake = careReducer(base, {
+      type: "intake",
+      answers: { symptom: "<script>alert(1)</script>", duration: "2 days" },
+      reports: [],
+    });
+    expect(xssIntake.token).toBeNull();
+
+    // Patient cannot resolve admin staff tasks, log security breaches, or review human approvals
+    const patientState = careReducer(base, { type: "role", role: "patient" });
+    const blockedTask = careReducer(patientState, { type: "taskDone", id: "t1" });
+    expect(blockedTask.tasks.find((t) => t.id === "t1")?.status).toBe("open");
+
+    const blockedApproval = careReducer(patientState, {
+      type: "approval",
+      status: "approved",
+    });
+    expect(blockedApproval.aiApproval).toBe("pending");
+  });
 });

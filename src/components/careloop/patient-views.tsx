@@ -16,6 +16,8 @@ import {
   CheckCircle2,
   Play,
   RotateCcw,
+  X,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -39,7 +41,8 @@ import {
   scoreMissedVisitRisk,
   runRagAssistant,
   SYMPTOM_ROUTING_DOC,
-  validateUploadFile,
+  validateUploadFileContent,
+  containsUnsafeMarkup,
   type RagCitation,
   type Appointment,
   type ConsentKey,
@@ -69,59 +72,73 @@ export function AppointmentsView() {
   const [date, setDate] = useState(demoDate);
   const [slot, setSlot] = useState("10:30 AM");
   const [mode, setMode] = useState("In person");
+  const [bookingError, setBookingError] = useState("");
+  const [submittingBooking, setSubmittingBooking] = useState(false);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [missedAppt, setMissedAppt] = useState<Appointment | null>(null);
   const [pickedMissedReason, setPickedMissedReason] = useState<string>("");
   const appointments = state.appointments.filter(
     (a) => a.patient === state.patient.name && a.status !== "cancelled",
   );
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (isPastIsoDate(date)) {
-      toast.error(t("pastDateBlocked"));
-      return;
-    }
-    const occupied = state.appointments.some(
+  function isSlotOccupied(targetSlot: string) {
+    return state.appointments.some(
       (a) =>
         a.id !== editing?.id &&
         a.doctorId === doctor &&
         a.date === date &&
-        a.slot === slot &&
+        a.slot === targetSlot &&
         a.status === "confirmed",
     );
-    if (occupied) {
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (submittingBooking) return;
+    setBookingError("");
+    if (!date || isPastIsoDate(date)) {
+      setBookingError(t("pastDateBlocked"));
+      toast.error(t("pastDateBlocked"));
+      return;
+    }
+    if (isSlotOccupied(slot)) {
+      setBookingError(t("slotUnavailable"));
       toast.error(t("slotUnavailable"));
       return;
     }
-    if (editing) dispatch({ type: "reschedule", id: editing.id, date, slot });
-    else {
-      const priorMissed = state.appointments.filter(
-        (a) => a.patient === state.patient.name && a.status === "missed",
-      ).length;
-      const assessed = scoreMissedVisitRisk({
-        priorMissedVisits: priorMissed,
-        remindersEnabled: state.consent.reminders,
-        mode,
-        distanceKm: 3,
-        leadDays: 2,
-      });
-      dispatch({
-        type: "appointment",
-        appointment: {
-          id: crypto.randomUUID(),
-          patient: state.patient.name,
-          doctorId: doctor,
-          date,
-          slot,
-          status: "confirmed",
+    setSubmittingBooking(true);
+    try {
+      if (editing) dispatch({ type: "reschedule", id: editing.id, date, slot });
+      else {
+        const priorMissed = state.appointments.filter(
+          (a) => a.patient === state.patient.name && a.status === "missed",
+        ).length;
+        const assessed = scoreMissedVisitRisk({
+          priorMissedVisits: priorMissed,
+          remindersEnabled: state.consent.reminders,
           mode,
-          risk: assessed.score,
-          reasons: assessed.topReasons,
-        },
-      });
+          distanceKm: 3,
+          leadDays: 2,
+        });
+        dispatch({
+          type: "appointment",
+          appointment: {
+            id: crypto.randomUUID(),
+            patient: state.patient.name,
+            doctorId: doctor,
+            date,
+            slot,
+            status: "confirmed",
+            mode,
+            risk: assessed.score,
+            reasons: assessed.topReasons,
+          },
+        });
+      }
+      setOpen(false);
+      setBookingError("");
+      toast.success(t("bookedToast"));
+    } finally {
+      setSubmittingBooking(false);
     }
-    setOpen(false);
-    toast.success(t("bookedToast"));
   }
   return (
     <>
@@ -134,6 +151,7 @@ export function AppointmentsView() {
               setEditing(null);
               setDate(demoDate);
               setSlot("12:30 PM");
+              setBookingError("");
               setOpen(true);
             }}
           >
@@ -177,6 +195,7 @@ export function AppointmentsView() {
                       setDoctor(a.doctorId);
                       setDate(a.date);
                       setSlot(a.slot);
+                      setBookingError("");
                       setOpen(true);
                     }}
                   >
@@ -224,18 +243,27 @@ export function AppointmentsView() {
         )}
       </Section>
       <Note>{t("appointmentPrepare")}</Note>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) setBookingError("");
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t(editing ? "reschedule" : "book")}</DialogTitle>
             <DialogDescription>{t("appointmentSub")}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={submit} className="view-stack">
+          <form onSubmit={submit} noValidate className="view-stack">
             <Field label={t("chooseDoctor")}>
               <select
                 value={doctor}
                 disabled={!!editing}
-                onChange={(e) => setDoctor(e.target.value)}
+                onChange={(e) => {
+                  setDoctor(e.target.value);
+                  setBookingError("");
+                }}
               >
                 {doctors.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -250,12 +278,23 @@ export function AppointmentsView() {
                   type="date"
                   required
                   min={demoDate}
+                  aria-invalid={bookingError === t("pastDateBlocked")}
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setBookingError("");
+                  }}
                 />
               </Field>
               <Field label={t("slot")}>
-                <select value={slot} onChange={(e) => setSlot(e.target.value)}>
+                <select
+                  value={slot}
+                  aria-invalid={bookingError === t("slotUnavailable")}
+                  onChange={(e) => {
+                    setSlot(e.target.value);
+                    setBookingError("");
+                  }}
+                >
                   {[
                     "09:00 AM",
                     "09:30 AM",
@@ -267,9 +306,15 @@ export function AppointmentsView() {
                     "12:30 PM",
                     "02:00 PM",
                     "03:00 PM",
-                  ].map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
+                  ].map((s) => {
+                    const taken = isSlotOccupied(s);
+                    return (
+                      <option key={s} value={s} disabled={taken}>
+                        {s}
+                        {taken ? ` — ${t("bookedSlotTag")}` : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </Field>
             </div>
@@ -279,7 +324,14 @@ export function AppointmentsView() {
                 <option value="Teleconsult">{t("tele")}</option>
               </select>
             </Field>
-            <Button type="submit">{t(editing ? "save" : "book")}</Button>
+            {bookingError && (
+              <p role="alert" className="field-error">
+                {bookingError}
+              </p>
+            )}
+            <Button type="submit" disabled={submittingBooking}>
+              {t(editing ? "save" : "book")}
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -372,14 +424,78 @@ const intakeQuestions: TextKey[] = [
 ];
 export function IntakeView() {
   const { state, dispatch, t } = useCare();
-  const [answers, setAnswers] = useState<Record<string, string>>({ ...state.intake });
+  const [answers, setAnswers] = useState<Record<string, string>>({
+    ...state.intake,
+    callbackPhone: state.intake["callbackPhone"] ?? state.patient.phone,
+    preferredVisitDate: state.intake["preferredVisitDate"] ?? demoDate,
+  });
   const [reports, setReports] = useState(state.reports);
   const [uploadError, setUploadError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submittedNotice, setSubmittedNotice] = useState("");
+  const [lastSignature, setLastSignature] = useState<string>("");
+
+  function validateIntake(): Record<string, string> {
+    const errors: Record<string, string> = {};
+    if (!answers["complaint"]?.trim()) {
+      errors["complaint"] = t("requiredFieldError");
+    }
+    if (!answers["duration"]?.trim()) {
+      errors["duration"] = t("requiredFieldError");
+    }
+
+    for (const key of intakeQuestions) {
+      const val = answers[key] ?? "";
+      if (val && containsUnsafeMarkup(val)) {
+        errors[key] = t("unsafeInputError");
+      }
+    }
+
+    const phoneVal = (answers["callbackPhone"] ?? "").trim();
+    const digits = phoneVal.replace(/\D/g, "");
+    if (!phoneVal) {
+      errors["callbackPhone"] = t("requiredFieldError");
+    } else if (digits.length < 10 || digits.length > 15) {
+      errors["callbackPhone"] = t("invalidPhoneError");
+    }
+
+    const emailVal = (answers["notificationEmail"] ?? "").trim();
+    if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+      errors["notificationEmail"] = t("invalidEmailError");
+    }
+
+    const visitDateVal = (answers["preferredVisitDate"] ?? "").trim();
+    if (!visitDateVal || isPastIsoDate(visitDateVal)) {
+      errors["preferredVisitDate"] = t("invalidPastDateError");
+    }
+
+    return errors;
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
+    setSubmittedNotice("");
+    const errors = validateIntake();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+
+    const signature = JSON.stringify({ answers, reports });
+    if (signature === lastSignature && state.token !== null) {
+      setSubmittedNotice(t("duplicateIntakeGuard"));
+      return;
+    }
+
+    setFieldErrors({});
     dispatch({ type: "intake", answers, reports });
+    setLastSignature(signature);
+    setSubmittedNotice(t("intakeSuccessBanner"));
     toast.success(t("intakeSaved"));
   }
+
+  const errorEntries = Object.entries(fieldErrors);
+
   return (
     <>
       <PageHeading
@@ -393,17 +509,182 @@ export function IntakeView() {
       />
       <div className="two-columns">
         <Section title={t("rawIntake")}>
-          <form onSubmit={submit}>
+          <form onSubmit={submit} noValidate>
+            {errorEntries.length > 0 && (
+              <div role="alert" aria-live="assertive" className="error-summary mb-5">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <strong>{t("validationSummaryHeading")}</strong>
+                    <ul className="mt-1 list-disc pl-4 space-y-0.5 text-xs">
+                      {errorEntries.map(([key, msg]) => (
+                        <li key={key}>{msg}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {submittedNotice && (
+              <div role="status" aria-live="polite" className="care-note mb-5">
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span>{submittedNotice}</span>
+              </div>
+            )}
+
             <div className="form-grid">
-              {intakeQuestions.map((key, i) => (
-                <Field label={`${i + 1}. ${t(key)}`} key={key}>
-                  <input
-                    required={key === "complaint" || key === "duration"}
-                    value={answers[key] ?? ""}
-                    onChange={(e) => setAnswers({ ...answers, [key]: e.target.value })}
-                  />
-                </Field>
-              ))}
+              {intakeQuestions.map((key, i) => {
+                const isRequired = key === "complaint" || key === "duration";
+                const err = fieldErrors[key];
+                const inputId = `intake-${key}`;
+                const errId = `err-${key}`;
+                return (
+                  <label className="care-field" htmlFor={inputId} key={key}>
+                    <span>
+                      {`${i + 1}. ${t(key)}`}
+                      {isRequired && (
+                        <abbr
+                          title="required"
+                          className="text-destructive no-underline ml-1"
+                          aria-hidden="true"
+                        >
+                          *
+                        </abbr>
+                      )}
+                    </span>
+                    <input
+                      id={inputId}
+                      aria-required={isRequired}
+                      aria-invalid={Boolean(err)}
+                      aria-describedby={err ? errId : undefined}
+                      value={answers[key] ?? ""}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setAnswers((prev) => ({ ...prev, [key]: value }));
+                        if (fieldErrors[key]) {
+                          setFieldErrors((prev) => {
+                            const next = { ...prev };
+                            delete next[key];
+                            return next;
+                          });
+                        }
+                      }}
+                    />
+                    {err && (
+                      <span id={errId} className="field-error">
+                        {err}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+
+              <label className="care-field" htmlFor="intake-callbackPhone">
+                <span>
+                  {t("intakePhoneLabel")}
+                  <abbr
+                    title="required"
+                    className="text-destructive no-underline ml-1"
+                    aria-hidden="true"
+                  >
+                    *
+                  </abbr>
+                </span>
+                <input
+                  id="intake-callbackPhone"
+                  type="tel"
+                  aria-required="true"
+                  aria-invalid={Boolean(fieldErrors["callbackPhone"])}
+                  aria-describedby={fieldErrors["callbackPhone"] ? "err-callbackPhone" : undefined}
+                  value={answers["callbackPhone"] ?? ""}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setAnswers((prev) => ({ ...prev, callbackPhone: value }));
+                    if (fieldErrors["callbackPhone"]) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next["callbackPhone"];
+                        return next;
+                      });
+                    }
+                  }}
+                />
+                {fieldErrors["callbackPhone"] && (
+                  <span id="err-callbackPhone" className="field-error">
+                    {fieldErrors["callbackPhone"]}
+                  </span>
+                )}
+              </label>
+
+              <label className="care-field" htmlFor="intake-notificationEmail">
+                <span>{t("intakeEmailLabel")}</span>
+                <input
+                  id="intake-notificationEmail"
+                  type="email"
+                  aria-invalid={Boolean(fieldErrors["notificationEmail"])}
+                  aria-describedby={
+                    fieldErrors["notificationEmail"] ? "err-notificationEmail" : undefined
+                  }
+                  value={answers["notificationEmail"] ?? ""}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setAnswers((prev) => ({ ...prev, notificationEmail: value }));
+                    if (fieldErrors["notificationEmail"]) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next["notificationEmail"];
+                        return next;
+                      });
+                    }
+                  }}
+                />
+                {fieldErrors["notificationEmail"] && (
+                  <span id="err-notificationEmail" className="field-error">
+                    {fieldErrors["notificationEmail"]}
+                  </span>
+                )}
+              </label>
+
+              <label className="care-field" htmlFor="intake-preferredVisitDate">
+                <span>
+                  {t("intakeDateLabel")}
+                  <abbr
+                    title="required"
+                    className="text-destructive no-underline ml-1"
+                    aria-hidden="true"
+                  >
+                    *
+                  </abbr>
+                </span>
+                <input
+                  id="intake-preferredVisitDate"
+                  type="date"
+                  min={demoDate}
+                  aria-required="true"
+                  aria-invalid={Boolean(fieldErrors["preferredVisitDate"])}
+                  aria-describedby={
+                    fieldErrors["preferredVisitDate"] ? "err-preferredVisitDate" : undefined
+                  }
+                  value={answers["preferredVisitDate"] ?? demoDate}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setAnswers((prev) => ({ ...prev, preferredVisitDate: value }));
+                    if (fieldErrors["preferredVisitDate"]) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next["preferredVisitDate"];
+                        return next;
+                      });
+                    }
+                  }}
+                />
+                {fieldErrors["preferredVisitDate"] && (
+                  <span id="err-preferredVisitDate" className="field-error">
+                    {fieldErrors["preferredVisitDate"]}
+                  </span>
+                )}
+              </label>
             </div>
             <div className="form-actions">
               <Button type="submit">
@@ -420,19 +701,24 @@ export function IntakeView() {
                 type="file"
                 multiple
                 accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
                   const validNames: string[] = [];
                   const errors: string[] = [];
                   for (const file of files) {
-                    const check = validateUploadFile(file, "report");
+                    const check = await validateUploadFileContent(file, "report");
                     if (check.valid) validNames.push(file.name);
                     else {
-                      errors.push(
-                        /under 5 MB/i.test(check.reason)
+                      const msg =
+                        check.code === "size"
                           ? t("fileTooLargeToast")
-                          : t("invalidFileTypeToast"),
-                      );
+                          : check.code === "empty"
+                            ? t("fileEmptyError")
+                            : check.code === "corrupted"
+                              ? t("fileCorruptedError")
+                              : t("invalidFileTypeToast");
+                      errors.push(msg);
                     }
                   }
                   if (errors.length > 0) {
@@ -444,21 +730,33 @@ export function IntakeView() {
                   if (validNames.length > 0) {
                     setReports((prev) => [...prev, ...validNames]);
                   }
-                  e.target.value = "";
                 }}
               />
             </Field>
-            <p className="small-copy mt-3">{t("uploadMock")} (PDF or JPG only, max 5 MB each)</p>
+            <p className="small-copy mt-3">
+              {t("uploadLocalNote")} (PDF or JPG only, max 5 MB each)
+            </p>
             {uploadError && (
-              <p role="alert" className="text-xs font-medium text-destructive mt-2">
+              <p role="alert" className="field-error mt-2">
                 {uploadError}
               </p>
             )}
             <div className="report-list">
               {reports.map((r, i) => (
                 <span className="report-chip" key={`${r}-${i}`}>
-                  <FileText size={12} />
-                  {r}
+                  <FileText size={12} aria-hidden="true" />
+                  <span>{r}</span>
+                  <button
+                    type="button"
+                    className="report-chip-remove"
+                    aria-label={`${t("removeFileLabel")} ${r}`}
+                    onClick={() => {
+                      setReports((prev) => prev.filter((_, idx) => idx !== i));
+                      setUploadError("");
+                    }}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
                 </span>
               ))}
             </div>
@@ -586,33 +884,37 @@ export function PrescriptionsView() {
       />
       <div className="view-stack">
         <Section title={t("prescription")} action={<Status>{t("doctorName")}</Status>}>
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  {["drug", "dose", "frequency", "instructions", "durationLabel", "system"].map(
-                    (k) => (
-                      <th key={k}>{t(k as TextKey)}</th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {meds.map((m) => (
-                  <tr key={m.id}>
-                    <td>
-                      <strong>{m.name}</strong>
-                    </td>
-                    <td>{m.dose}</td>
-                    <td>{m.frequency}</td>
-                    <td>{m.timing}</td>
-                    <td>{m.duration}</td>
-                    <td>{m.system}</td>
+          {meds.length === 0 ? (
+            <Empty text={t("noActivePrescriptions")} />
+          ) : (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    {["drug", "dose", "frequency", "instructions", "durationLabel", "system"].map(
+                      (k) => (
+                        <th key={k}>{t(k as TextKey)}</th>
+                      ),
+                    )}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {meds.map((m) => (
+                    <tr key={m.id}>
+                      <td>
+                        <strong>{m.name}</strong>
+                      </td>
+                      <td>{m.dose}</td>
+                      <td>{m.frequency}</td>
+                      <td>{m.timing}</td>
+                      <td>{m.duration}</td>
+                      <td>{m.system}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="small-copy mt-4">{t("doctorIssuedNote")}</p>
         </Section>
         {explain && (
@@ -686,8 +988,9 @@ export function PrescriptionsView() {
               <input
                 type="file"
                 accept=".jpg,.jpeg,image/jpeg"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = "";
                   setExtracted(false);
                   setConfirmed(false);
                   if (!file) {
@@ -695,15 +998,19 @@ export function PrescriptionsView() {
                     setPhotoError("");
                     return;
                   }
-                  const check = validateUploadFile(file, "photo");
+                  const check = await validateUploadFileContent(file, "photo");
                   if (!check.valid) {
-                    const msg = /under 5 MB/i.test(check.reason)
-                      ? t("fileTooLargeToast")
-                      : t("invalidFileTypeToast");
+                    const msg =
+                      check.code === "size"
+                        ? t("fileTooLargeToast")
+                        : check.code === "empty"
+                          ? t("fileEmptyError")
+                          : check.code === "corrupted"
+                            ? t("fileCorruptedError")
+                            : t("invalidFileTypeToast");
                     setPhoto("");
                     setPhotoError(msg);
                     toast.error(msg);
-                    e.target.value = "";
                     return;
                   }
                   setPhotoError("");
@@ -711,11 +1018,32 @@ export function PrescriptionsView() {
                 }}
               />
             </Field>
-            <p className="small-copy mt-3">{t("uploadMock")} (JPG/JPEG only, max 5 MB)</p>
+            <p className="small-copy mt-3">{t("uploadLocalNote")} (JPG/JPEG only, max 5 MB)</p>
             {photoError && (
-              <p role="alert" className="text-xs font-medium text-destructive mt-2">
+              <p role="alert" className="field-error mt-2">
                 {photoError}
               </p>
+            )}
+            {photo && (
+              <div className="report-list">
+                <span className="report-chip">
+                  <FileText size={12} aria-hidden="true" />
+                  <span>{photo}</span>
+                  <button
+                    type="button"
+                    className="report-chip-remove"
+                    aria-label={`${t("removeFileLabel")} ${photo}`}
+                    onClick={() => {
+                      setPhoto("");
+                      setExtracted(false);
+                      setConfirmed(false);
+                      setPhotoError("");
+                    }}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              </div>
             )}
             <Button
               className="mt-4"
@@ -782,56 +1110,60 @@ export function MedicinesView() {
       <PageHeading title={t("medicines")} subtitle={t("medicineSub")} />
       <div className="two-columns">
         <Section title={t("todayMedicines")}>
-          {state.medicines
-            .filter((m) => m.active)
-            .map((m) => (
-              <div key={m.id} className="list-row">
-                <span className="medicine-icon">
-                  <Pill size={20} />
-                </span>
-                <div>
-                  <h3>
-                    {m.name} · {m.dose}
-                  </h3>
-                  <p>
-                    {m.timing} · {m.frequency}
-                  </p>
-                  <p>{m.system}</p>
-                  {m.misses >= 2 && state.consent.reminders && (
-                    <p className="text-primary">{t("nudge")}</p>
-                  )}
-                </div>
-                <div className="row-actions">
-                  <Button
-                    size="sm"
-                    variant={m.status === "taken" ? "secondary" : "outline"}
-                    onClick={() => dispatch({ type: "dose", id: m.id, status: "taken" })}
-                  >
-                    <Check />
-                    {t(m.status === "taken" ? "taken" : "markTaken")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => dispatch({ type: "dose", id: m.id, status: "missed" })}
-                  >
-                    {t("markMissed")}
-                    {m.misses > 0 ? ` (${m.misses})` : ""}
-                  </Button>
-                  {(m.status !== "pending" || m.misses > 0) && (
+          {state.medicines.filter((m) => m.active).length === 0 ? (
+            <Empty text={t("noActiveMedicines")} />
+          ) : (
+            state.medicines
+              .filter((m) => m.active)
+              .map((m) => (
+                <div key={m.id} className="list-row">
+                  <span className="medicine-icon">
+                    <Pill size={20} />
+                  </span>
+                  <div>
+                    <h3>
+                      {m.name} · {m.dose}
+                    </h3>
+                    <p>
+                      {m.timing} · {m.frequency}
+                    </p>
+                    <p>{m.system}</p>
+                    {m.misses >= 2 && state.consent.reminders && (
+                      <p className="text-primary">{t("nudge")}</p>
+                    )}
+                  </div>
+                  <div className="row-actions">
+                    <Button
+                      size="sm"
+                      variant={m.status === "taken" ? "secondary" : "outline"}
+                      onClick={() => dispatch({ type: "dose", id: m.id, status: "taken" })}
+                    >
+                      <Check />
+                      {t(m.status === "taken" ? "taken" : "markTaken")}
+                    </Button>
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={`${t("undo")} ${m.name}`}
-                      onClick={() => dispatch({ type: "dose", id: m.id, status: "pending" })}
+                      onClick={() => dispatch({ type: "dose", id: m.id, status: "missed" })}
                     >
-                      <RotateCcw size={14} />
-                      {t("undo")}
+                      {t("markMissed")}
+                      {m.misses > 0 ? ` (${m.misses})` : ""}
                     </Button>
-                  )}
+                    {(m.status !== "pending" || m.misses > 0) && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`${t("undo")} ${m.name}`}
+                        onClick={() => dispatch({ type: "dose", id: m.id, status: "pending" })}
+                      >
+                        <RotateCcw size={14} />
+                        {t("undo")}
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+          )}
         </Section>
         <Section title={t("reminderPreview")}>
           <div className="segmented">
@@ -1066,7 +1398,8 @@ export function FollowupView() {
   );
 }
 export function ConsentView() {
-  const { state, dispatch, t } = useCare();
+  const { state, saveConsent, t } = useCare();
+  const [consentError, setConsentError] = useState("");
   const rows: { key: ConsentKey; title: TextKey; desc: TextKey }[] = [
     { key: "reminders", title: "remindersConsent", desc: "remindersDescription" },
     { key: "recording", title: "recordingConsent", desc: "recordingDescription" },
@@ -1075,28 +1408,65 @@ export function ConsentView() {
     { key: "family", title: "familyConsent", desc: "familyConsentDescription" },
     { key: "marketing", title: "marketingConsentTitle", desc: "marketingConsentDescription" },
   ];
+  const titleByKey = Object.fromEntries(rows.map((r) => [r.key, r.title])) as Record<
+    ConsentKey,
+    TextKey
+  >;
   return (
     <>
       <PageHeading title={t("consent")} subtitle={t("consentSub")} />
-      <Section title={t("privacyNote")}>
-        {rows.map((r) => (
-          <div className="consent-row" key={r.key}>
-            <div>
-              <h3 id={`consent-${r.key}`}>{t(r.title)}</h3>
-              <p>{t(r.desc)}</p>
+      <div className="view-stack">
+        <Section title={t("privacyNote")}>
+          {consentError && (
+            <div role="alert" className="error-summary mb-4">
+              {consentError}
             </div>
-            <Switch
-              aria-labelledby={`consent-${r.key}`}
-              checked={state.consent[r.key]}
-              onCheckedChange={(value) => {
-                dispatch({ type: "consent", key: r.key, value });
-                toast.success(t("savedToast"));
-              }}
-            />
-          </div>
-        ))}
-      </Section>
-      <Note>{t("consentSub")}</Note>
+          )}
+          {rows.map((r) => (
+            <div className="consent-row" key={r.key}>
+              <div>
+                <h3 id={`consent-${r.key}`}>{t(r.title)}</h3>
+                <p>{t(r.desc)}</p>
+              </div>
+              <Switch
+                aria-labelledby={`consent-${r.key}`}
+                checked={state.consent[r.key]}
+                onCheckedChange={(value) => {
+                  const res = saveConsent(r.key, value);
+                  if (res.ok) {
+                    setConsentError("");
+                    toast.success(t("savedToast"));
+                  } else {
+                    const errMsg = res.error ?? t("saveFailedToast");
+                    setConsentError(errMsg);
+                    toast.error(errMsg);
+                  }
+                }}
+              />
+            </div>
+          ))}
+        </Section>
+        <Note>{t("consentPersistenceNote")}</Note>
+        <Section title={t("consentHistoryTitle")}>
+          {state.consentHistory.length === 0 ? (
+            <Empty text={t("consentHistoryEmpty")} />
+          ) : (
+            state.consentHistory.map((entry) => (
+              <div className="list-row" key={entry.id}>
+                <div>
+                  <h3>{t(titleByKey[entry.key])}</h3>
+                  <p>
+                    {new Date(entry.timestamp).toLocaleString("en-IN")} · {t(entry.role)}
+                  </p>
+                </div>
+                <Status tone={entry.value ? "green" : "neutral"}>
+                  {t(entry.value ? "consentEnabledLabel" : "consentDisabledLabel")}
+                </Status>
+              </div>
+            ))
+          )}
+        </Section>
+      </div>
     </>
   );
 }

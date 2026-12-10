@@ -29,6 +29,7 @@ import "@testing-library/jest-dom/vitest";
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
 });
 
 async function renderWithRouter(
@@ -234,12 +235,11 @@ describe("CareLoop UI end-to-end audit flows", () => {
   it("Flow 3 & 4: Double-booking blocked on reschedule, waitlist promotion on cancel, 10-question intake + queue token, PDF/JPG <= 5MB validation", async () => {
     await renderWithRouter("patient", "appointments");
 
-    // Reschedule Ananya's 10:30 AM Dr. Meera slot onto occupied 11:30 AM Dr. Meera slot -> blocked
+    // Reschedule Ananya's 10:30 AM Dr. Meera slot: occupied 11:30 AM option is marked Booked & disabled, and blocked if submitted
     fireEvent.click(screen.getByRole("button", { name: /^Reschedule$/i }));
-    fireEvent.change(screen.getByLabelText("Time slot"), { target: { value: "11:30 AM" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
-    // Dialog remains open because slot was occupied
-    expect(screen.getByRole("button", { name: /Save changes/i })).toBeInTheDocument();
+    const occupiedOpt = screen.getByRole("option", { name: /11:30 AM/i });
+    expect(occupiedOpt).toBeDisabled();
+    expect(occupiedOpt).toHaveTextContent(/Booked/i);
 
     // Switch to valid slot 12:30 PM -> succeeds
     fireEvent.change(screen.getByLabelText("Time slot"), { target: { value: "12:30 PM" } });
@@ -251,7 +251,7 @@ describe("CareLoop UI end-to-end audit flows", () => {
     const confirmCancelButtons = screen.getAllByRole("button", { name: /Cancel appointment/i });
     fireEvent.click(confirmCancelButtons.at(-1)!);
 
-    // Intake view: verify 10 questions & reject .exe and >5MB files, accept valid .pdf
+    // Intake view: verify 10 questions & reject .exe, .png, spoofed header and >5MB files, accept valid %PDF-1.4 & allow removing
     fireEvent.click(screen.getByText("view-intake"));
     for (let q = 1; q <= 10; q++) {
       expect(screen.getByText(new RegExp(`^${q}\\.\\s`))).toBeInTheDocument();
@@ -260,17 +260,39 @@ describe("CareLoop UI end-to-end audit flows", () => {
     const fileInput = screen.getByLabelText(/Choose files/i) as HTMLInputElement;
     const badFile = new File(["hello"], "malware.exe", { type: "application/x-msdownload" });
     fireEvent.change(fileInput, { target: { files: [badFile] } });
-    expect(screen.getByRole("alert")).toHaveTextContent(/only PDF or JPG/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/only PDF or JPG/i);
 
-    const bigFile = new File(["x"], "huge.pdf", { type: "application/pdf" });
+    const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "scan.png", {
+      type: "image/png",
+    });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/only PDF or JPG/i);
+
+    const spoofedPdf = new File(["MZ\x90\x00spoof"], "fake.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [spoofedPdf] } });
+    expect(await screen.findByText(/only PDF or JPG/i)).toBeInTheDocument();
+
+    const corruptedPdf = new File(["CORRUPTED_BYTES"], "broken.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [corruptedPdf] } });
+    expect(await screen.findByText(/invalid or corrupted PDF\/JPG/i)).toBeInTheDocument();
+
+    const bigFile = new File(["%PDF-1.4\n"], "huge.pdf", { type: "application/pdf" });
     Object.defineProperty(bigFile, "size", { value: 6 * 1024 * 1024 });
     fireEvent.change(fileInput, { target: { files: [bigFile] } });
-    expect(screen.getByRole("alert")).toHaveTextContent(/under 5 MB/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/under 5 MB/i);
 
-    const goodFile = new File(["pdf"], "lab-report.pdf", { type: "application/pdf" });
+    const goodFile = new File(["%PDF-1.4\n1 0 obj\n"], "lab-report.pdf", {
+      type: "application/pdf",
+    });
     Object.defineProperty(goodFile, "size", { value: 250 * 1024 });
     fireEvent.change(fileInput, { target: { files: [goodFile] } });
-    expect(screen.getByText("lab-report.pdf")).toBeInTheDocument();
+    expect(await screen.findByText("lab-report.pdf")).toBeInTheDocument();
+
+    // Verify uploaded report can be removed and re-attached cleanly
+    fireEvent.click(screen.getByRole("button", { name: /Remove file lab-report\.pdf/i }));
+    expect(screen.queryByText("lab-report.pdf")).not.toBeInTheDocument();
+    fireEvent.change(fileInput, { target: { files: [goodFile] } });
+    expect(await screen.findByText("lab-report.pdf")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/What brings you in today\?/i), {
       target: { value: "Mild headache" },
@@ -424,6 +446,28 @@ describe("CareLoop UI end-to-end audit flows", () => {
     fireEvent.click(screen.getByText("switch-doctor"));
     fireEvent.click(screen.getByText("view-brief"));
     expect(screen.getByText(/\d+\/5 source-linked · 0 invented facts/i)).toBeInTheDocument();
+
+    // Open Edit brief -> empty text blocked -> edit & click Accept brief -> closes editor, keeps updated text, shows accepted status
+    fireEvent.click(screen.getByRole("button", { name: /^Edit brief$/i }));
+    const briefInput = screen.getByLabelText(/Edit brief/i) as HTMLTextAreaElement;
+    fireEvent.change(briefInput, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
+    expect(screen.getByText(/Brief text cannot be empty/i)).toBeInTheDocument();
+
+    fireEvent.change(briefInput, {
+      target: { value: "Updated doctor brief: review glucose log and sleep." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
+    expect(screen.queryByLabelText(/Edit brief/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Updated doctor brief: review glucose log and sleep."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Doctor brief accepted and recorded\./i)).toBeInTheDocument();
+    expect(screen.getAllByText("accepted").length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Reject brief$/i }));
+    expect(screen.getByText(/Doctor brief rejected and logged\./i)).toBeInTheDocument();
+
     fireEvent.click(screen.getByText("view-cross-system"));
     expect(screen.getByText(/Ashwagandha/i)).toBeInTheDocument();
 
@@ -591,48 +635,183 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.queryByRole("button", { name: /^Undo Metformin$/i })).not.toBeInTheDocument();
   });
 
-  it("Redirects unauthenticated /workspace/consent reload cleanly to / and restores Consent Center on Patient login", async () => {
-    const rootRoute = createRootRoute({
-      component: () => (
-        <QueryClientProvider client={new QueryClient()}>
-          <CareProvider>
-            <CareShell>
-              <Outlet />
-            </CareShell>
-          </CareProvider>
-        </QueryClientProvider>
-      ),
-    });
-    const indexRoute = createRoute({
-      getParentRoute: () => rootRoute,
-      path: "/",
-      component: () => <WorkspaceView view="overview" />,
-    });
-    const wsRoute = createRoute({
-      getParentRoute: () => rootRoute,
-      path: "/workspace/$view",
-      component: function WsComp() {
-        const { view } = wsRoute.useParams();
-        return <WorkspaceView view={view} />;
-      },
-    });
-    const history = createMemoryHistory({ initialEntries: ["/workspace/consent"] });
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([indexRoute, wsRoute]),
-      history,
-    });
-    await router.load();
-    render(<RouterProvider router={router} />);
+  it("Preserves inner workspace URL on unauthenticated load, restores role & workspace across reload, handles 404, and clears session on logout", async () => {
+    const createTestRouter = (initialPath: string) => {
+      const rootRoute = createRootRoute({
+        component: () => (
+          <QueryClientProvider client={new QueryClient()}>
+            <CareProvider>
+              <CareShell>
+                <Outlet />
+              </CareShell>
+            </CareProvider>
+          </QueryClientProvider>
+        ),
+      });
+      const indexRoute = createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/",
+        component: () => <WorkspaceView view="overview" />,
+      });
+      const wsRoute = createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/workspace/$view",
+        component: function WsComp() {
+          const { view } = wsRoute.useParams();
+          return <WorkspaceView view={view} />;
+        },
+      });
+      return createRouter({
+        routeTree: rootRoute.addChildren([indexRoute, wsRoute]),
+        history: createMemoryHistory({ initialEntries: [initialPath] }),
+      });
+    };
 
-    // Wait for redirect from /workspace/consent -> / with sessionReloadNotice visible on LoginScreen
-    expect(await screen.findByText(/\/workspace\/consent/)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/");
-
-    // Sign in as Patient -> restores /workspace/consent automatically
+    // 1) Unauthenticated /workspace/consent preserves URL and shows LoginScreen
+    const unauthRouter = createTestRouter("/workspace/consent");
+    await unauthRouter.load();
+    render(<RouterProvider router={unauthRouter} />);
+    expect(unauthRouter.state.location.pathname).toBe("/workspace/consent");
     fireEvent.click(screen.getAllByRole("button", { name: /Enter Patient Portal/i })[0]!);
     expect(
       await screen.findByRole("heading", { level: 1, name: /Consent Center/i }),
     ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/workspace/consent");
+    expect(unauthRouter.state.location.pathname).toBe("/workspace/consent");
+    expect(window.localStorage.getItem("careloop_demo_role")).toBe("patient");
+    cleanup();
+
+    // 2) Simulated browser refresh on /workspace/appointments, /workspace/intake, /workspace/overview
+    for (const [path, heading] of [
+      ["/workspace/appointments", /Appointments/i],
+      ["/workspace/intake", /Pre-Visit Intake/i],
+      ["/workspace/overview", /Good morning, Ananya/i],
+    ] as const) {
+      const r = createTestRouter(path);
+      await r.load();
+      render(<RouterProvider router={r} />);
+      expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
+      expect(r.state.location.pathname).toBe(path);
+      cleanup();
+    }
+
+    // 3) Simulated browser refresh on /workspace/patients as Doctor
+    window.localStorage.setItem("careloop_demo_role", "doctor");
+    const docRouter = createTestRouter("/workspace/patients");
+    await docRouter.load();
+    render(<RouterProvider router={docRouter} />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Patient list/i }),
+    ).toBeInTheDocument();
+    expect(docRouter.state.location.pathname).toBe("/workspace/patients");
+
+    // 4) Logout clears session from localStorage and returns to LoginScreen
+    fireEvent.click(screen.getByRole("button", { name: /Leave demo/i }));
+    expect(window.localStorage.getItem("careloop_demo_role")).toBeNull();
+    expect(await screen.findByRole("button", { name: /Try the Demo/i })).toBeInTheDocument();
+    cleanup();
+
+    // 5) Invalid workspace route shows dedicated 404 message
+    window.localStorage.setItem("careloop_demo_role", "patient");
+    const badRouter = createTestRouter("/workspace/nonexistent-route-404");
+    await badRouter.load();
+    render(<RouterProvider router={badRouter} />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Workspace page not found/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("Persists consent toggles & history across reload, blocks save toast on storage failure, and validates Intake fields & CareErrorBoundary", async () => {
+    // Part A: Consent persistence + history + storage error handling
+    await renderWithRouter("patient", "consent");
+    const remindersSwitch = screen.getByRole("switch", { name: /Care reminders/i });
+    expect(remindersSwitch).toBeChecked();
+    fireEvent.click(remindersSwitch);
+    expect(remindersSwitch).not.toBeChecked();
+    expect(screen.getByText(/Disabled/i)).toBeInTheDocument();
+    cleanup();
+
+    // Remount fresh CareProvider -> persisted consent stays OFF & history remains visible
+    await renderWithRouter(null, "consent");
+    expect(screen.getByRole("switch", { name: /Care reminders/i })).not.toBeChecked();
+    expect(screen.getByText(/Consent change history/i)).toBeInTheDocument();
+
+    // Storage write failure displays explicit alert
+    const origSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    try {
+      fireEvent.click(screen.getByRole("switch", { name: /Care reminders/i }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /Could not save consent preference/i,
+      );
+    } finally {
+      Storage.prototype.setItem = origSetItem;
+    }
+
+    // Part B: Intake accessible validation summary, field errors, XSS check, and preserved inputs
+    fireEvent.click(screen.getByText("view-intake"));
+    fireEvent.click(screen.getByRole("button", { name: /Submit & get queue token/i }));
+    const summary = await screen.findByRole("alert");
+    expect(summary).toHaveTextContent(/Please fix the highlighted fields before submitting/i);
+
+    const symptomInput = screen.getByLabelText(/What brings you in today\?/i);
+    expect(symptomInput).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(symptomInput, { target: { value: "<script>alert(1)</script>" } });
+    fireEvent.change(screen.getByLabelText(/How long have you felt this way\?/i), {
+      target: { value: "2 days" },
+    });
+    fireEvent.change(screen.getByLabelText(/Callback phone number/i), {
+      target: { value: "123" },
+    });
+    fireEvent.change(screen.getByLabelText(/Visit summary email/i), {
+      target: { value: "not-an-email" },
+    });
+    fireEvent.change(screen.getByLabelText(/Preferred visit date/i), {
+      target: { value: formatLocalIsoDate(-2) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Submit & get queue token/i }));
+
+    expect(
+      screen.getAllByText(/Remove HTML tags or script syntax from this answer/i).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Enter a valid phone number/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Enter a valid email address/i).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(/Please choose today or a future date/i).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect((screen.getByLabelText(/Callback phone number/i) as HTMLInputElement).value).toBe("123");
+
+    // Part C: CareErrorBoundary catches unexpected UI error and recovers on Try again
+    const { CareErrorBoundary } = await import("@/components/careloop/shared");
+    let shouldCrash = true;
+    function BuggyChild() {
+      if (shouldCrash) throw new Error("Simulated component crash");
+      return <div>Recovered view</div>;
+    }
+    cleanup();
+    const ebRoot = createRootRoute({
+      component: () => (
+        <CareProvider>
+          <CareErrorBoundary resetKey="test">
+            <BuggyChild />
+          </CareErrorBoundary>
+        </CareProvider>
+      ),
+    });
+    const ebRouter = createRouter({
+      routeTree: ebRoot.addChildren([
+        createRoute({ getParentRoute: () => ebRoot, path: "/", component: () => null }),
+      ]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    await ebRouter.load();
+    render(<RouterProvider router={ebRouter} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /This section encountered an unexpected issue/i,
+    );
+    shouldCrash = false;
+    fireEvent.click(screen.getByRole("button", { name: /Try again/i }));
+    expect(screen.getByText("Recovered view")).toBeInTheDocument();
   });
 });

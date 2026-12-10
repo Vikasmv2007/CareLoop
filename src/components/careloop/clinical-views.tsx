@@ -141,6 +141,7 @@ export function BriefView() {
   const { state, dispatch, t } = useCare();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(state.briefText);
+  const [briefError, setBriefError] = useState("");
   const [raw, setRaw] = useState(false);
   const complaint = state.intake["complaint"];
   const faithfulness = checkBriefFaithfulness(state);
@@ -166,12 +167,62 @@ export function BriefView() {
       source: t("rawIntake"),
     },
   ];
+  const rawLabelMap: Record<string, TextKey> = {
+    callbackPhone: "intakePhoneLabel",
+    notificationEmail: "intakeEmailLabel",
+    preferredVisitDate: "intakeDateLabel",
+  };
+  const statusTone =
+    state.brief === "pending" ? "amber" : state.brief === "rejected" ? "red" : "green";
+
+  function handleAcceptBrief() {
+    const nextText = editing ? text.trim() : state.briefText.trim();
+    if (!nextText) {
+      setBriefError(t("briefEmptyError"));
+      toast.error(t("briefEmptyError"));
+      return;
+    }
+    setBriefError("");
+    dispatch({ type: "brief", status: "accepted", text: nextText });
+    setText(nextText);
+    setEditing(false);
+    toast.success(t("briefAcceptedToast"));
+  }
+
+  function handleEditOrSave() {
+    if (!editing) {
+      setText(state.briefText);
+      setBriefError("");
+      setEditing(true);
+      return;
+    }
+    const nextText = text.trim();
+    if (!nextText) {
+      setBriefError(t("briefEmptyError"));
+      toast.error(t("briefEmptyError"));
+      return;
+    }
+    setBriefError("");
+    dispatch({ type: "brief", status: "edited", text: nextText });
+    setText(nextText);
+    setEditing(false);
+    toast.success(t("briefEditedToast"));
+  }
+
+  function handleRejectBrief() {
+    setBriefError("");
+    dispatch({ type: "brief", status: "rejected", text: state.briefText });
+    setText(state.briefText);
+    setEditing(false);
+    toast.info(t("briefRejectedToast"));
+  }
+
   return (
     <>
       <PageHeading
         title={t("brief")}
         subtitle={t("briefSub")}
-        action={<Status tone={state.brief === "pending" ? "amber" : "green"}>{state.brief}</Status>}
+        action={<Status tone={statusTone}>{state.brief}</Status>}
       />
       <Section
         title={state.patient.name}
@@ -207,53 +258,67 @@ export function BriefView() {
                 {Object.keys(state.intake).length === 0 ? (
                   <Note>{t("draftEmpty")}</Note>
                 ) : (
-                  Object.entries(state.intake).map(([key, value]) => (
-                    <div className="list-row" key={key}>
-                      <div>
-                        <strong>{t(key as TextKey)}</strong>
-                        <p>{value}</p>
+                  Object.entries(state.intake).map(([key, value]) => {
+                    const mappedKey = rawLabelMap[key] ?? (key as TextKey);
+                    return (
+                      <div className="list-row" key={key}>
+                        <div>
+                          <strong>{t(mappedKey)}</strong>
+                          <p>{value}</p>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             )}
             <div className="mt-5">
               {editing ? (
                 <Field label={t("editDraft")}>
-                  <textarea value={text} onChange={(e) => setText(e.target.value)} />
+                  <textarea
+                    aria-invalid={Boolean(briefError)}
+                    aria-describedby={briefError ? "brief-edit-error" : undefined}
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      if (briefError) setBriefError("");
+                    }}
+                  />
                 </Field>
               ) : (
-                <p className="muted-copy">{state.briefText}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="muted-copy">{state.briefText}</p>
+                  {state.brief !== "pending" && <Status tone={statusTone}>{state.brief}</Status>}
+                </div>
+              )}
+              {briefError && (
+                <p id="brief-edit-error" role="alert" className="field-error mt-2">
+                  {briefError}
+                </p>
               )}
             </div>
+            {state.brief !== "pending" && !editing && (
+              <div role="status" aria-live="polite" className="care-note mt-4 mb-0">
+                <Check size={16} aria-hidden="true" />
+                <span>
+                  {state.brief === "accepted"
+                    ? t("briefAcceptedToast")
+                    : state.brief === "edited"
+                      ? t("briefEditedToast")
+                      : t("briefRejectedToast")}
+                </span>
+              </div>
+            )}
             <div className="form-actions">
-              <Button
-                onClick={() =>
-                  dispatch({ type: "brief", status: "accepted", text: state.briefText })
-                }
-              >
+              <Button type="button" onClick={handleAcceptBrief}>
                 <Check />
                 {t("acceptDraft")}
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  if (editing) {
-                    dispatch({ type: "brief", status: "edited", text });
-                    setEditing(false);
-                  } else setEditing(true);
-                }}
-              >
+              <Button type="button" variant="outline" onClick={handleEditOrSave}>
                 <Pencil />
                 {t(editing ? "save" : "editDraft")}
               </Button>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  dispatch({ type: "brief", status: "rejected", text: state.briefText })
-                }
-              >
+              <Button type="button" variant="ghost" onClick={handleRejectBrief}>
                 <X />
                 {t("rejectDraft")}
               </Button>
@@ -600,32 +665,33 @@ export function RefillsView() {
 }
 export function CrossSystemView() {
   const { state, t } = useCare();
+  const otherMeds = state.medicines.filter((m) => m.active && m.system === "Ayurveda");
   return (
     <>
       <PageHeading title={t("cross-system")} subtitle={t("crossSub")} />
       <Section title={t("otherSystem")}>
         {!state.consent.careTeam ? (
           <Note warning>{t("noConsent")}</Note>
+        ) : otherMeds.length === 0 ? (
+          <Empty text={t("noCrossSystemMeds")} />
         ) : (
           <>
-            {state.medicines
-              .filter((m) => m.active && m.system === "Ayurveda")
-              .map((m) => (
-                <div className="list-row" key={m.id}>
-                  <div>
-                    <h3>
-                      {m.name} · {m.dose}
-                    </h3>
-                    <p>
-                      {m.timing} · {m.duration}
-                    </p>
-                    <p>
-                      {doctors[2]?.name} · {m.system}
-                    </p>
-                  </div>
-                  <Status tone="amber">{t("unknown")}</Status>
+            {otherMeds.map((m) => (
+              <div className="list-row" key={m.id}>
+                <div>
+                  <h3>
+                    {m.name} · {m.dose}
+                  </h3>
+                  <p>
+                    {m.timing} · {m.duration}
+                  </p>
+                  <p>
+                    {doctors[2]?.name} · {m.system}
+                  </p>
                 </div>
-              ))}
+                <Status tone="amber">{t("unknown")}</Status>
+              </div>
+            ))}
             <Note warning>{t("unknownAlert")}</Note>
             <Trust source={t("medicineRecord")} />
           </>

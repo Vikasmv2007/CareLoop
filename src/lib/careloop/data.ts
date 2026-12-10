@@ -9,6 +9,8 @@ import {
   injectionPattern,
   clinicalRefusalPattern,
   validateUploadFile,
+  validateUploadFileContent,
+  containsUnsafeMarkup,
   MAX_UPLOAD_BYTES,
   type RiskInput,
   type RiskAssessment,
@@ -29,6 +31,8 @@ export {
   injectionPattern,
   clinicalRefusalPattern,
   validateUploadFile,
+  validateUploadFileContent,
+  containsUnsafeMarkup,
   MAX_UPLOAD_BYTES,
 };
 export type { RiskInput, RiskAssessment, RiskFactor, KnowledgeDocument, RagCitation, RagResult };
@@ -114,10 +118,18 @@ export interface Breach {
   detected: number;
   status: "investigating" | "reported";
 }
+export interface ConsentHistoryEntry {
+  id: string;
+  key: ConsentKey;
+  value: boolean;
+  timestamp: string;
+  role: Role;
+}
 export interface CareState {
   role: Role | null;
   patient: Patient;
   consent: Record<ConsentKey, boolean>;
+  consentHistory: ConsentHistoryEntry[];
   medicines: Medicine[];
   appointments: Appointment[];
   refills: Refill[];
@@ -234,6 +246,7 @@ export const initialState: CareState = {
     family: false,
     marketing: false,
   },
+  consentHistory: [],
   medicines: [
     {
       id: "metformin",
@@ -505,6 +518,8 @@ export const roleViews: Record<Role, string[]> = {
     "coming-soon",
   ],
 };
+export const ALL_WORKSPACE_VIEWS = new Set(Object.values(roleViews).flat());
+export const isValidWorkspaceView = (view: string) => ALL_WORKSPACE_VIEWS.has(view);
 export const canAccess = (role: Role | null, view: string) =>
   role !== null && roleViews[role].includes(view);
 export const overbookSlots = (atRisk: number) => Math.floor(atRisk / 6);
@@ -849,6 +864,16 @@ export function careReducer(state: CareState, action: CareAction): CareState {
     case "consent": {
       const updatedConsent = { ...state.consent, [action.key]: action.value };
       next.consent = updatedConsent;
+      next.consentHistory = [
+        {
+          id: uid(),
+          key: action.key,
+          value: action.value,
+          timestamp: new Date().toISOString(),
+          role,
+        },
+        ...state.consentHistory,
+      ].slice(0, 50);
       if (action.key === "reminders") {
         next.appointments = state.appointments.map((a) => {
           if (a.patient !== state.patient.name || a.status !== "confirmed") return a;
@@ -898,16 +923,25 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       }
       break;
     }
-    case "appointment":
+    case "appointment": {
       if (
         (!canAccess(role, "appointments") && role !== "walkin" && role !== "admin") ||
         isPastIsoDate(action.appointment.date)
       )
         return state;
+      const slotTaken = state.appointments.some(
+        (a) =>
+          a.doctorId === action.appointment.doctorId &&
+          a.date === action.appointment.date &&
+          a.slot === action.appointment.slot &&
+          a.status === "confirmed",
+      );
+      if (slotTaken) return state;
       next.appointments = [...state.appointments, action.appointment];
       message = `Appointment booked for ${action.appointment.patient}`;
       notice("Appointment confirmed", `${action.appointment.date} · ${action.appointment.slot}`);
       break;
+    }
     case "cancel": {
       const appt = state.appointments.find((a) => a.id === action.id);
       if (!appt) return state;
@@ -1043,16 +1077,22 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       message = action.title;
       break;
     case "taskDone":
+      if (role !== "admin" && role !== "doctor") return state;
       next.tasks = state.tasks.map((t) => (t.id === action.id ? { ...t, status: "done" } : t));
       message = "Staff task completed";
       break;
-    case "intake":
+    case "intake": {
+      if (role !== "patient") return state;
+      const hasUnsafe = Object.values(action.answers).some((val) => containsUnsafeMarkup(val));
+      if (hasUnsafe) return state;
       next.intake = action.answers;
       next.reports = action.reports;
       next.token = 23;
       message = "Intake submitted; queue token A-023 issued";
       break;
+    }
     case "profile":
+      if (role !== "patient" && role !== "admin") return state;
       next.patient = action.profile;
       message = "Patient profile updated";
       break;
@@ -1107,6 +1147,7 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       message = `Simulated ${action.channel} reminder; no message sent`;
       break;
     case "breach":
+      if (role !== "admin") return state;
       next.breaches = [
         ...state.breaches,
         { id: uid(), title: action.title, detected: action.detected, status: "investigating" },
@@ -1114,16 +1155,19 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       message = "Demo breach recorded with 72-hour reporting deadline";
       break;
     case "breachReport":
+      if (role !== "admin") return state;
       next.breaches = state.breaches.map((b) =>
         b.id === action.id ? { ...b, status: "reported" } : b,
       );
       message = "Demo breach marked reported";
       break;
     case "photoConfirm":
+      if (role !== "patient") return state;
       next.photoConfirmed = true;
       message = "Patient confirmed mock photo extraction; saved as report only";
       break;
     case "register":
+      if (state.role !== null && state.role !== "walkin") return state;
       next.walkinRegistered = true;
       if (action.name?.trim()) next.walkinGuestName = action.name.trim();
       message = `Walk-in identity and consent confirmed (${action.name?.trim() || "guest"})`;
@@ -1146,6 +1190,7 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       break;
     }
     case "issueToken":
+      if (role !== "admin") return state;
       next.token = 23;
       message = "Reception issued check-in queue token A-023";
       break;

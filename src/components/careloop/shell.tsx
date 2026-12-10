@@ -44,7 +44,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useCare } from "@/lib/careloop/store";
-import { canAccess, roleViews, type Role } from "@/lib/careloop/data";
+import { canAccess, isValidWorkspaceView, roleViews, type Role } from "@/lib/careloop/data";
 import { en, type Language, type TextKey } from "@/lib/careloop/translations";
 import { Avatar } from "./shared";
 import { LoginScreen } from "./login-screen";
@@ -121,29 +121,13 @@ export function CareShell({ children }: { children: ReactNode }) {
   const [mobile, setMobile] = useState(false);
   const [roleDialog, setRoleDialog] = useState(false);
   const [notifications, setNotifications] = useState(false);
-  const [pendingWorkspaceView, setPendingWorkspaceView] = useState<string | null>(null);
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const activeView = pathname.startsWith("/workspace/") ? pathname.split("/").at(-1) : "overview";
+  const activeView = pathname.startsWith("/workspace/")
+    ? pathname.slice("/workspace/".length).split("/")[0] || "overview"
+    : "overview";
+  const pendingWorkspaceView = pathname.startsWith("/workspace/") ? activeView : null;
   const role = state.role;
-
-  useEffect(() => {
-    if (!role && pathname.startsWith("/workspace/")) {
-      const slug = pathname.slice("/workspace/".length).split("/")[0] || "overview";
-      setPendingWorkspaceView(slug);
-      router.navigate({ to: "/", replace: true });
-    }
-  }, [role, pathname, router]);
-
-  useEffect(() => {
-    if (role && pendingWorkspaceView && pathname === "/") {
-      const target = pendingWorkspaceView;
-      setPendingWorkspaceView(null);
-      if (canAccess(role, target)) {
-        router.navigate({ to: "/workspace/$view", params: { view: target }, replace: true });
-      }
-    }
-  }, [role, pendingWorkspaceView, pathname, router]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -187,20 +171,21 @@ export function CareShell({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
-  }, [role, dispatch, signOutSession, router]);
+  }, [role, dispatch, signOutSession, router, t]);
 
   function changeRole(nextRole: Role) {
     dispatch({ type: "role", role: nextRole });
     setRoleDialog(false);
     setMobile(false);
-    if (pendingWorkspaceView && canAccess(nextRole, pendingWorkspaceView)) {
-      const target = pendingWorkspaceView;
-      setPendingWorkspaceView(null);
-      router.navigate({ to: "/workspace/$view", params: { view: target } });
-    } else {
-      setPendingWorkspaceView(null);
-      router.navigate({ to: "/" });
+    if (pathname.startsWith("/workspace/")) {
+      // Preserve current workspace URL if allowed or invalid (shows 404); fallback to overview only when switching into a disallowed role view
+      if (canAccess(nextRole, activeView) || !isValidWorkspaceView(activeView)) {
+        return;
+      }
+      router.navigate({ to: "/workspace/$view", params: { view: "overview" } });
+      return;
     }
+    router.navigate({ to: "/workspace/$view", params: { view: "overview" } });
   }
   const name =
     role === "patient"
@@ -232,13 +217,6 @@ export function CareShell({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
   if (!role) {
-    if (pathname.startsWith("/workspace/")) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-background p-6 text-sm text-muted-foreground">
-          {t("redirectingSignIn")}
-        </div>
-      );
-    }
     return <LoginScreen onSelectRole={changeRole} pendingView={pendingWorkspaceView} />;
   }
   const nav = roleViews[role];
@@ -440,7 +418,7 @@ export function CareShell({ children }: { children: ReactNode }) {
             {sessionMode === "backend" ? "In-memory JWT + HttpOnly refresh cookie" : t("secure")}
           </span>
           {sessionMode === "demo" ? (
-            <div className="flex items-center gap-1 ml-auto">
+            <div className="flex flex-wrap items-center gap-1 ml-auto">
               <Button variant="ghost" size="sm" onClick={() => setRoleDialog(true)}>
                 {t("switchRole")}
                 <ArrowUpRight size={13} />
@@ -455,6 +433,16 @@ export function CareShell({ children }: { children: ReactNode }) {
               >
                 <RotateCcw size={13} />
                 {t("resetDemo")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  void signOutSession().then(() => router.navigate({ to: "/" }));
+                }}
+              >
+                <LogOut size={13} />
+                {t("signOut")}
               </Button>
             </div>
           ) : (

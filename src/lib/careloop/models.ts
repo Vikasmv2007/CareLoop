@@ -495,10 +495,12 @@ export function runRagAssistant(text: string, lang: "en" | "kn" | "hi" = "en"): 
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
+export type UploadRejectReasonCode = "type" | "size" | "empty" | "corrupted";
+
 export function validateUploadFile(
   file: { name: string; type?: string; size: number },
   mode: "report" | "photo" = "report",
-): { valid: true } | { valid: false; reason: string } {
+): { valid: true } | { valid: false; code: UploadRejectReasonCode; reason: string } {
   const cleanName = file.name.trim().toLowerCase();
   const allowedExt =
     mode === "photo" ? /\.(jpe?g)$/i.test(cleanName) : /\.(pdf|jpe?g)$/i.test(cleanName);
@@ -511,6 +513,7 @@ export function validateUploadFile(
   if (!allowedExt || !allowedMime) {
     return {
       valid: false,
+      code: "type",
       reason:
         mode === "photo"
           ? `"${file.name}" rejected: only JPG/JPEG prescription photos are accepted.`
@@ -518,12 +521,116 @@ export function validateUploadFile(
     };
   }
 
-  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+  if (file.size <= 0) {
     return {
       valid: false,
+      code: "empty",
+      reason: `"${file.name}" rejected: file is empty (0 bytes).`,
+    };
+  }
+
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return {
+      valid: false,
+      code: "size",
       reason: `"${file.name}" rejected: file must be under 5 MB.`,
     };
   }
 
   return { valid: true };
+}
+
+async function readHeaderBytes(file: Blob, byteLength = 16): Promise<Uint8Array> {
+  const slice = file.slice(0, byteLength);
+  if (typeof slice.arrayBuffer === "function") {
+    const buffer = await slice.arrayBuffer();
+    return new Uint8Array(buffer);
+  }
+  return await new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(reader.result));
+      } else {
+        reject(new Error("Could not read file buffer"));
+      }
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("FileReader failed"));
+    reader.readAsArrayBuffer(slice);
+  });
+}
+
+export async function validateUploadFileContent(
+  file: File,
+  mode: "report" | "photo" = "report",
+): Promise<{ valid: true } | { valid: false; code: UploadRejectReasonCode; reason: string }> {
+  const baseCheck = validateUploadFile(file, mode);
+  if (!baseCheck.valid) return baseCheck;
+
+  const cleanName = file.name.trim().toLowerCase();
+  try {
+    const bytes = await readHeaderBytes(file, 16);
+    if (bytes.length < 3) {
+      return {
+        valid: false,
+        code: "corrupted",
+        reason: `"${file.name}" rejected: corrupted or incomplete file header.`,
+      };
+    }
+
+    // Reject spoofed Windows/ELF executables, PNGs, ZIPs, or HTML/script payloads
+    const isExe = bytes[0] === 0x4d && bytes[1] === 0x5a; // MZ
+    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const asciiPrefix = new TextDecoder("utf-8", { fatal: false }).decode(bytes).toLowerCase();
+    const looksLikeScriptOrHtml =
+      asciiPrefix.includes("<script") ||
+      asciiPrefix.includes("<!doctype") ||
+      asciiPrefix.includes("<html") ||
+      asciiPrefix.includes("<svg");
+
+    if (isExe || isPng || looksLikeScriptOrHtml) {
+      return {
+        valid: false,
+        code: "type",
+        reason: `"${file.name}" rejected: file signature does not match an allowed PDF or JPG document.`,
+      };
+    }
+
+    if (cleanName.endsWith(".pdf")) {
+      const isPdfHeader =
+        bytes[0] === 0x25 &&
+        bytes[1] === 0x50 &&
+        bytes[2] === 0x44 &&
+        bytes[3] === 0x46 &&
+        bytes[4] === 0x2d; // %PDF-
+      if (!isPdfHeader) {
+        return {
+          valid: false,
+          code: "corrupted",
+          reason: `"${file.name}" rejected: corrupted or invalid PDF signature.`,
+        };
+      }
+    } else {
+      const isJpegHeader = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      if (!isJpegHeader) {
+        return {
+          valid: false,
+          code: "corrupted",
+          reason: `"${file.name}" rejected: corrupted or invalid JPEG signature.`,
+        };
+      }
+    }
+
+    return { valid: true };
+  } catch {
+    return {
+      valid: false,
+      code: "corrupted",
+      reason: `"${file.name}" rejected: could not read file bytes safely.`,
+    };
+  }
+}
+
+export function containsUnsafeMarkup(value: string): boolean {
+  return /<script|javascript:|onerror=|onload=|<iframe/i.test(value);
 }

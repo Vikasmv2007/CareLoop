@@ -64,28 +64,30 @@ export function TeleconsultView() {
   const [date, setDate] = useState(demoDate);
   const [slot, setSlot] = useState("03:00 PM");
   const [booked, setBooked] = useState(false);
+  const [teleError, setTeleError] = useState("");
   const guestName = state.walkinGuestName || "Walk-in demo patient";
+  const isSlotTaken = (s: string) =>
+    state.appointments.some(
+      (a) => a.doctorId === doctor && a.date === date && a.slot === s && a.status === "confirmed",
+    );
   return (
     <>
       <PageHeading title={t("teleconsult")} subtitle={t("teleSub")} />
       <div className="two-columns">
         <Section title={t("book")}>
           <form
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               if (!state.walkinRegistered) return;
-              if (isPastIsoDate(date)) {
+              setTeleError("");
+              if (!date || isPastIsoDate(date)) {
+                setTeleError(t("pastDateBlocked"));
                 toast.error(t("pastDateBlocked"));
                 return;
               }
-              const occupied = state.appointments.some(
-                (a) =>
-                  a.doctorId === doctor &&
-                  a.date === date &&
-                  a.slot === slot &&
-                  a.status === "confirmed",
-              );
-              if (occupied) {
+              if (isSlotTaken(slot)) {
+                setTeleError(t("slotUnavailable"));
                 toast.error(t("slotUnavailable"));
                 return;
               }
@@ -116,7 +118,13 @@ export function TeleconsultView() {
           >
             <div className="view-stack">
               <Field label={t("chooseDoctor")}>
-                <select value={doctor} onChange={(e) => setDoctor(e.target.value)}>
+                <select
+                  value={doctor}
+                  onChange={(e) => {
+                    setDoctor(e.target.value);
+                    setTeleError("");
+                  }}
+                >
                   {doctors
                     .filter((d) => d.system === "Allopathy")
                     .map((d) => (
@@ -133,17 +141,37 @@ export function TeleconsultView() {
                     min={demoDate}
                     required
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                      setTeleError("");
+                    }}
                   />
                 </Field>
                 <Field label={t("slot")}>
-                  <select value={slot} onChange={(e) => setSlot(e.target.value)}>
-                    {["03:00 PM", "03:30 PM", "04:00 PM"].map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
+                  <select
+                    value={slot}
+                    onChange={(e) => {
+                      setSlot(e.target.value);
+                      setTeleError("");
+                    }}
+                  >
+                    {["03:00 PM", "03:30 PM", "04:00 PM"].map((s) => {
+                      const taken = isSlotTaken(s);
+                      return (
+                        <option key={s} value={s} disabled={taken}>
+                          {s}
+                          {taken ? ` — ${t("bookedSlotTag")}` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </Field>
               </div>
+              {teleError && (
+                <p role="alert" className="field-error">
+                  {teleError}
+                </p>
+              )}
               <Button disabled={!state.walkinRegistered} type="submit">
                 <CalendarDays />
                 {t("bookTele")}
