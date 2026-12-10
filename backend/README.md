@@ -25,20 +25,45 @@ Production-quality Spring Boot 3 backend for the CareLoop hospital care-continui
 - `admin`: Hospital KPI dashboard, human AI-approval queue (`APPROVE`/`EDIT`/`REJECT`), read-only MCP permission matrix, isolated `CARE` vs `MARKETING` reminder simulator, fixed billing tariff check (`CONS-*`, `LAB-*`, `DIAG-*`, `TELE-FU`), health tips, and live workspace snapshot (`/api/v1/events/summary`)
 - `assistant`: Grounded hospital RAG Q&A (`EN`/`Hinglish`/`Kannada`) with enforced source citations, emergency screening, safe clinical refusal, 25-pattern prompt-injection/tool-poisoning guard, and walk-in symptom triage + nearby hospitals
 
-## Running Locally
+## Running Locally via Windows PowerShell
 
-1. Start PostgreSQL:
-   ```bash
+1. **Verify prerequisites**:
+   ```powershell
+   java -version
+   mvn -version
+   docker --version
+   ```
+
+2. **Start PostgreSQL database**:
+   ```powershell
    docker compose up -d
    ```
-2. Run the backend with the `dev` profile:
-   ```bash
-   mvn spring-boot:run -Dspring-boot.run.profiles=dev
+
+3. **Verify Flyway migrations & compile backend**:
+   ```powershell
+   mvn clean compile
    ```
-3. Run tests (requires Docker for Testcontainers):
-   ```bash
+
+4. **Run automated JUnit tests**:
+   ```powershell
    mvn test
    ```
+
+5. **Start Spring Boot backend (Dev Profile)**:
+   ```powershell
+   mvn spring-boot:run -Dspring-boot.run.profiles=dev
+   ```
+
+6. **Test health and authentication endpoints**:
+   - Actuator Health: `Invoke-RestMethod -Uri "http://localhost:8080/actuator/health"`
+   - Register patient: `Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/auth/register" -ContentType "application/json" -Body '{"email":"patient@careloop.local","password":"Password123!","name":"Ananya Sharma","role":"PATIENT"}'`
+   - Login: `Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/auth/login" -ContentType "application/json" -Body '{"email":"patient@careloop.local","password":"Password123!"}'`
+
+7. **Stop database container**:
+   ```powershell
+   docker compose down
+   ```
+
 4. Swagger UI: `http://localhost:8080/swagger-ui.html`
 5. Postman Collection: `backend/postman/CareLoop_API_Collection.json`
 
