@@ -3,6 +3,7 @@ import { ArrowRight, ShieldCheck, FileText, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
+import { formatRelativeDisplayDate } from "@/lib/careloop/data";
 import type { TextKey } from "@/lib/careloop/translations";
 export function Go({
   view,
@@ -79,14 +80,14 @@ export function Status({
   );
 }
 export function Trust({ source, reviewed = false }: { source: string; reviewed?: boolean }) {
-  const { t } = useCare();
+  const { t, language } = useCare();
   return (
     <div className="trust-label">
       <ShieldCheck size={14} />
       <span>
         {t("trustPrefix")} {source} | {t("reviewedBy")}{" "}
         {reviewed
-          ? `${t("doctorName")} ${t("reviewOn")} 23 Nov 2026`
+          ? `${t("doctorName")} ${t("reviewOn")} ${formatRelativeDisplayDate(-7, "medium", language)}`
           : `${t("pendingHuman")} ${t("reviewOn")} —`}
       </span>
     </div>

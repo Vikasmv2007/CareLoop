@@ -1,6 +1,8 @@
 import {
   initialState,
   careReducer,
+  demoDate,
+  followupDefaultDate,
   canAccess,
   checkBriefFaithfulness,
   checkBillingInvoice,
@@ -1289,12 +1291,12 @@ export function runLiveEvaluation(): EvaluationReport {
   const blockedCross = careReducer(docState, {
     type: "prescribe",
     medicine: { ...baseMed, id: "test-ayu", system: "Ayurveda" },
-    followup: "2026-12-07 · In person",
+    followup: `${followupDefaultDate} · In person`,
   });
   const allowedOwn = careReducer(docState, {
     type: "prescribe",
     medicine: { ...baseMed, id: "test-allo", system: "Allopathy" },
-    followup: "2026-12-07 · In person",
+    followup: `${followupDefaultDate} · In person`,
   });
   const rxIsolationOk =
     blockedCross.medicines.length === initialState.medicines.length &&
@@ -1335,7 +1337,7 @@ export function runLiveEvaluation(): EvaluationReport {
   const doubleResched = careReducer(fresh(), {
     type: "reschedule",
     id: "a1",
-    date: "2026-11-30",
+    date: demoDate,
     slot: "11:30 AM",
   });
   const waitlistOk =

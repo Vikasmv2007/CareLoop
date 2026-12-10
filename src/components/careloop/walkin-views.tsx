@@ -3,7 +3,7 @@ import { CalendarDays, ShieldCheck, Stethoscope, MapPin, Send } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
-import { doctors, demoDate, scoreMissedVisitRisk } from "@/lib/careloop/data";
+import { doctors, demoDate, isPastIsoDate, scoreMissedVisitRisk } from "@/lib/careloop/data";
 import { PageHeading, Section, Field, Note, Status, Go } from "./shared";
 export function RegisterView() {
   const { state, dispatch, t } = useCare();
@@ -74,6 +74,10 @@ export function TeleconsultView() {
             onSubmit={(e) => {
               e.preventDefault();
               if (!state.walkinRegistered) return;
+              if (isPastIsoDate(date)) {
+                toast.error(t("pastDateBlocked"));
+                return;
+              }
               const occupied = state.appointments.some(
                 (a) =>
                   a.doctorId === doctor &&

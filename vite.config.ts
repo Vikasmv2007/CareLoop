@@ -8,11 +8,65 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { copyFile, access } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { resolve } from "node:path";
+import type { Plugin, ProxyOptions } from "vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 const isLovableSandbox =
   process.env["LOVABLE_SANDBOX"] === "1" || Boolean(process.env["DEV_SERVER__PROJECT_PATH"]);
+
+function canReachHost(targetUrl: string): Promise<boolean> {
+  return new Promise((done) => {
+    try {
+      const parsed = new URL(targetUrl);
+      const port = Number(parsed.port) || (parsed.protocol === "https:" ? 443 : 80);
+      const socket = createConnection({ host: parsed.hostname, port });
+      const finish = (ok: boolean) => {
+        socket.removeAllListeners();
+        socket.destroy();
+        done(ok);
+      };
+      socket.setTimeout(250, () => finish(false));
+      socket.once("connect", () => finish(true));
+      socket.once("error", () => finish(false));
+    } catch {
+      done(false);
+    }
+  });
+}
+
+function offlineBackendProxyGuardPlugin(target: string): Plugin {
+  return {
+    name: "careloop:offline-backend-proxy-guard",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url ?? "";
+        if (!url.startsWith("/actuator") && !url.startsWith("/api")) {
+          next();
+          return;
+        }
+        void canReachHost(target).then((reachable) => {
+          if (reachable) {
+            next();
+            return;
+          }
+          if (!res.headersSent && !res.writableEnded) {
+            res.statusCode = 503;
+            res.setHeader("Content-Type", "application/json");
+            res.end(
+              JSON.stringify({
+                status: "OFFLINE",
+                detail: "Spring Boot backend is not running; CareLoop is in offline demo mode.",
+              }),
+            );
+          }
+        });
+      });
+    },
+  };
+}
 
 function spaFallback404Plugin() {
   let root = process.cwd();
@@ -45,6 +99,26 @@ function spaFallback404Plugin() {
   };
 }
 
+function createBackendProxy(target: string): ProxyOptions {
+  return {
+    target,
+    changeOrigin: true,
+    proxyTimeout: 2500,
+    configure: (proxy) => {
+      proxy.on("error", (_err, _req, res) => {
+        if ("writeHead" in res && typeof res.writeHead === "function" && !res.headersSent) {
+          res.writeHead(503, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ status: "OFFLINE" }));
+        } else if ("end" in res && !res.writableEnded) {
+          res.end();
+        }
+      });
+    },
+  };
+}
+
+const apiTarget = process.env["VITE_API_TARGET"] || "http://localhost:8080";
+
 export default defineConfig(
   isLovableSandbox
     ? {
@@ -65,18 +139,12 @@ export default defineConfig(
             },
           },
         },
-        plugins: [spaFallback404Plugin()],
+        plugins: [offlineBackendProxyGuardPlugin(apiTarget), spaFallback404Plugin()],
         vite: {
           server: {
             proxy: {
-              "/api": {
-                target: process.env["VITE_API_TARGET"] || "http://localhost:8080",
-                changeOrigin: true,
-              },
-              "/actuator": {
-                target: process.env["VITE_API_TARGET"] || "http://localhost:8080",
-                changeOrigin: true,
-              },
+              "/api": createBackendProxy(apiTarget),
+              "/actuator": createBackendProxy(apiTarget),
             },
           },
           environments: {

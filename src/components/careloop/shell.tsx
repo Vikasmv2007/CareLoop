@@ -32,6 +32,7 @@ import {
   Send,
   Globe2,
   BarChart3,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,7 +43,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useCare } from "@/lib/careloop/store";
-import { roleViews, type Role } from "@/lib/careloop/data";
+import { canAccess, roleViews, type Role } from "@/lib/careloop/data";
 import { en, type Language, type TextKey } from "@/lib/careloop/translations";
 import { Avatar } from "./shared";
 import { LoginScreen } from "./login-screen";
@@ -119,10 +120,29 @@ export function CareShell({ children }: { children: ReactNode }) {
   const [mobile, setMobile] = useState(false);
   const [roleDialog, setRoleDialog] = useState(false);
   const [notifications, setNotifications] = useState(false);
+  const [pendingWorkspaceView, setPendingWorkspaceView] = useState<string | null>(null);
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeView = pathname.startsWith("/workspace/") ? pathname.split("/").at(-1) : "overview";
   const role = state.role;
+
+  useEffect(() => {
+    if (!role && pathname.startsWith("/workspace/")) {
+      const slug = pathname.slice("/workspace/".length).split("/")[0] || "overview";
+      setPendingWorkspaceView(slug);
+      router.navigate({ to: "/", replace: true });
+    }
+  }, [role, pathname, router]);
+
+  useEffect(() => {
+    if (role && pendingWorkspaceView && pathname === "/") {
+      const target = pendingWorkspaceView;
+      setPendingWorkspaceView(null);
+      if (canAccess(role, target)) {
+        router.navigate({ to: "/workspace/$view", params: { view: target }, replace: true });
+      }
+    }
+  }, [role, pendingWorkspaceView, pathname, router]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -172,7 +192,14 @@ export function CareShell({ children }: { children: ReactNode }) {
     dispatch({ type: "role", role: nextRole });
     setRoleDialog(false);
     setMobile(false);
-    router.navigate({ to: "/" });
+    if (pendingWorkspaceView && canAccess(nextRole, pendingWorkspaceView)) {
+      const target = pendingWorkspaceView;
+      setPendingWorkspaceView(null);
+      router.navigate({ to: "/workspace/$view", params: { view: target } });
+    } else {
+      setPendingWorkspaceView(null);
+      router.navigate({ to: "/" });
+    }
   }
   const name =
     role === "patient"
@@ -203,7 +230,16 @@ export function CareShell({ children }: { children: ReactNode }) {
   ) {
     return <>{children}</>;
   }
-  if (!role) return <LoginScreen onSelectRole={changeRole} />;
+  if (!role) {
+    if (pathname.startsWith("/workspace/")) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background p-6 text-sm text-muted-foreground">
+          {t("redirectingSignIn")}
+        </div>
+      );
+    }
+    return <LoginScreen onSelectRole={changeRole} pendingView={pendingWorkspaceView} />;
+  }
   const nav = roleViews[role];
   const settings = [
     "family",
@@ -399,10 +435,23 @@ export function CareShell({ children }: { children: ReactNode }) {
             {sessionMode === "backend" ? "In-memory JWT + HttpOnly refresh cookie" : t("secure")}
           </span>
           {sessionMode === "demo" ? (
-            <Button variant="ghost" size="sm" onClick={() => setRoleDialog(true)}>
-              {t("switchRole")}
-              <ArrowUpRight size={13} />
-            </Button>
+            <div className="flex items-center gap-1 ml-auto">
+              <Button variant="ghost" size="sm" onClick={() => setRoleDialog(true)}>
+                {t("switchRole")}
+                <ArrowUpRight size={13} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  dispatch({ type: "resetDemo" });
+                  toast.success(t("demoResetToast"));
+                }}
+              >
+                <RotateCcw size={13} />
+                {t("resetDemo")}
+              </Button>
+            </div>
           ) : (
             <Button
               variant="ghost"

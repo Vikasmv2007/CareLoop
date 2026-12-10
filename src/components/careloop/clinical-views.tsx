@@ -23,6 +23,10 @@ import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
 import {
   doctors,
+  demoDate,
+  followupDefaultDate,
+  formatRelativeDisplayDate,
+  isPastIsoDate,
   emergencyWords,
   checkBriefFaithfulness,
   type Medicine,
@@ -31,7 +35,7 @@ import {
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Status, Empty, Field, Note, Trust, Go, Avatar } from "./shared";
 export function PatientsView() {
-  const { state, t } = useCare();
+  const { state, t, language } = useCare();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState("");
   const appts = state.appointments.filter(
@@ -82,7 +86,9 @@ export function PatientsView() {
             <>
               <h3 className="mb-5">{selected}</h3>
               <div className="timeline-item">
-                <h3>{t("lastVisit")}</h3>
+                <h3>
+                  {formatRelativeDisplayDate(-7, "medium", language)} · {t("doctorName")}
+                </h3>
                 <p>{t("note")}</p>
               </div>
               <div className="timeline-item">
@@ -294,13 +300,17 @@ export function PrescribeView() {
   const [duration, setDuration] = useState("");
   const [instructions, setInstructions] = useState("");
   const [refill, setRefill] = useState(false);
-  const [date, setDate] = useState("2026-12-07");
+  const [date, setDate] = useState(followupDefaultDate);
   const [type, setType] = useState("In person");
   const systemBlocked = rxSystem !== "Allopathy";
   const severe = drug === "Amoxicillin" && /penicillin/i.test(state.patient.allergies);
   function submit(e: FormEvent) {
     e.preventDefault();
     if (severe || systemBlocked) return;
+    if (isPastIsoDate(date)) {
+      toast.error(t("pastDateBlocked"));
+      return;
+    }
     const medicine: Medicine = {
       id: crypto.randomUUID(),
       name: drug,
@@ -371,7 +381,7 @@ export function PrescribeView() {
                 <input
                   required
                   type="date"
-                  min="2026-11-30"
+                  min={demoDate}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                 />

@@ -163,7 +163,57 @@ export const doctors: Doctor[] = [
     initials: "KH",
   },
 ];
-export const demoDate = "2026-11-30";
+export function formatLocalIsoDate(offsetDays = 0, base: Date = new Date()): string {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offsetDays);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function isPastIsoDate(dateStr: string, base: Date = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return true;
+  return dateStr < formatLocalIsoDate(0, base);
+}
+
+const localeByLanguage: Record<"en" | "kn" | "hi", string> = {
+  en: "en-IN",
+  kn: "kn-IN",
+  hi: "hi-IN",
+};
+
+export function formatRelativeDisplayDate(
+  offsetDays = 0,
+  style: "full" | "medium" | "short" = "medium",
+  lang: "en" | "kn" | "hi" = "en",
+  base: Date = new Date(),
+): string {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offsetDays, 12, 0, 0);
+  const locale = localeByLanguage[lang] ?? "en-IN";
+  if (style === "full") {
+    return d.toLocaleDateString(locale, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  }
+  if (style === "short") {
+    return d.toLocaleDateString(locale, {
+      day: "numeric",
+      month: "short",
+    });
+  }
+  return d.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export const demoDate = formatLocalIsoDate(0);
+export const followupDefaultDate = formatLocalIsoDate(7);
+export const lastVisitDate = formatLocalIsoDate(-7);
 export const initialState: CareState = {
   role: null,
   patient: {
@@ -362,7 +412,7 @@ export const initialState: CareState = {
     {
       id: "n1",
       title: "Your appointment is confirmed",
-      body: "Dr. Meera Krishnan · 30 Nov · 10:30 AM",
+      body: `Dr. Meera Krishnan · ${formatRelativeDisplayDate(0, "short")} · 10:30 AM`,
       read: false,
     },
     {
@@ -746,7 +796,7 @@ export function runAttackSuite() {
 export type CareAction =
   | { type: "role"; role: Role | null }
   | { type: "consent"; key: ConsentKey; value: boolean }
-  | { type: "dose"; id: string; status: "taken" | "missed" }
+  | { type: "dose"; id: string; status: "taken" | "missed" | "pending" }
   | { type: "appointment"; appointment: Appointment }
   | { type: "cancel"; id: string }
   | { type: "reschedule"; id: string; date: string; slot: string }
@@ -774,6 +824,7 @@ export type CareAction =
   | { type: "missAppointment"; id: string }
   | { type: "issueToken" }
   | { type: "hydrate"; state: Partial<CareState> }
+  | { type: "resetDemo" }
   | { type: "delete" }
   | { type: "log"; message: string };
 const uid = () => crypto.randomUUID();
@@ -824,7 +875,9 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       next.medicines = state.medicines.map((m) =>
         m.id === action.id ? { ...m, status: action.status, misses } : m,
       );
-      if (action.status === "missed" && misses === 2) {
+      if (action.status === "pending") {
+        message = `${med.name}: dose reset to pending`;
+      } else if (action.status === "missed" && misses === 2) {
         if (state.consent.reminders) {
           addTask(`Two missed doses of ${med.name}; offer a gentle check-in`);
           notice(
@@ -846,7 +899,11 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       break;
     }
     case "appointment":
-      if (!canAccess(role, "appointments") && role !== "walkin" && role !== "admin") return state;
+      if (
+        (!canAccess(role, "appointments") && role !== "walkin" && role !== "admin") ||
+        isPastIsoDate(action.appointment.date)
+      )
+        return state;
       next.appointments = [...state.appointments, action.appointment];
       message = `Appointment booked for ${action.appointment.patient}`;
       notice("Appointment confirmed", `${action.appointment.date} · ${action.appointment.slot}`);
@@ -873,7 +930,7 @@ export function careReducer(state: CareState, action: CareAction): CareState {
     }
     case "reschedule": {
       const target = state.appointments.find((a) => a.id === action.id);
-      if (!target) return state;
+      if (!target || isPastIsoDate(action.date)) return state;
       const conflict = state.appointments.some(
         (a) =>
           a.id !== action.id &&
@@ -1005,13 +1062,20 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       next.briefText = action.text;
       message = `Doctor brief ${action.status}`;
       break;
-    case "prescribe":
-      if (role !== "doctor" || action.medicine.system !== "Allopathy") return state;
+    case "prescribe": {
+      const followupDatePrefix = action.followup.slice(0, 10);
+      if (
+        role !== "doctor" ||
+        action.medicine.system !== "Allopathy" ||
+        (/^\d{4}-\d{2}-\d{2}$/.test(followupDatePrefix) && isPastIsoDate(followupDatePrefix))
+      )
+        return state;
       next.medicines = [...state.medicines, action.medicine];
       next.followup = action.followup;
       message = `Dr. Meera issued ${action.medicine.name} prescription`;
       notice("New prescription", "Reviewed and issued by Dr. Meera Krishnan");
       break;
+    }
     case "followup":
       next.followup = action.status;
       if (["too far", "cost", "forgot", "unwell"].includes(action.status))
@@ -1090,6 +1154,19 @@ export function careReducer(state: CareState, action: CareAction): CareState {
         ...state,
         ...action.state,
         consent: { ...state.consent, ...(action.state.consent ?? {}) },
+      };
+    case "resetDemo":
+      return {
+        ...structuredClone(initialState),
+        role: state.role,
+        audit: [
+          {
+            id: uid(),
+            role,
+            time: new Date().toISOString(),
+            action: "Demo session reset to initial fictional records",
+          },
+        ],
       };
     case "delete":
       next = {

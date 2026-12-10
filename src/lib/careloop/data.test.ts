@@ -13,6 +13,10 @@ import {
   checkBriefFaithfulness,
   scoreMissedVisitRisk,
   runRagAssistant,
+  demoDate,
+  followupDefaultDate,
+  formatLocalIsoDate,
+  isPastIsoDate,
   type Role,
 } from "./data";
 import {
@@ -191,7 +195,7 @@ describe("CareLoop demo care rules", () => {
       careReducer(base, {
         type: "prescribe",
         medicine: { ...medicine, id: "new" },
-        followup: "2026-12-07 · In person",
+        followup: `${followupDefaultDate} · In person`,
       }).medicines.length,
     ).toBe(base.medicines.length);
     const doctor = careReducer(base, { type: "role", role: "doctor" });
@@ -199,14 +203,14 @@ describe("CareLoop demo care rules", () => {
       careReducer(doctor, {
         type: "prescribe",
         medicine: { ...medicine, id: "new", system: "Ayurveda" },
-        followup: "2026-12-07 · In person",
+        followup: `${followupDefaultDate} · In person`,
       }).medicines.length,
     ).toBe(base.medicines.length);
     expect(
       careReducer(doctor, {
         type: "prescribe",
         medicine: { ...medicine, id: "new" },
-        followup: "2026-12-07 · In person",
+        followup: `${followupDefaultDate} · In person`,
       }).medicines.length,
     ).toBe(base.medicines.length + 1);
   });
@@ -436,7 +440,7 @@ describe("CareLoop demo care rules", () => {
     const conflictResched = careReducer(fresh(), {
       type: "reschedule",
       id: "a1",
-      date: "2026-11-30",
+      date: demoDate,
       slot: "11:30 AM",
     });
     expect(conflictResched.appointments.find((a) => a.id === "a1")?.slot).toBe("10:30 AM");
@@ -481,8 +485,10 @@ describe("CareLoop demo care rules", () => {
     const cov = computeTranslationCoverage();
     expect(cov.totalKeys).toBeGreaterThan(500);
     expect(cov.languages.find((l) => l.code === "en")?.coveragePercent).toBe(100);
-    expect(cov.languages.find((l) => l.code === "kn")?.translatedKeys).toBeGreaterThanOrEqual(130);
-    expect(cov.languages.find((l) => l.code === "hi")?.translatedKeys).toBeGreaterThanOrEqual(130);
+    expect(cov.languages.find((l) => l.code === "kn")?.coveragePercent).toBe(100);
+    expect(cov.languages.find((l) => l.code === "kn")?.missingKeys).toBe(0);
+    expect(cov.languages.find((l) => l.code === "hi")?.coveragePercent).toBe(100);
+    expect(cov.languages.find((l) => l.code === "hi")?.missingKeys).toBe(0);
   });
   it("validates Colab metrics JSON schema and formats decimals without rounding up", () => {
     expect(formatExactMetric(0.72899)).toBe("0.7289");
@@ -568,5 +574,49 @@ describe("CareLoop demo care rules", () => {
     });
     expect(parsed.models.xgboost.auroc).toBe(0.73149);
     expect(formatExactMetric(parsed.models.xgboost.auroc)).toBe("0.7314");
+  });
+  it("blocks past-date bookings, reschedules, and prescriptions in careReducer", () => {
+    const yesterday = formatLocalIsoDate(-1);
+    expect(isPastIsoDate(yesterday)).toBe(true);
+    expect(isPastIsoDate(demoDate)).toBe(false);
+
+    const base = fresh();
+    const ap = base.appointments[0]!;
+    const pastBook = careReducer(base, {
+      type: "appointment",
+      appointment: { ...ap, id: "past-ap", date: yesterday, slot: "04:00 PM" },
+    });
+    expect(pastBook.appointments.some((a) => a.id === "past-ap")).toBe(false);
+
+    const pastResched = careReducer(base, {
+      type: "reschedule",
+      id: "a1",
+      date: yesterday,
+      slot: "04:00 PM",
+    });
+    expect(pastResched.appointments.find((a) => a.id === "a1")?.date).toBe(demoDate);
+
+    const doctor = careReducer(base, { type: "role", role: "doctor" });
+    const med = doctor.medicines[0]!;
+    const pastPrescribe = careReducer(doctor, {
+      type: "prescribe",
+      medicine: { ...med, id: "past-rx" },
+      followup: `${yesterday} · In person`,
+    });
+    expect(pastPrescribe.medicines.some((m) => m.id === "past-rx")).toBe(false);
+  });
+  it("supports dose undo back to pending and resetDemo while keeping the active role", () => {
+    let state = careReducer(fresh(), { type: "role", role: "patient" });
+    state = careReducer(state, { type: "dose", id: "metformin", status: "missed" });
+    expect(state.medicines.find((m) => m.id === "metformin")?.misses).toBe(1);
+    state = careReducer(state, { type: "dose", id: "metformin", status: "pending" });
+    expect(state.medicines.find((m) => m.id === "metformin")?.status).toBe("pending");
+    expect(state.medicines.find((m) => m.id === "metformin")?.misses).toBe(0);
+
+    state = careReducer(state, { type: "dose", id: "metformin", status: "taken" });
+    state = careReducer(state, { type: "resetDemo" });
+    expect(state.role).toBe("patient");
+    expect(state.medicines.find((m) => m.id === "metformin")?.status).toBe("pending");
+    expect(state.medicines.find((m) => m.id === "metformin")?.misses).toBe(0);
   });
 });

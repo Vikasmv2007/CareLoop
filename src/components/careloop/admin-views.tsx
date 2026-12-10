@@ -28,6 +28,8 @@ import { useCare } from "@/lib/careloop/store";
 import {
   doctors,
   demoDate,
+  followupDefaultDate,
+  formatRelativeDisplayDate,
   overbookSlots,
   breachRemaining,
   billingTariffs,
@@ -349,7 +351,7 @@ export function TasksView() {
   );
 }
 export function OverdueView() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, language } = useCare();
   const [called, setCalled] = useState<string[]>([]);
   const patients = Array.from(
     new Set([
@@ -384,7 +386,9 @@ export function OverdueView() {
             <div className="list-row" key={p}>
               <div>
                 <h3>{p}</h3>
-                <p>{t("followupVisit")} · 23 Nov 2026</p>
+                <p>
+                  {t("followupVisit")} · {formatRelativeDisplayDate(-7, "medium", language)}
+                </p>
                 <p className="tabular-nums mt-1">
                   {t("risk")}: <strong>{riskScore}%</strong> — {riskReasons.join(" · ")}
                 </p>
@@ -414,7 +418,7 @@ export function OverdueView() {
                         id: crypto.randomUUID(),
                         patient: p,
                         doctorId: "meera",
-                        date: "2026-12-07",
+                        date: followupDefaultDate,
                         slot: "11:00 AM",
                         status: "confirmed",
                         mode: "In person",

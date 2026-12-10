@@ -14,6 +14,7 @@ import { careReducer, initialState, type CareState, type CareAction, type Role }
 import { translations, en, type Language, type TextKey } from "./translations";
 import {
   checkBackendHealth,
+  hasConfiguredBackendBase,
   hydrateCareStateFromBackend,
   loginBackend,
   logoutBackend,
@@ -64,8 +65,12 @@ export function CareProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>("en");
   const [sessionMode, setSessionMode] = useState<SessionMode>("demo");
   const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
-  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
-  const [backendStatus, setBackendStatus] = useState<string>("Checking...");
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(
+    hasConfiguredBackendBase ? null : false,
+  );
+  const [backendStatus, setBackendStatus] = useState<string>(
+    hasConfiguredBackendBase ? "Checking..." : "OFFLINE",
+  );
   const mapsRef = useRef<BackendContextMaps>({
     doctorBackendByFrontendId: {},
     doctorFrontendByBackendId: {},
@@ -83,7 +88,9 @@ export function CareProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void checkBackend();
+    if (hasConfiguredBackendBase) {
+      void checkBackend();
+    }
   }, [checkBackend]);
 
   const signInWithBackend = useCallback(async (email: string, password: string) => {
@@ -172,7 +179,7 @@ export function CareProvider({ children }: { children: ReactNode }) {
               break;
             case "dose": {
               const doseId = maps.doseIdsByMedId[action.id];
-              if (doseId) {
+              if (doseId && action.status !== "pending") {
                 await syncBackendLogDose(doseId, action.status);
               }
               break;

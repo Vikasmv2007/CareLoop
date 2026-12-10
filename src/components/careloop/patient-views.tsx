@@ -14,6 +14,7 @@ import {
   Check,
   CheckCircle2,
   Play,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -29,6 +30,8 @@ import { useCare } from "@/lib/careloop/store";
 import {
   doctors,
   demoDate,
+  formatRelativeDisplayDate,
+  isPastIsoDate,
   eligibleRefills,
   hospitalHealthTips,
   buildFhirBundle,
@@ -50,6 +53,13 @@ import { askBackendAssistant, triageBackendWalkin } from "@/lib/careloop/api";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Field, Note, Status, Trust, Empty, Go, Avatar } from "./shared";
 import { formatDate } from "./dashboard";
+const missedReasonChoices: { label: TextKey; value: string }[] = [
+  { label: "feelingFine", value: "feeling fine" },
+  { label: "tooFar", value: "too far" },
+  { label: "cost", value: "cost" },
+  { label: "forgot", value: "forgot" },
+  { label: "unwell", value: "unwell" },
+];
 export function AppointmentsView() {
   const { state, dispatch, t } = useCare();
   const [open, setOpen] = useState(false);
@@ -59,11 +69,17 @@ export function AppointmentsView() {
   const [slot, setSlot] = useState("10:30 AM");
   const [mode, setMode] = useState("In person");
   const [cancelId, setCancelId] = useState<string | null>(null);
+  const [missedAppt, setMissedAppt] = useState<Appointment | null>(null);
+  const [pickedMissedReason, setPickedMissedReason] = useState<string>("");
   const appointments = state.appointments.filter(
     (a) => a.patient === state.patient.name && a.status !== "cancelled",
   );
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (isPastIsoDate(date)) {
+      toast.error(t("pastDateBlocked"));
+      return;
+    }
     const occupied = state.appointments.some(
       (a) =>
         a.id !== editing?.id &&
@@ -115,6 +131,7 @@ export function AppointmentsView() {
           <Button
             onClick={() => {
               setEditing(null);
+              setDate(demoDate);
               setSlot("12:30 PM");
               setOpen(true);
             }}
@@ -164,16 +181,34 @@ export function AppointmentsView() {
                   >
                     {t("reschedule")}
                   </Button>
-                  {a.status === "confirmed" && (
+                  {a.status === "confirmed" ? (
                     <Button
                       variant="ghost"
                       onClick={() => {
                         dispatch({ type: "missAppointment", id: a.id });
-                        toast.success(t("whyMissed"));
+                        setPickedMissedReason("");
+                        setMissedAppt(a);
                       }}
                     >
                       {t("missed")}?
                     </Button>
+                  ) : (
+                    a.status === "missed" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setPickedMissedReason(
+                            missedReasonChoices.some((r) => r.value === state.followup)
+                              ? state.followup
+                              : "",
+                          );
+                          setMissedAppt(a);
+                        }}
+                      >
+                        {t("whyMissed")}
+                      </Button>
+                    )
                   )}
                   <Button variant="ghost" onClick={() => setCancelId(a.id)}>
                     {t("cancel")}
@@ -263,6 +298,60 @@ export function AppointmentsView() {
           >
             {t("cancelAppointment")}
           </Button>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={missedAppt !== null} onOpenChange={(v) => !v && setMissedAppt(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("whyMissed")}</DialogTitle>
+            <DialogDescription>
+              {missedAppt
+                ? `${doctors.find((d) => d.id === missedAppt.doctorId)?.name ?? t("doctorName")} · ${formatDate(missedAppt.date)} · ${missedAppt.slot}`
+                : t("followupSub")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="view-stack">
+            <div className="row-actions">
+              {missedReasonChoices.map((r) => (
+                <Button
+                  key={r.value}
+                  variant={pickedMissedReason === r.value ? "default" : "outline"}
+                  onClick={() => {
+                    setPickedMissedReason(r.value);
+                    dispatch({ type: "followup", status: r.value });
+                    toast.success(r.value === "feeling fine" ? t("fineFollowup") : t("routedTask"));
+                  }}
+                >
+                  {t(r.label)}
+                </Button>
+              ))}
+            </div>
+            {pickedMissedReason === "feeling fine" && <Note>{t("fineFollowup")}</Note>}
+            {pickedMissedReason && pickedMissedReason !== "feeling fine" && (
+              <Note>{t("routedTask")}</Note>
+            )}
+            <div className="row-actions justify-end">
+              {missedAppt && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const target = missedAppt;
+                    setMissedAppt(null);
+                    setEditing(target);
+                    setDoctor(target.doctorId);
+                    setDate(demoDate);
+                    setSlot("12:30 PM");
+                    setOpen(true);
+                  }}
+                >
+                  {t("reschedule")}
+                </Button>
+              )}
+              <Button variant="ghost" onClick={() => setMissedAppt(null)}>
+                {t("close")}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </>
@@ -710,6 +799,17 @@ export function MedicinesView() {
                     {t("markMissed")}
                     {m.misses > 0 ? ` (${m.misses})` : ""}
                   </Button>
+                  {(m.status !== "pending" || m.misses > 0) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`${t("undo")} ${m.name}`}
+                      onClick={() => dispatch({ type: "dose", id: m.id, status: "pending" })}
+                    >
+                      <RotateCcw size={14} />
+                      {t("undo")}
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
@@ -754,7 +854,7 @@ export function MedicinesView() {
   );
 }
 export function FollowupView() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, language } = useCare();
   const missedReasonsList = ["feeling fine", "too far", "cost", "forgot", "unwell"];
   const [missed, setMissed] = useState(
     state.followup === "missed" || missedReasonsList.includes(state.followup),
@@ -781,7 +881,7 @@ export function FollowupView() {
               <CalendarDays />
             </span>
             <div>
-              <h3>{t("followupDate")}</h3>
+              <h3>{formatRelativeDisplayDate(7, "medium", language)} · 10:30 AM</h3>
               <p>
                 {t("doctorName")} · {t("inPerson")}
               </p>

@@ -1,4 +1,5 @@
 import {
+  RotateCcw,
   CalendarDays,
   Pill,
   HeartHandshake,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
-import { doctors } from "@/lib/careloop/data";
+import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
 import careTeam from "@/assets/care-team.jpg";
 import { Go, Section, Status, Avatar, Empty } from "./shared";
 import { StaffDashboard } from "./staff-dashboard";
@@ -26,7 +27,7 @@ export function Dashboard() {
   return state.role === "patient" ? <PatientDashboard /> : <StaffDashboard />;
 }
 function PatientDashboard() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, language } = useCare();
   const appointment = state.appointments.find(
     (a) => a.patient === state.patient.name && a.status === "confirmed",
   );
@@ -39,7 +40,7 @@ function PatientDashboard() {
         <div>
           <span className="date-line">
             <CalendarDays size={14} />
-            {t("today")}
+            {formatRelativeDisplayDate(0, "full", language)}
           </span>
           <h1>{state.patient.name === "Ananya Sharma" ? t("welcome") : state.patient.name}</h1>
           <p>{t("welcomeSub")}</p>
@@ -190,21 +191,34 @@ function PatientDashboard() {
                   {m.frequency} · {t("tablet")}
                 </small>
               </div>
-              <Button
-                variant={m.status === "taken" ? "ghost" : "outline"}
-                size="sm"
-                className={m.status === "taken" ? "taken-button" : ""}
-                onClick={() => dispatch({ type: "dose", id: m.id, status: "taken" })}
-              >
-                {m.status === "taken" ? (
-                  <>
-                    <Check />
-                    {t("taken")}
-                  </>
-                ) : (
-                  t("markTaken")
+              <div className="row-actions">
+                <Button
+                  variant={m.status === "taken" ? "ghost" : "outline"}
+                  size="sm"
+                  className={m.status === "taken" ? "taken-button" : ""}
+                  onClick={() => dispatch({ type: "dose", id: m.id, status: "taken" })}
+                >
+                  {m.status === "taken" ? (
+                    <>
+                      <Check />
+                      {t("taken")}
+                    </>
+                  ) : (
+                    t("markTaken")
+                  )}
+                </Button>
+                {(m.status !== "pending" || m.misses > 0) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${t("undo")} ${m.name}`}
+                    onClick={() => dispatch({ type: "dose", id: m.id, status: "pending" })}
+                  >
+                    <RotateCcw size={14} />
+                    {t("undo")}
+                  </Button>
                 )}
-              </Button>
+              </div>
             </div>
           ))}
           <div className="medicine-progress">
@@ -229,10 +243,25 @@ function PatientDashboard() {
       >
         <div className="care-journey">
           {[
-            { icon: CalendarDays, title: "visit", sub: "completed", date: "23 Nov" },
-            { icon: FileHeart, title: "prescription", sub: "completed", date: "23 Nov" },
+            {
+              icon: CalendarDays,
+              title: "visit",
+              sub: "completed",
+              date: formatRelativeDisplayDate(-7, "short", language),
+            },
+            {
+              icon: FileHeart,
+              title: "prescription",
+              sub: "completed",
+              date: formatRelativeDisplayDate(-7, "short", language),
+            },
             { icon: Pill, title: "dailyCare", sub: "active", date: t("todayMedicines") },
-            { icon: HeartHandshake, title: "followupVisit", sub: "scheduled", date: "7 Dec" },
+            {
+              icon: HeartHandshake,
+              title: "followupVisit",
+              sub: "scheduled",
+              date: formatRelativeDisplayDate(7, "short", language),
+            },
           ].map((step, i) => (
             <div
               className={`journey-step ${i === 2 ? "current-step" : ""} ${i < 2 ? "complete-step" : ""}`}

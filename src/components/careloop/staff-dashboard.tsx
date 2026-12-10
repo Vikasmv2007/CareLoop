@@ -21,7 +21,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { useCare } from "@/lib/careloop/store";
-import { doctors } from "@/lib/careloop/data";
+import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
 import { PageHeading, Section, Go, Status, Avatar, Note } from "./shared";
 import careTeam from "@/assets/care-team.jpg";
 const weekly = [
@@ -34,7 +34,7 @@ const weekly = [
   { day: "Sun", visits: 31, followups: 28 },
 ];
 export function StaffDashboard() {
-  const { state, t } = useCare();
+  const { state, t, language } = useCare();
   const role = state.role;
   if (role === "walkin")
     return (
@@ -78,6 +78,17 @@ export function StaffDashboard() {
   const isAdmin = role === "admin";
   const isDoctor = role === "doctor";
   const upcoming = state.appointments.filter((a) => a.status === "confirmed");
+  const briefReviewed = state.brief !== "pending" ? 1 : 0;
+  const approvalReviewed = state.aiApproval !== "pending" ? 1 : 0;
+  const totalReviewedDrafts = briefReviewed + approvalReviewed;
+  const pendingDraftsCount =
+    (state.brief === "pending" ? 1 : 0) + (state.aiApproval === "pending" ? 1 : 0);
+  const approvedCount =
+    (state.brief === "accepted" ? 1 : 0) + (state.aiApproval === "approved" ? 1 : 0);
+  const editedCount = (state.brief === "edited" ? 1 : 0) + (state.aiApproval === "edited" ? 1 : 0);
+  const rejectedCount =
+    (state.brief === "rejected" ? 1 : 0) + (state.aiApproval === "rejected" ? 1 : 0);
+
   const metrics = isAdmin
     ? [
         {
@@ -101,7 +112,11 @@ export function StaffDashboard() {
           value: `${state.tasks.filter((task) => task.status === "open").length}`,
           icon: ClipboardList,
         },
-        { label: t("metricAI"), value: `${state.brief === "pending" ? 0 : 1}`, icon: ShieldCheck },
+        {
+          label: t("metricAI"),
+          value: `${briefReviewed} / 1`,
+          icon: ShieldCheck,
+        },
       ];
   return (
     <>
@@ -122,7 +137,13 @@ export function StaffDashboard() {
               {metric.label}
             </div>
             <strong>{metric.value}</strong>
-            <p>{t(isAdmin ? "overviewWeek" : "today")}</p>
+            <p>
+              {isAdmin
+                ? t("overviewWeek")
+                : i === 3 && state.brief === "pending"
+                  ? t("pendingHuman")
+                  : formatRelativeDisplayDate(0, "full", language)}
+            </p>
           </div>
         ))}
       </div>
@@ -242,12 +263,16 @@ export function StaffDashboard() {
         </Section>
       </div>
       {isAdmin && (
-        <div className="care-note">
-          <ShieldCheck />
-          <div>
-            {t("metricAI")}: {state.aiApproval === "approved" ? 1 : 0} {t("approved")} ·{" "}
-            {state.aiApproval === "edited" ? 1 : 0} {t("editedLabel")}
+        <div className="care-note justify-between">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={18} />
+            <div>
+              {t("metricAI")}: {totalReviewedDrafts}/2 ({approvedCount} {t("approved")} ·{" "}
+              {editedCount} {t("editedLabel")} · {rejectedCount} {t("rejected")}) ·{" "}
+              {pendingDraftsCount} {t("pendingHuman")}
+            </div>
           </div>
+          <Go view="approvals">{t("approvals")}</Go>
         </div>
       )}
       <Note>{t("safety")}</Note>

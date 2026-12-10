@@ -16,6 +16,7 @@ import type {
 const rawBase =
   (import.meta as { env?: Record<string, string | undefined> }).env?.["VITE_API_BASE_URL"] ?? "";
 const API_BASE = rawBase.replace(/\/$/, "");
+export const hasConfiguredBackendBase = API_BASE.length > 0;
 
 // Access token kept strictly in JS memory (never localStorage or sessionStorage).
 let memoryAccessToken: string | null = null;
@@ -247,6 +248,14 @@ export async function checkBackendHealth(): Promise<{
   reachable: boolean;
   status: string;
 }> {
+  if (
+    !hasConfiguredBackendBase &&
+    typeof window !== "undefined" &&
+    !["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)
+  ) {
+    return { reachable: false, status: "NO_SERVER_CONFIGURED" };
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2200);
   try {
@@ -254,11 +263,19 @@ export async function checkBackendHealth(): Promise<{
       signal: controller.signal,
       credentials: "include",
     });
-    if (!res.ok) {
-      return { reachable: false, status: `HTTP ${res.status}` };
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) {
+      return { reachable: false, status: res.ok ? "NO_BACKEND_JSON" : `HTTP ${res.status}` };
     }
     const data = (await res.json()) as { status?: string };
-    return { reachable: true, status: data.status ?? "UP" };
+    if (!res.ok) {
+      return { reachable: false, status: data.status ?? `HTTP ${res.status}` };
+    }
+    const normalized = (data.status ?? "").toUpperCase();
+    return {
+      reachable: normalized === "UP",
+      status: normalized || "OFFLINE",
+    };
   } catch {
     return { reachable: false, status: "OFFLINE" };
   } finally {

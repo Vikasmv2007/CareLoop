@@ -9,16 +9,22 @@ import {
   rootRouteId,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useEffect, useState } from "react";
 import { CareProvider, useCare } from "@/lib/careloop/store";
 import { WorkspaceView } from "@/components/careloop/workspace";
 import { LoginScreen } from "@/components/careloop/login-screen";
-import { IDLE_TIMEOUT_MS } from "@/components/careloop/shell";
+import { CareShell, IDLE_TIMEOUT_MS } from "@/components/careloop/shell";
 import { en, translations } from "@/lib/careloop/translations";
 import { routeTree } from "@/routeTree.gen";
-import { roleViews, attackTestVectors, unseenAttackVectors, type Role } from "@/lib/careloop/data";
+import {
+  roleViews,
+  attackTestVectors,
+  unseenAttackVectors,
+  formatLocalIsoDate,
+  type Role,
+} from "@/lib/careloop/data";
 import "@testing-library/jest-dom/vitest";
 
 afterEach(() => {
@@ -414,5 +420,128 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByText(/Feature Matrix \(4 shown\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Simulated$/i }));
     expect(screen.getByText(/Feature Matrix \(5 shown\)/i)).toBeInTheDocument();
+  });
+
+  it("Avoids unconfigured /actuator/health proxy probes on startup, ignores HTML fallback, and offers 1-click demo fallback", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      if (calls.length === 1) {
+        return new Response("<!doctype html><html></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      return new Response(JSON.stringify({ status: "OFFLINE" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      await renderWithRouter(null, "overview", { renderLogin: true });
+      expect(calls.some((u) => u.includes("/actuator/health"))).toBe(false);
+
+      const { checkBackendHealth } = await import("@/lib/careloop/api");
+      const htmlRes = await checkBackendHealth();
+      expect(htmlRes).toEqual({ reachable: false, status: "NO_BACKEND_JSON" });
+
+      const jsonRes = await checkBackendHealth();
+      expect(jsonRes).toEqual({ reachable: false, status: "OFFLINE" });
+
+      fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Live Spring Boot API/i }));
+      expect(screen.getByText(/No Spring Boot server detected here\./i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /Use Demo Session & Sign in as/i }));
+      expect(
+        screen.getByRole("heading", { level: 1, name: /Good morning, Ananya/i }),
+      ).toBeInTheDocument();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("Rejects past-date booking, collects missed-visit reason via dialog, and allows Undoing a taken/missed dose", async () => {
+    await renderWithRouter("patient", "appointments");
+
+    // Open booking modal and try yesterday's date
+    fireEvent.click(screen.getByRole("button", { name: /Book appointment/i }));
+    const dialog = screen.getByRole("dialog");
+    const dateInput = within(dialog).getByLabelText("Date") as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: formatLocalIsoDate(-1) } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Book appointment/i }));
+    // Modal stays open because past date is blocked
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    // Click "Missed?" on confirmed appointment -> interactive dialog opens to collect reason
+    fireEvent.click(screen.getByRole("button", { name: /Missed\?/i }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/Why did you miss your visit\?/i);
+    fireEvent.click(screen.getByRole("button", { name: /^Too far$/i }));
+    expect(
+      screen.getByText(/Your care team has a task to help with your next step/i),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.click(screen.getByText("switch-admin"));
+    fireEvent.click(screen.getByText("view-tasks"));
+    expect(screen.getByText(/Missed follow-up: too far/i)).toBeInTheDocument();
+
+    // Patient marks Metformin Taken, then clicks Undo to restore Pending
+    fireEvent.click(screen.getByText("switch-patient"));
+    fireEvent.click(screen.getByText("view-medicines"));
+    const takeButtons = screen.getAllByRole("button", { name: /Mark taken/i });
+    fireEvent.click(takeButtons[0]!);
+    const undoBtn = screen.getByRole("button", { name: /^Undo Metformin$/i });
+    expect(undoBtn).toBeInTheDocument();
+    fireEvent.click(undoBtn);
+    expect(screen.queryByRole("button", { name: /^Undo Metformin$/i })).not.toBeInTheDocument();
+  });
+
+  it("Redirects unauthenticated /workspace/consent reload cleanly to / and restores Consent Center on Patient login", async () => {
+    const rootRoute = createRootRoute({
+      component: () => (
+        <QueryClientProvider client={new QueryClient()}>
+          <CareProvider>
+            <CareShell>
+              <Outlet />
+            </CareShell>
+          </CareProvider>
+        </QueryClientProvider>
+      ),
+    });
+    const indexRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/",
+      component: () => <WorkspaceView view="overview" />,
+    });
+    const wsRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/workspace/$view",
+      component: function WsComp() {
+        const { view } = wsRoute.useParams();
+        return <WorkspaceView view={view} />;
+      },
+    });
+    const history = createMemoryHistory({ initialEntries: ["/workspace/consent"] });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([indexRoute, wsRoute]),
+      history,
+    });
+    await router.load();
+    render(<RouterProvider router={router} />);
+
+    // Wait for redirect from /workspace/consent -> / with sessionReloadNotice visible on LoginScreen
+    expect(await screen.findByText(/\/workspace\/consent/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+
+    // Sign in as Patient -> restores /workspace/consent automatically
+    fireEvent.click(screen.getAllByRole("button", { name: /Enter Patient Portal/i })[0]!);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Consent Center/i }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/workspace/consent");
   });
 });

@@ -140,7 +140,13 @@ const journeyStages = [
   },
 ];
 
-export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
+export function LoginScreen({
+  onSelectRole,
+  pendingView,
+}: {
+  onSelectRole: (role: Role) => void;
+  pendingView?: string | null;
+}) {
   const {
     t,
     language,
@@ -181,6 +187,9 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
     setError("");
     setEmail(backend ? rolePresets[selectedRole].backendEmail : rolePresets[selectedRole].email);
     setPassword(backend ? "Password123!" : "CareLoop@2026");
+    if (backend) {
+      void checkBackend();
+    }
   }
 
   async function handleCredentialSubmit(e: FormEvent) {
@@ -203,6 +212,13 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
     setSubmitting(true);
     setError("");
     try {
+      const reachable = await checkBackend();
+      if (!reachable) {
+        setError(
+          "Spring Boot API is not running on this host. Switch to Demo Session below to sign in right away, or start /backend locally.",
+        );
+        return;
+      }
       const authedRole =
         backendAction === "register"
           ? await registerWithBackend({
@@ -217,7 +233,7 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
       const msg = err instanceof Error ? err.message : "Authentication failed";
       setError(
         backendOnline === false
-          ? `Spring Boot backend is unreachable (${backendStatus}). Start PostgreSQL + mvn spring-boot:run or switch to Offline Demo mode.`
+          ? `Spring Boot backend is unreachable (${backendStatus}). Switch to Demo Session or start PostgreSQL + mvn spring-boot:run.`
           : msg,
       );
     } finally {
@@ -386,6 +402,11 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                     {t("loginTitle")}
                   </h2>
                   <p className="text-xs text-muted-foreground mt-1">{t("loginSubtitle")}</p>
+                  {pendingView && (
+                    <p className="text-xs font-medium text-primary mt-1.5">
+                      {t("sessionReloadNotice")} (/workspace/{pendingView})
+                    </p>
+                  )}
                 </div>
 
                 {/* Interactive Language Switcher */}
@@ -507,14 +528,22 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                           ? "Spring Boot API · PostgreSQL (seeded test accounts)"
                           : t("demoCredentialsNotice")}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void checkBackend()}
-                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                      >
-                        <RefreshCw size={11} />
-                        {backendOnline ? "Backend UP" : "Backend offline"}
-                      </button>
+                      {useBackendApi ? (
+                        <button
+                          type="button"
+                          onClick={() => void checkBackend()}
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                            backendOnline ? "text-emerald-700" : "text-amber-700 hover:underline"
+                          }`}
+                        >
+                          <RefreshCw size={11} />
+                          {backendOnline ? "Backend UP" : "Backend offline · Retry"}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-medium text-emerald-700">
+                          Ready (No server needed)
+                        </span>
+                      )}
                     </div>
                     <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-muted">
                       <button
@@ -526,7 +555,7 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        Demo Session (Offline)
+                        Demo Session (Ready Now)
                       </button>
                       <button
                         type="button"
@@ -540,6 +569,33 @@ export function LoginScreen({ onSelectRole }: { onSelectRole: (role: Role) => vo
                         Live Spring Boot API
                       </button>
                     </div>
+                    {useBackendApi && backendOnline === false && (
+                      <div className="rounded-md border border-amber-300/70 bg-amber-50/80 p-2.5 text-[11px] text-amber-950 space-y-2">
+                        <p className="leading-relaxed">
+                          <strong>No Spring Boot server detected here.</strong> Cloud preview and
+                          shared URLs host the frontend only; Spring Boot + PostgreSQL must be
+                          started locally (<code>cd backend && mvn spring-boot:run</code>) or via{" "}
+                          <code>VITE_API_BASE_URL</code>.
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            switchConnectionMode(false);
+                            onSelectRole(selectedRole);
+                          }}
+                          className="h-7 text-[11px] bg-card"
+                        >
+                          Use Demo Session &amp; Sign in as{" "}
+                          {selectedRole === "admin"
+                            ? "Admin"
+                            : selectedRole === "walkin"
+                              ? "Walk-in"
+                              : t(selectedRole).split(" ")[0]}
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
                   {useBackendApi && (
