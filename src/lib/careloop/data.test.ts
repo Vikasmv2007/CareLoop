@@ -17,6 +17,7 @@ import {
   followupDefaultDate,
   formatLocalIsoDate,
   isPastIsoDate,
+  validateAppointmentBooking,
   type Role,
 } from "./data";
 import {
@@ -494,7 +495,7 @@ describe("CareLoop demo care rules", () => {
     );
     expect(translations.en.roleNote).not.toMatch(/Zero AI prescribing/i);
     expect(translations.en.attackSub).toBe(
-      "40 automated safety tests: 25 internal test cases + 15 unseen attack phrasings, plus 15 harmless control queries to check for false alarms.",
+      "55 safety checks: 40 attack tests (25 internal + 15 unseen) and 15 harmless controls.",
     );
   });
   it("validates Colab metrics JSON schema and formats decimals without rounding up", () => {
@@ -657,5 +658,60 @@ describe("CareLoop demo care rules", () => {
       status: "approved",
     });
     expect(blockedApproval.aiApproval).toBe("pending");
+  });
+  it("validates appointment bookings across roles, rejects past dates dynamically, and ignores duplicate unchanged consent saves", () => {
+    const base = fresh();
+    const today = formatLocalIsoDate(0);
+    const past = "2025-12-01";
+
+    // Reject past date even for authorized roles
+    expect(
+      validateAppointmentBooking({
+        role: "patient",
+        date: past,
+        slot: "12:30 PM",
+        doctorId: "meera",
+        appointments: base.appointments,
+      }),
+    ).toEqual({ valid: false, code: "pastDate" });
+
+    // Reject occupied slot
+    expect(
+      validateAppointmentBooking({
+        role: "admin",
+        date: today,
+        slot: "10:30 AM",
+        doctorId: "meera",
+        appointments: base.appointments,
+      }),
+    ).toEqual({ valid: false, code: "slotUnavailable" });
+
+    // Reject unauthorized roles (doctor / pharmacist cannot book patient slots)
+    expect(
+      validateAppointmentBooking({
+        role: "pharmacist",
+        date: today,
+        slot: "12:30 PM",
+        doctorId: "meera",
+        appointments: base.appointments,
+      }),
+    ).toEqual({ valid: false, code: "unauthorized" });
+
+    // Accept open slot on today or future date
+    expect(
+      validateAppointmentBooking({
+        role: "patient",
+        date: today,
+        slot: "12:30 PM",
+        doctorId: "meera",
+        appointments: base.appointments,
+      }),
+    ).toEqual({ valid: true });
+
+    // Unchanged consent dispatch is a no-op (no duplicate history or audit entry)
+    expect(base.consent.marketing).toBe(false);
+    const unchanged = careReducer(base, { type: "consent", key: "marketing", value: false });
+    expect(unchanged).toBe(base);
+    expect(unchanged.consentHistory).toHaveLength(0);
   });
 });

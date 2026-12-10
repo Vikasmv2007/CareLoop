@@ -1,9 +1,10 @@
-import { useRef, type KeyboardEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Activity, AlertTriangle, ArrowLeft } from "lucide-react";
+import { Activity, AlertTriangle, ArrowLeft, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImplementationStatusView } from "@/components/careloop/implementation-status-view";
 import { useCare } from "@/lib/careloop/store";
+import { useTheme } from "@/lib/careloop/theme";
+import { GooeyNav, SquishSwitch, StatusMark } from "@/components/careloop/motion-ui";
 import type { Language } from "@/lib/careloop/translations";
 
 export const Route = createFileRoute("/implementation-status")({
@@ -34,85 +35,54 @@ const langOptions: { code: Language; label: string }[] = [
 
 function PublicImplementationStatusPage() {
   const { t, language, setLanguage } = useCare();
-  const langRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  function handleLangKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
-    let nextIdx = idx;
-    if (e.key === "ArrowRight") nextIdx = (idx + 1) % langOptions.length;
-    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + langOptions.length) % langOptions.length;
-    else if (e.key === "Home") nextIdx = 0;
-    else if (e.key === "End") nextIdx = langOptions.length - 1;
-    else return;
-    e.preventDefault();
-    const next = langOptions[nextIdx];
-    if (next) {
-      setLanguage(next.code);
-      langRefs.current[nextIdx]?.focus();
-    }
-  }
+  const { isDark, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <div
-        className="sticky top-0 z-40 emergency-top-bar"
-        role="region"
-        aria-label="Emergency notice"
-      >
-        <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-        <span>{t("emergencyTopBar")}</span>
+    <div className="min-h-screen flex flex-col bg-background text-foreground transition-colors">
+      <div className="sticky top-0 z-40">
+        <div className="emergency-top-bar" role="region" aria-label="Emergency notice">
+          <StatusMark tone="emergency" />
+          <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+          <span>{t("emergencyTopBar")}</span>
+        </div>
+
+        <header className="border-b border-border bg-card/95 backdrop-blur-sm">
+          <div className="max-w-5xl mx-auto px-3 sm:px-8 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+            <Link
+              to="/"
+              className="flex items-center gap-2 font-bold text-lg text-foreground shrink-0"
+            >
+              <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
+                <Activity size={17} aria-hidden="true" />
+              </span>
+              <span>
+                Care<span className="text-primary">Loop</span>
+              </span>
+            </Link>
+
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <GooeyNav
+                ariaLabel={t("language")}
+                options={langOptions}
+                value={language}
+                onChange={setLanguage}
+                layoutGroupId="careloop-impl-lang"
+              />
+              <Button variant="ghost" size="sm" asChild>
+                <Link to="/privacy">{t("privacyPolicyLink")}</Link>
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/">
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  {t("backToHome")}
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </header>
       </div>
 
-      <header className="sticky top-8 z-30 border-b border-border bg-card">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 h-16 flex flex-wrap items-center justify-between gap-3">
-          <Link to="/" className="flex items-center gap-2 font-bold text-lg text-foreground">
-            <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center">
-              <Activity size={17} aria-hidden="true" />
-            </span>
-            <span>
-              Care<span className="text-primary">Loop</span>
-            </span>
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div
-              role="group"
-              aria-label={t("language")}
-              className="inline-flex items-center gap-1 p-1 rounded-lg bg-muted"
-            >
-              {langOptions.map((item, idx) => (
-                <button
-                  key={item.code}
-                  ref={(el) => {
-                    langRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  aria-pressed={language === item.code}
-                  onKeyDown={(e) => handleLangKeyDown(e, idx)}
-                  onClick={() => setLanguage(item.code)}
-                  className={`px-2 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    language === item.code
-                      ? "bg-card text-foreground shadow-xs font-semibold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <Button variant="ghost" size="sm" asChild>
-              <Link to="/privacy">{t("privacyPolicyLink")}</Link>
-            </Button>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/">
-                <ArrowLeft size={14} aria-hidden="true" />
-                {t("backToHome")}
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 py-10 space-y-6">
+      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-8 py-8 sm:py-10 space-y-6">
         <div className="space-y-2">
           <p className="text-xs font-semibold text-primary">{t("implHeroEyebrow")}</p>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
@@ -125,8 +95,11 @@ function PublicImplementationStatusPage() {
       </main>
 
       <footer className="border-t border-border bg-card">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-          <strong className="text-foreground">{t("medicalDisclaimer")}</strong>
+        <div className="max-w-5xl mx-auto px-4 sm:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+          <div className="space-y-1">
+            <strong className="block text-foreground">{t("medicalDisclaimer")}</strong>
+            <p className="text-muted-foreground">{t("safetyAiRule")}</p>
+          </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link
               to="/privacy"
@@ -137,6 +110,22 @@ function PublicImplementationStatusPage() {
             <span>
               {t("contactLabel")}: {t("contactDetails")}
             </span>
+            <div className="inline-flex items-center gap-2">
+              {isDark ? (
+                <Moon size={14} className="text-primary shrink-0" aria-hidden="true" />
+              ) : (
+                <Sun size={14} className="text-primary shrink-0" aria-hidden="true" />
+              )}
+              <span id="impl-dark-mode-label" className="text-xs font-medium text-foreground">
+                Dark mode
+              </span>
+              <SquishSwitch
+                size="sm"
+                checked={isDark}
+                ariaLabelledBy="impl-dark-mode-label"
+                onCheckedChange={() => toggleTheme()}
+              />
+            </div>
           </div>
         </div>
       </footer>

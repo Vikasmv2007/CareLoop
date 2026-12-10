@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   BarChart3,
   CalendarDays,
-  CheckCircle2,
   Database,
   Eye,
   EyeOff,
@@ -14,24 +13,49 @@ import {
   HeartHandshake,
   Hospital,
   Lock,
+  Moon,
   Pill,
   RefreshCw,
   ShieldCheck,
   Stethoscope,
+  Sun,
   UserRoundCheck,
 } from "lucide-react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
+import { useTheme } from "@/lib/careloop/theme";
 import {
-  initialState,
   roleViews,
   attackTestVectors,
   unseenAttackVectors,
+  harmlessMessages,
+  type ConsentKey,
   type Role,
 } from "@/lib/careloop/data";
-import { translations, type Language, type TextKey } from "@/lib/careloop/translations";
+import { type Language, type TextKey } from "@/lib/careloop/translations";
+import {
+  CommandPalette,
+  GooeyNav,
+  MagicBento,
+  MagicBentoCard,
+  Magnet,
+  MetricCard,
+  PillNav,
+  ReceiptPrinter,
+  SoftAurora,
+  SplitText,
+  SpotlightCard,
+  SpringCheck,
+  SquishSwitch,
+  StarBorder,
+  StatusMark,
+  Stepper,
+  SwipeTabs,
+  TiltedCard,
+  type CommandActionItem,
+} from "./motion-ui";
 import loginSanctuary from "@/assets/images/careloop_login_sanctuary_1796053703854.jpg";
 import doctorBriefImg from "@/assets/images/careloop_doctor_brief_1796053908866.jpg";
 import pharmacyCareImg from "@/assets/images/careloop_pharmacy_care_1796053908897.jpg";
@@ -82,6 +106,15 @@ const rolePresets: Record<Role, { persona: string; email: string; backendEmail: 
   },
 };
 
+const consentPreviewRows: { key: ConsentKey; labelKey: TextKey }[] = [
+  { key: "reminders", labelKey: "remindersConsent" },
+  { key: "recording", labelKey: "recordingConsent" },
+  { key: "careTeam", labelKey: "careTeamConsent" },
+  { key: "pharmacy", labelKey: "pharmacyConsent" },
+  { key: "family", labelKey: "familyConsent" },
+  { key: "marketing", labelKey: "marketingConsentTitle" },
+];
+
 const journeyStages = [
   {
     id: "before",
@@ -104,7 +137,7 @@ const journeyStages = [
     cta: "Open Doctor Workspace",
     headline: "Structured briefs anchored to the patient's own words.",
     summary:
-      "AI assists with summaries and reminders only. Doctors write and approve every prescription after inspecting intake answers and active charts.",
+      "Doctors inspect pre-visit intake answers, source-linked briefs, and active charts before issuing each Allopathy or Ayurveda prescription.",
     points: [
       "1:1 source verification & faithfulness checks with zero invented clinical facts",
       "Deterministic interaction warnings across 20 seeded drug pairs plus unknown alerts",
@@ -132,7 +165,7 @@ const journeyStages = [
     cta: "Open Reception & Ops",
     headline: "Keep follow-ups, billing tariffs, and AI guardrails accountable.",
     summary:
-      "Coordinators monitor missed-visit risk scores, smart overbooking suggestions, overdue follow-up call scripts, fixed hospital billing checks, and 40 automated safety tests.",
+      "Coordinators monitor missed-visit risk scores, smart overbooking suggestions, overdue follow-up call scripts, fixed hospital billing checks, and 55 safety checks: 40 attack tests (25 internal + 15 unseen) and 15 harmless controls.",
     points: [
       "Overbooking suggests 1 extra slot per 6 high-risk appointments with staff sign-off",
       "Isolated Care vs. Marketing reminder simulator respecting separate opt-ins",
@@ -155,6 +188,8 @@ export function LoginScreen({
   pendingView?: string | null;
 }) {
   const {
+    state,
+    saveConsent,
     t,
     language,
     setLanguage,
@@ -164,6 +199,7 @@ export function LoginScreen({
     signInWithBackend,
     registerWithBackend,
   } = useCare();
+  const { isDark, toggleTheme } = useTheme();
   const router = useRouter();
   const [authMode, setAuthMode] = useState<"quick" | "credentials">("quick");
   const [useBackendApi, setUseBackendApi] = useState<boolean>(false);
@@ -179,30 +215,122 @@ export function LoginScreen({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [docImgFailed, setDocImgFailed] = useState(false);
   const [pharmImgFailed, setPharmImgFailed] = useState(false);
+  const [safetyChecksVerified, setSafetyChecksVerified] = useState<Record<string, boolean>>({
+    internal: true,
+    unseen: true,
+    harmless: true,
+  });
   const firstRoleRef = useRef<HTMLButtonElement | null>(null);
-  const langRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const currentStage = journeyStages.find((s) => s.id === activeStage) ?? journeyStages[0]!;
+  const totalSafetyChecks =
+    attackTestVectors.length + unseenAttackVectors.length + harmlessMessages.length;
+
+  const navItems = useMemo(
+    () => [
+      { href: "#how-it-works", label: t("loginNavCapabilities") },
+      { href: "#flow", label: t("loginNavContinuity") },
+      { href: "#safety-standards", label: t("loginNavSafety") },
+      { href: "#signin", label: t("loginNavWorkspaces") },
+    ],
+    [t],
+  );
+
   const howItWorksSteps = [
     {
       id: "book",
-      icon: CalendarDays,
+      icon: <CalendarDays size={17} aria-hidden="true" />,
       title: t("step1Title"),
       desc: t("step1Desc"),
     },
     {
       id: "consult",
-      icon: Stethoscope,
+      icon: <Stethoscope size={17} aria-hidden="true" />,
       title: t("step2Title"),
       desc: t("step2Desc"),
     },
     {
       id: "refill",
-      icon: Pill,
+      icon: <Pill size={17} aria-hidden="true" />,
       title: t("step3Title"),
       desc: t("step3Desc"),
     },
   ];
+
+  const commandActions = useMemo<CommandActionItem[]>(() => {
+    const roleActions: CommandActionItem[] = roles.map((r) => {
+      const Icon = roleIcons[r];
+      return {
+        id: `role-${r}`,
+        label: `${t(r)} · ${rolePresets[r].persona}`,
+        description: t(roleDescriptions[r]),
+        group: "Workspace",
+        keywords: `${r} ${rolePresets[r].persona}`,
+        icon: <Icon size={16} aria-hidden="true" />,
+        onSelect: () => onSelectRole(r),
+      };
+    });
+
+    const sectionActions: CommandActionItem[] = [
+      {
+        id: "sec-how",
+        label: t("howItWorksTitle"),
+        description: t("howItWorksSub"),
+        group: "Section",
+        keywords: "capabilities book consult refill",
+        icon: <CalendarDays size={16} aria-hidden="true" />,
+        onSelect: () => {
+          document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
+        },
+      },
+      {
+        id: "sec-flow",
+        label: t("loginFlowHeading"),
+        description: t("loginFlowEyebrow"),
+        group: "Section",
+        keywords: "continuity journey intake",
+        icon: <Activity size={16} aria-hidden="true" />,
+        onSelect: () => {
+          document.getElementById("flow")?.scrollIntoView({ behavior: "smooth" });
+        },
+      },
+      {
+        id: "sec-safety",
+        label: t("loginSafetyHeading"),
+        description: t("loginConsentCardTitle"),
+        group: "Section",
+        keywords: "consent privacy dpdp safety checks",
+        icon: <ShieldCheck size={16} aria-hidden="true" />,
+        onSelect: () => {
+          document.getElementById("safety-standards")?.scrollIntoView({ behavior: "smooth" });
+        },
+      },
+      {
+        id: "page-impl",
+        label: t("implementation-status"),
+        description: t("viewRealVsSimulated"),
+        group: "Page",
+        keywords: "real simulated planned status",
+        icon: <BarChart3 size={16} aria-hidden="true" />,
+        onSelect: () => {
+          void router.navigate({ to: "/implementation-status" });
+        },
+      },
+      {
+        id: "page-privacy",
+        label: t("privacyPolicyLink"),
+        description: t("privacyHeroTitle"),
+        group: "Page",
+        keywords: "dpdp consent policy abha fhir",
+        icon: <FileCheck2 size={16} aria-hidden="true" />,
+        onSelect: () => {
+          void router.navigate({ to: "/privacy" });
+        },
+      },
+    ];
+
+    return [...roleActions, ...sectionActions];
+  }, [onSelectRole, router, t]);
 
   function selectPreset(role: Role, backend = useBackendApi) {
     setSelectedRole(role);
@@ -221,21 +349,6 @@ export function LoginScreen({
     }
   }
 
-  function handleLanguageKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
-    let nextIdx = idx;
-    if (e.key === "ArrowRight") nextIdx = (idx + 1) % langOptions.length;
-    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + langOptions.length) % langOptions.length;
-    else if (e.key === "Home") nextIdx = 0;
-    else if (e.key === "End") nextIdx = langOptions.length - 1;
-    else return;
-    e.preventDefault();
-    const target = langOptions[nextIdx];
-    if (target) {
-      setLanguage(target.code);
-      langRefs.current[nextIdx]?.focus();
-    }
-  }
-
   function jumpToDemoSignIn() {
     setAuthMode("quick");
     const el = document.getElementById("signin");
@@ -243,6 +356,17 @@ export function LoginScreen({
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     firstRoleRef.current?.focus();
+  }
+
+  function handleConsentPreviewToggle(key: ConsentKey, nextValue: boolean) {
+    const res = saveConsent(key, nextValue);
+    if (!res.ok) {
+      toast.error(res.error ?? t("saveFailedToast"));
+      return;
+    }
+    if (!res.unchanged) {
+      toast.success(t("consentSavedToast"));
+    }
   }
 
   async function handleCredentialSubmit(e: FormEvent) {
@@ -295,20 +419,29 @@ export function LoginScreen({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className="min-h-screen flex flex-col bg-background text-foreground transition-colors">
+      <a
+        href="#top"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground"
+      >
+        {t("skipToContent")}
+      </a>
+
       <div className="sticky top-0 z-40">
-        {/* Persistent Emergency Top Bar */}
+        {/* Persistent Emergency Top Bar with Status Mark */}
         <div className="emergency-top-bar" role="region" aria-label="Emergency notice">
+          <StatusMark tone="emergency" />
           <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
           <span>{t("emergencyTopBar")}</span>
         </div>
 
-        {/* Three-Zone Top Bar Contract (exactly ONE primary CTA button) */}
-        <header className="w-full border-b border-border bg-card/95 backdrop-blur-sm">
-          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
+        {/* Three-Zone Top Bar Contract with Pill Nav, Command Palette & Magnet CTA */}
+        <header className="w-full border-b border-border bg-card/90 backdrop-blur-md">
+          <div className="max-w-[1360px] mx-auto px-3 sm:px-8 h-16 flex items-center justify-between gap-2 sm:gap-6">
             <a
               href="#top"
-              className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0"
+              className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0"
+              style={{ fontFamily: "var(--font-display)" }}
             >
               <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
                 <Activity size={18} strokeWidth={2.5} aria-hidden="true" />
@@ -318,528 +451,466 @@ export function LoginScreen({
               </span>
             </a>
 
-            <nav
-              aria-label="Primary"
-              className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground"
-            >
-              <a
-                href="#how-it-works"
-                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-              >
-                {t("loginNavCapabilities")}
-              </a>
-              <a
-                href="#flow"
-                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-              >
-                {t("loginNavContinuity")}
-              </a>
-              <a
-                href="#safety-standards"
-                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-              >
-                {t("loginNavSafety")}
-              </a>
-              <a
-                href="#signin"
-                className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
-              >
-                {t("loginNavWorkspaces")}
-              </a>
-            </nav>
+            <PillNav items={navItems} ariaLabel="Primary" />
 
-            <div className="shrink-0">
-              <Button
-                onClick={() => onSelectRole("patient")}
-                className="whitespace-nowrap shrink-0 px-4 py-2 h-10"
-              >
-                {t("loginQuickPatient")}
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </Button>
+            <div className="flex items-center gap-2 shrink-0">
+              <CommandPalette actions={commandActions} />
+              <Magnet>
+                <Button
+                  onClick={() => onSelectRole("patient")}
+                  className="whitespace-nowrap shrink-0 px-2.5 sm:px-4 py-2 h-9 sm:h-10 text-xs sm:text-sm"
+                >
+                  {t("loginQuickPatient")}
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </Button>
+              </Magnet>
             </div>
           </div>
         </header>
       </div>
 
-      <main id="top" className="flex-1">
-        {/* 1. HERO + 3-STEP HOW IT WORKS + STICKY ROLE SIGN-IN CARD */}
-        <section className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-8 pb-14 lg:pt-12 lg:pb-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          {/* Left Hero + How-It-Works Column */}
-          <div className="lg:col-span-7 flex flex-col gap-8 min-w-0">
-            <div className="space-y-4">
-              <p className="text-xs font-medium text-primary flex flex-wrap items-center gap-2">
-                <span>{t("hospital")}</span>
-                <span aria-hidden="true">·</span>
-                <span>Bengaluru</span>
-                <span aria-hidden="true">·</span>
-                <span>Allopathy &amp; Ayurveda</span>
-                <span aria-hidden="true">·</span>
-                <span>{t("demo")}</span>
-              </p>
-
-              <h1
-                className="text-[clamp(2.25rem,3.9vw,3.55rem)] font-bold leading-[1.08] tracking-[-0.025em] text-foreground max-w-[18ch]"
-                style={{ textWrap: "balance" }}
-              >
-                {t("loginHeadline")}
-              </h1>
-
-              <p className="text-[15px] sm:text-base leading-relaxed text-muted-foreground max-w-[62ch]">
-                {t("loginLead")}
-              </p>
-
-              <p className="text-xs font-medium text-foreground">{t("safetyAiRule")}</p>
-
-              {/* Hero Action: "Try the Demo" */}
-              <div className="pt-1 flex flex-wrap items-center gap-3">
-                <Button onClick={jumpToDemoSignIn} size="lg" className="h-11 px-6">
-                  {t("tryDemoBtn")}
-                  <ArrowRight size={16} aria-hidden="true" />
-                </Button>
-                <Link
-                  to="/implementation-status"
-                  className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
-                >
-                  {t("implementation-status")}
-                </Link>
-              </div>
-
-              {/* Outcome Stats Strip (replacing "35 Workspace Screens") */}
-              <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground tabular-nums">
-                <span className="font-medium text-foreground">{t("outcomeBookSpeed")}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-medium text-foreground">{t("outcomeIntake")}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-medium text-foreground">{t("outcomeLanguages")}</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  <strong className="text-sm font-semibold text-foreground">
-                    {attackTestVectors.length + unseenAttackVectors.length}
-                  </strong>{" "}
-                  automated safety tests
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  <strong className="text-sm font-semibold text-foreground">
-                    {Object.keys(roleViews).length}
-                  </strong>{" "}
-                  role workspaces
-                </span>
-              </div>
-            </div>
-
-            {/* 16:9 Architectural Sanctuary Visual */}
-            <div className="relative rounded-xl overflow-hidden border border-border bg-secondary/40 aspect-[16/9] w-full">
-              {!heroImgFailed ? (
-                <img
-                  src={loginSanctuary}
-                  alt={t("loginHeroAlt")}
-                  referrerPolicy="no-referrer"
-                  onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-secondary via-background to-hero p-8 text-center">
-                  <Hospital size={36} className="text-primary" aria-hidden="true" />
-                  <p className="text-sm font-medium text-foreground">{t("hospital")}</p>
-                </div>
-              )}
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none"
-              />
-              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-2 text-white">
-                <p className="text-xs sm:text-sm font-medium tracking-tight">
-                  {t("loginHeroCaption")}
+      <main id="top" tabIndex={-1} className="flex-1">
+        {/* 1. HERO (SOFT AURORA + SPLIT TEXT + METRIC CARDS) + WORKSPACE SELECTOR + VISUAL & STEPPER */}
+        <section className="relative overflow-hidden">
+          <SoftAurora />
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 pt-6 pb-12 lg:pt-9 lg:pb-16 space-y-8 lg:space-y-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+              {/* Left Hero Column */}
+              <div className="lg:col-span-7 flex flex-col gap-4 min-w-0 lg:pt-2">
+                <p className="text-xs font-medium text-primary flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>{t("hospital")}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Bengaluru</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Allopathy &amp; Ayurveda</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("demo")}</span>
                 </p>
-                <span className="text-xs text-white/90 tabular-nums">
-                  Outpatient 8 AM–8 PM · Emergency 24h
-                </span>
-              </div>
-            </div>
 
-            {/* Short 3-Step Visual (Book -> Consult -> Refill) above long sections */}
-            <section
-              id="how-it-works"
-              aria-labelledby="how-it-works-title"
-              className="rounded-xl border border-border bg-card p-5 sm:p-6 space-y-4"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="how-it-works-title" className="text-base font-bold text-foreground">
-                  {t("howItWorksTitle")}
-                </h2>
-                <p className="text-xs text-muted-foreground">{t("howItWorksSub")}</p>
-              </div>
-              <ol className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {howItWorksSteps.map((step, index) => {
-                  const StepIcon = step.icon;
-                  return (
-                    <li
-                      key={step.id}
-                      className="relative flex flex-col gap-2 rounded-lg border border-border bg-background p-4"
+                <SplitText
+                  text={t("loginHeadline")}
+                  className="text-[clamp(1.9rem,3.6vw,3.4rem)] font-bold leading-[1.08] tracking-[-0.025em] text-foreground max-w-[18ch]"
+                />
+
+                <p className="text-sm sm:text-base leading-relaxed text-muted-foreground max-w-[60ch]">
+                  {t("loginLead")}
+                </p>
+
+                <p className="text-xs font-medium text-foreground">{t("safetyAiRule")}</p>
+
+                {/* Hero Actions: Magnet "Try the Demo" + Implementation Status */}
+                <div className="pt-1 flex flex-wrap items-center gap-4">
+                  <Magnet>
+                    <Button
+                      onClick={jumpToDemoSignIn}
+                      size="lg"
+                      className="h-10 sm:h-11 px-5 sm:px-6"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="w-8 h-8 rounded-md bg-secondary text-primary grid place-items-center shrink-0">
-                          <StepIcon size={17} aria-hidden="true" />
-                        </span>
-                        {index < howItWorksSteps.length - 1 && (
-                          <ArrowRight
-                            size={15}
-                            className="hidden sm:block text-primary"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                      <h3 className="text-sm font-bold text-foreground">{step.title}</h3>
-                      <p className="text-xs leading-relaxed text-muted-foreground">{step.desc}</p>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          </div>
-
-          {/* Right Sticky Sign-In & One-Click Role Cards */}
-          <aside
-            id="signin"
-            aria-label={t("loginTitle")}
-            className="lg:col-span-5 lg:sticky lg:top-28 lg:self-start flex flex-col justify-between bg-card border border-border rounded-xl p-6 sm:p-8 shadow-sm min-w-0"
-          >
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-bold tracking-tight text-foreground">
-                    {t("loginTitle")}
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-1">{t("loginSubtitle")}</p>
-                  {pendingView && (
-                    <p className="text-xs font-medium text-primary mt-1.5">
-                      {t("sessionReloadNotice")} (/workspace/{pendingView})
-                    </p>
-                  )}
+                      {t("tryDemoBtn")}
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </Button>
+                  </Magnet>
+                  <Link
+                    to="/implementation-status"
+                    className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                  >
+                    {t("implementation-status")}
+                  </Link>
                 </div>
 
-                {/* Keyboard-Navigable Language Switcher */}
-                <div
-                  id="languages"
-                  role="group"
-                  aria-label={t("language")}
-                  className="inline-flex items-center gap-1 p-1 rounded-lg bg-muted"
-                >
-                  {langOptions.map((item, idx) => (
+                {/* Stat Badges as Metric Cards with Animated Counters */}
+                <div className="pt-2 grid grid-cols-2 sm:grid-cols-5 gap-2.5 tabular-nums">
+                  <MetricCard
+                    value={2}
+                    prefix="<"
+                    suffix=" min"
+                    label={t("outcomeBookSpeed")}
+                    compact
+                  />
+                  <MetricCard value={10} label={t("outcomeIntake")} compact />
+                  <MetricCard value={3} label={t("outcomeLanguages")} compact />
+                  <MetricCard value={totalSafetyChecks} label={t("outcomeSafetyTests")} compact />
+                  <MetricCard
+                    value={Object.keys(roleViews).length}
+                    label="role workspaces"
+                    compact
+                  />
+                </div>
+              </div>
+
+              {/* Right / Directly-Under-Hero Role Sign-In Card */}
+              <aside
+                id="signin"
+                aria-label={t("loginTitle")}
+                className="lg:col-span-5 flex flex-col justify-between bg-card/95 backdrop-blur-sm border border-border rounded-xl p-4 sm:p-6 shadow-sm min-w-0"
+              >
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+                        {t("loginTitle")}
+                      </h2>
+                      <p className="text-xs text-muted-foreground mt-0.5">{t("loginSubtitle")}</p>
+                      {pendingView && (
+                        <p className="text-xs font-medium text-primary mt-1">
+                          {t("sessionReloadNotice")} (/workspace/{pendingView})
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Gooey Nav Language Toggle */}
+                    <GooeyNav
+                      id="languages"
+                      ariaLabel={t("language")}
+                      options={langOptions}
+                      value={language}
+                      onChange={setLanguage}
+                    />
+                  </div>
+
+                  {/* Interactive Sign-in Mode Switcher */}
+                  <div
+                    role="tablist"
+                    aria-label="Sign in mode"
+                    className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted"
+                  >
                     <button
-                      key={item.code}
-                      ref={(el) => {
-                        langRefs.current[idx] = el;
-                      }}
                       type="button"
-                      aria-pressed={language === item.code}
-                      onKeyDown={(e) => handleLanguageKeyDown(e, idx)}
-                      onClick={() => setLanguage(item.code)}
-                      className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                        language === item.code
-                          ? "bg-card text-foreground shadow-xs font-semibold"
+                      role="tab"
+                      aria-selected={authMode === "quick"}
+                      onClick={() => {
+                        setAuthMode("quick");
+                        setError("");
+                      }}
+                      className={`py-1.5 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                        authMode === "quick"
+                          ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {item.label}
+                      {t("loginQuickTab")}
                     </button>
-                  ))}
-                </div>
-              </div>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={authMode === "credentials"}
+                      onClick={() => {
+                        setAuthMode("credentials");
+                        setError("");
+                      }}
+                      className={`py-1.5 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                        authMode === "credentials"
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {t("loginCredentialsTab")}
+                    </button>
+                  </div>
 
-              {/* Interactive Sign-in Mode Switcher */}
-              <div
-                role="tablist"
-                aria-label="Sign in mode"
-                className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={authMode === "quick"}
-                  onClick={() => {
-                    setAuthMode("quick");
-                    setError("");
-                  }}
-                  className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
-                    authMode === "quick"
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {t("loginQuickTab")}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={authMode === "credentials"}
-                  onClick={() => {
-                    setAuthMode("credentials");
-                    setError("");
-                  }}
-                  className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
-                    authMode === "credentials"
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {t("loginCredentialsTab")}
-                </button>
-              </div>
-
-              {authMode === "quick" ? (
-                <div className="divide-y divide-border border-y border-border">
-                  {roles.map((r, idx) => {
-                    const Icon = roleIcons[r];
-                    const preset = rolePresets[r];
-                    return (
-                      <button
-                        key={r}
-                        ref={idx === 0 ? firstRoleRef : undefined}
-                        type="button"
-                        onClick={() => onSelectRole(r)}
-                        className="w-full py-3.5 px-2 flex items-center gap-3.5 text-left transition-colors hover:bg-secondary/50 rounded-md group"
-                      >
-                        <span className="w-10 h-10 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
-                          <Icon size={19} aria-hidden="true" />
-                        </span>
-                        <span className="flex-1 min-w-0">
-                          <span className="flex items-center gap-2">
-                            <strong className="text-sm font-semibold text-foreground">
-                              {t(r)}
-                            </strong>
-                            <span aria-hidden="true" className="text-muted-foreground">
-                              ·
-                            </span>
-                            <span className="text-xs text-muted-foreground truncate">
-                              {preset.persona}
-                            </span>
-                          </span>
-                          <span className="block text-xs text-muted-foreground mt-0.5 truncate">
-                            {t(roleDescriptions[r])}
-                          </span>
-                        </span>
-                        <ArrowUpRight
-                          size={17}
-                          aria-hidden="true"
-                          className="text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <form onSubmit={(e) => void handleCredentialSubmit(e)} className="space-y-4">
-                  <div className="rounded-lg border border-border bg-secondary/30 p-3 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                        <Database size={14} className="text-primary" aria-hidden="true" />
-                        {useBackendApi
-                          ? "Spring Boot API · PostgreSQL (seeded test accounts)"
-                          : t("demoCredentialsNotice")}
-                      </span>
-                      {useBackendApi ? (
-                        <button
-                          type="button"
-                          onClick={() => void checkBackend()}
-                          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                            backendOnline ? "text-success" : "text-warning hover:underline"
-                          }`}
-                        >
-                          <RefreshCw size={11} aria-hidden="true" />
-                          {backendOnline ? "Backend UP" : "Backend offline · Retry"}
-                        </button>
-                      ) : (
-                        <span className="text-[11px] font-medium text-success">
-                          Ready (No server needed)
-                        </span>
-                      )}
+                  {authMode === "quick" ? (
+                    <div className="space-y-2">
+                      {roles.map((r, idx) => {
+                        const Icon = roleIcons[r];
+                        const preset = rolePresets[r];
+                        return (
+                          <SpotlightCard key={r}>
+                            <button
+                              ref={idx === 0 ? firstRoleRef : undefined}
+                              type="button"
+                              onClick={() => onSelectRole(r)}
+                              className="w-full py-2.5 px-3 flex items-center gap-3 text-left transition-colors group cursor-pointer"
+                            >
+                              <span className="w-9 h-9 rounded-lg bg-secondary text-primary grid place-items-center shrink-0 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                                <Icon size={18} aria-hidden="true" />
+                              </span>
+                              <span className="flex-1 min-w-0">
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <strong className="text-sm font-semibold text-foreground shrink-0">
+                                    {t(r)}
+                                  </strong>
+                                  <span aria-hidden="true" className="text-muted-foreground">
+                                    ·
+                                  </span>
+                                  <span className="text-xs text-muted-foreground truncate">
+                                    {preset.persona}
+                                  </span>
+                                </span>
+                                <span className="block text-xs text-muted-foreground mt-0.5 truncate">
+                                  {t(roleDescriptions[r])}
+                                </span>
+                              </span>
+                              <ArrowUpRight
+                                size={16}
+                                aria-hidden="true"
+                                className="text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0"
+                              />
+                            </button>
+                          </SpotlightCard>
+                        );
+                      })}
                     </div>
-                    <p className="text-[11px] font-medium text-foreground bg-card border border-border rounded px-2.5 py-1.5">
-                      {t("demoPasswordHint")}
-                    </p>
-                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-muted">
-                      <button
-                        type="button"
-                        onClick={() => switchConnectionMode(false)}
-                        className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors ${
-                          !useBackendApi
-                            ? "bg-card text-foreground shadow-xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Demo Session (Ready Now)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => switchConnectionMode(true)}
-                        className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors ${
-                          useBackendApi
-                            ? "bg-card text-foreground shadow-xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Live Spring Boot API
-                      </button>
-                    </div>
-                    {useBackendApi && backendOnline === false && (
-                      <div className="rounded-md border border-amber-300/70 bg-amber-50/80 p-2.5 text-[11px] text-amber-950 space-y-2">
-                        <p className="leading-relaxed">
-                          <strong>No Spring Boot server detected here.</strong> Cloud preview and
-                          shared URLs host the frontend only; Spring Boot + PostgreSQL must be
-                          started locally (<code>cd backend &amp;&amp; mvn spring-boot:run</code>)
-                          or via <code>VITE_API_BASE_URL</code>.
+                  ) : (
+                    <form onSubmit={(e) => void handleCredentialSubmit(e)} className="space-y-4">
+                      <div className="rounded-lg border border-border bg-secondary/30 p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                            <Database size={14} className="text-primary" aria-hidden="true" />
+                            {useBackendApi
+                              ? "Spring Boot API · PostgreSQL (seeded test accounts)"
+                              : t("demoCredentialsNotice")}
+                          </span>
+                          {useBackendApi ? (
+                            <button
+                              type="button"
+                              onClick={() => void checkBackend()}
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                backendOnline ? "text-success" : "text-warning hover:underline"
+                              }`}
+                            >
+                              <RefreshCw size={11} aria-hidden="true" />
+                              {backendOnline ? "Backend UP" : "Backend offline · Retry"}
+                            </button>
+                          ) : (
+                            <span className="text-[11px] font-medium text-success">
+                              Ready (No server needed)
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-medium text-foreground bg-card border border-border rounded px-2.5 py-1.5">
+                          {t("demoPasswordHint")}
                         </p>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            switchConnectionMode(false);
-                            onSelectRole(selectedRole);
-                          }}
-                          className="h-7 text-[11px] bg-card"
-                        >
-                          Use Demo Session &amp; Sign in as {t(selectedRole)}
-                        </Button>
+                        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-muted">
+                          <button
+                            type="button"
+                            onClick={() => switchConnectionMode(false)}
+                            className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer ${
+                              !useBackendApi
+                                ? "bg-card text-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Demo Session (Ready Now)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => switchConnectionMode(true)}
+                            className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer ${
+                              useBackendApi
+                                ? "bg-card text-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Live Spring Boot API
+                          </button>
+                        </div>
+                        {useBackendApi && backendOnline === false && (
+                          <div className="rounded-md border border-warning/40 bg-warning-soft p-2.5 text-[11px] text-foreground space-y-2">
+                            <p className="leading-relaxed">
+                              <strong>No Spring Boot server detected here.</strong> Cloud preview
+                              and shared URLs host the frontend only; Spring Boot + PostgreSQL must
+                              be started locally (
+                              <code>cd backend &amp;&amp; mvn spring-boot:run</code>) or via{" "}
+                              <code>VITE_API_BASE_URL</code>.
+                            </p>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                switchConnectionMode(false);
+                                onSelectRole(selectedRole);
+                              }}
+                              className="h-7 text-[11px] bg-card"
+                            >
+                              Use Demo Session &amp; Sign in as {t(selectedRole)}
+                            </Button>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
 
-                  {useBackendApi && (
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="inline-flex gap-1 p-0.5 rounded-md bg-muted">
-                        <button
-                          type="button"
-                          onClick={() => setBackendAction("login")}
-                          className={`px-2.5 py-1 rounded text-xs font-medium ${
-                            backendAction === "login"
-                              ? "bg-card text-foreground shadow-xs"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          Sign in
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBackendAction("register")}
-                          className={`px-2.5 py-1 rounded text-xs font-medium ${
-                            backendAction === "register"
-                              ? "bg-card text-foreground shadow-xs"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          Register account
-                        </button>
+                      {useBackendApi && (
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="inline-flex gap-1 p-0.5 rounded-md bg-muted">
+                            <button
+                              type="button"
+                              onClick={() => setBackendAction("login")}
+                              className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
+                                backendAction === "login"
+                                  ? "bg-card text-foreground shadow-xs"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              Sign in
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBackendAction("register")}
+                              className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
+                                backendAction === "register"
+                                  ? "bg-card text-foreground shadow-xs"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              Register account
+                            </button>
+                          </div>
+                          <span className="text-[11px] text-muted-foreground">
+                            Seed pw: Password123!
+                          </span>
+                        </div>
+                      )}
+
+                      <div>
+                        <span className="block text-xs font-medium text-muted-foreground mb-2">
+                          {useBackendApi && backendAction === "login"
+                            ? "Fill seeded Spring Boot account"
+                            : t("loginSubtitle")}
+                        </span>
+                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                          {roles.map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => selectPreset(r, useBackendApi)}
+                              className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate cursor-pointer ${
+                                selectedRole === r
+                                  ? "bg-secondary border-primary text-primary font-semibold"
+                                  : "bg-background border-border text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {t(r)}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <span className="text-[11px] text-muted-foreground">
-                        Seed pw: Password123!
-                      </span>
-                    </div>
-                  )}
 
-                  <div>
-                    <span className="block text-xs font-medium text-muted-foreground mb-2">
-                      {useBackendApi && backendAction === "login"
-                        ? "Fill seeded Spring Boot account"
-                        : t("loginSubtitle")}
-                    </span>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                      {roles.map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => selectPreset(r, useBackendApi)}
-                          className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate ${
-                            selectedRole === r
-                              ? "bg-secondary border-primary text-primary font-semibold"
-                              : "bg-background border-border text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {t(r)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                      {useBackendApi && backendAction === "register" && (
+                        <label className="care-field">
+                          <span>{t("patientName")}</span>
+                          <input
+                            type="text"
+                            required
+                            value={fullName}
+                            onChange={(e) => setFullName(e.target.value)}
+                            placeholder={t("patientName")}
+                          />
+                        </label>
+                      )}
 
-                  {useBackendApi && backendAction === "register" && (
-                    <label className="care-field">
-                      <span>{t("patientName")}</span>
-                      <input
-                        type="text"
-                        required
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        placeholder={t("patientName")}
-                      />
-                    </label>
-                  )}
+                      <label className="care-field">
+                        <span>{t("loginEmailLabel")}</span>
+                        <input
+                          type="text"
+                          autoComplete="username"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder={
+                            useBackendApi ? "patient@careloop.local" : "name@careloop.demo"
+                          }
+                        />
+                      </label>
 
-                  <label className="care-field">
-                    <span>{t("loginEmailLabel")}</span>
-                    <input
-                      type="text"
-                      autoComplete="username"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder={useBackendApi ? "patient@careloop.local" : "name@careloop.demo"}
-                    />
-                  </label>
+                      <label className="care-field">
+                        <span>{t("loginPasswordLabel")}</span>
+                        <div className="relative">
+                          <input
+                            type={showPassword ? "text" : "password"}
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            className="pr-10"
+                          />
+                          <button
+                            type="button"
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                      </label>
 
-                  <label className="care-field">
-                    <span>{t("loginPasswordLabel")}</span>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="pr-10"
-                      />
-                      <button
-                        type="button"
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                      {error && (
+                        <p role="alert" className="text-xs text-destructive font-medium">
+                          {error}
+                        </p>
+                      )}
+
+                      <Button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full h-11 text-sm font-semibold"
                       >
-                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </label>
-
-                  {error && (
-                    <p role="alert" className="text-xs text-destructive font-medium">
-                      {error}
-                    </p>
+                        <Lock size={15} aria-hidden="true" />
+                        {submitting
+                          ? "Connecting..."
+                          : useBackendApi
+                            ? `${backendAction === "register" ? "Register & sign in" : "Sign in via Spring Boot"}`
+                            : `${t("loginSignInButton")} · ${t(selectedRole)}`}
+                      </Button>
+                    </form>
                   )}
+                </div>
 
-                  <Button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full h-11 text-sm font-semibold"
-                  >
-                    <Lock size={15} aria-hidden="true" />
-                    {submitting
-                      ? "Connecting..."
-                      : useBackendApi
-                        ? `${backendAction === "register" ? "Register & sign in" : "Sign in via Spring Boot"}`
-                        : `${t("loginSignInButton")} · ${t(selectedRole)}`}
-                  </Button>
-                </form>
-              )}
+                <div className="mt-4 pt-3 border-t border-border flex items-start gap-2 text-xs text-muted-foreground">
+                  <ShieldCheck
+                    size={15}
+                    className="text-primary shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <p className="leading-relaxed">{t("roleNote")}</p>
+                </div>
+              </aside>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-border flex items-start gap-2.5 text-xs text-muted-foreground">
-              <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="leading-relaxed">{t("roleNote")}</p>
+            {/* Tilted Lounge Visual + Connected Stepper ("How CareLoop works") */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <TiltedCard className="lg:col-span-5 min-w-0">
+                <div className="relative rounded-xl overflow-hidden border border-border bg-secondary/40 aspect-[16/9] lg:aspect-auto lg:h-full min-h-[220px] w-full">
+                  {!heroImgFailed ? (
+                    <img
+                      src={loginSanctuary}
+                      alt={t("loginHeroAlt")}
+                      referrerPolicy="no-referrer"
+                      onError={() => setHeroImgFailed(true)}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-secondary via-background to-hero p-6 text-center">
+                      <Hospital size={34} className="text-primary" aria-hidden="true" />
+                      <p className="text-sm font-medium text-foreground">{t("hospital")}</p>
+                    </div>
+                  )}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent pointer-events-none"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 text-white">
+                    <p className="text-xs sm:text-sm font-medium tracking-tight">
+                      {t("loginHeroCaption")}
+                    </p>
+                    <span className="text-xs text-white/90 tabular-nums">
+                      Outpatient 8 AM–8 PM · Emergency 24h
+                    </span>
+                  </div>
+                </div>
+              </TiltedCard>
+
+              <Stepper
+                steps={howItWorksSteps}
+                title={t("howItWorksTitle")}
+                subtitle={t("howItWorksSub")}
+                titleId="how-it-works-title"
+              />
             </div>
-          </aside>
+          </div>
         </section>
 
-        {/* 2. ASYMMETRIC BENTO CAPABILITIES SHOWCASE */}
-        <section id="capabilities" className="border-t border-border bg-card/40">
-          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
+        {/* 2. CORE OUTPATIENT CONTINUITY (TILTED CARDS + RECEIPT PRINTER) */}
+        <section id="capabilities" className="scroll-mt-32 border-t border-border bg-card/40">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-10">
             <div className="max-w-2xl space-y-3">
               <p className="text-xs font-semibold text-primary">{t("loginCapEyebrow")}</p>
               <h2
@@ -851,163 +922,185 @@ export function LoginScreen({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Marquee Bento Block (7 cols) */}
-              <article className="lg:col-span-7 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between">
-                <div className="aspect-[16/9] w-full overflow-hidden bg-muted">
-                  {!docImgFailed ? (
-                    <img
-                      src={doctorBriefImg}
-                      alt={t("loginDocImgAlt")}
-                      referrerPolicy="no-referrer"
-                      onError={() => setDocImgFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-secondary/50">
-                      <Stethoscope size={32} className="text-primary" aria-hidden="true" />
-                    </div>
-                  )}
-                </div>
-                <div className="p-6 sm:p-8 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {t("loginCapCard1Kicker")}
-                    </span>
-                    <Button
-                      variant="link"
-                      className="px-0 h-auto text-xs font-semibold"
-                      onClick={() => onSelectRole("doctor")}
-                    >
-                      {t("loginCapCard1Action")}
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </Button>
-                  </div>
-                  <h3 className="text-xl font-bold tracking-tight text-foreground">
-                    {t("loginCapCard1Title")}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {t("loginCapCard1Body")}
-                  </p>
-                </div>
-              </article>
-
-              {/* Secondary Bento Block (5 cols) */}
-              <article className="lg:col-span-5 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between">
-                <div className="aspect-[4/3] w-full overflow-hidden bg-muted">
-                  {!pharmImgFailed ? (
-                    <img
-                      src={pharmacyCareImg}
-                      alt={t("loginPharmImgAlt")}
-                      referrerPolicy="no-referrer"
-                      onError={() => setPharmImgFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-secondary/50">
-                      <Pill size={32} className="text-primary" aria-hidden="true" />
-                    </div>
-                  )}
-                </div>
-                <div className="p-6 sm:p-8 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {t("loginCapCard2Kicker")}
-                    </span>
-                    <Button
-                      variant="link"
-                      className="px-0 h-auto text-xs font-semibold"
-                      onClick={() => onSelectRole("pharmacist")}
-                    >
-                      {t("loginCapCard2Action")}
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </Button>
-                  </div>
-                  <h3 className="text-xl font-bold tracking-tight text-foreground">
-                    {t("loginCapCard2Title")}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {t("loginCapCard2Body")}
-                  </p>
-                </div>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        {/* 3. INTERACTIVE CARE-CONTINUITY STAGE EXPLORER */}
-        <section id="flow" className="border-t border-border bg-background">
-          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-8">
-            <div className="flex flex-wrap items-end justify-between gap-6">
-              <div className="space-y-2 max-w-xl">
-                <p className="text-xs font-semibold text-primary">{t("loginFlowEyebrow")}</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                  {t("loginFlowHeading")}
-                </h2>
-              </div>
-
-              {/* Interactive Stage Selector Tabs */}
-              <div
-                role="tablist"
-                aria-label="Care continuity stages"
-                className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-muted"
-              >
-                {journeyStages.map((stage) => (
-                  <button
-                    key={stage.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeStage === stage.id}
-                    onClick={() => setActiveStage(stage.id)}
-                    className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                      activeStage === stage.id
-                        ? "bg-card text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {stage.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-card border border-border rounded-xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-7 space-y-4">
-                <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                  {currentStage.headline}
-                </h3>
-                <p className="text-sm sm:text-[15px] leading-relaxed text-muted-foreground max-w-[62ch]">
-                  {currentStage.summary}
-                </p>
-                <div className="pt-2">
-                  <Button
-                    onClick={() => onSelectRole(currentStage.role)}
-                    className="whitespace-nowrap shrink-0"
-                  >
-                    {currentStage.cta}
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 divide-y divide-border border-t lg:border-t-0 lg:border-l border-border pt-6 lg:pt-0 lg:pl-8">
-                {currentStage.points.map((point) => (
-                  <div key={point} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
-                    <CheckCircle2
-                      size={17}
-                      className="text-primary shrink-0 mt-0.5"
+              {/* Marquee Tilted Card (7 cols) */}
+              <article className="lg:col-span-7 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between min-w-0">
+                <TiltedCard maxTilt={3.5}>
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
+                    {!docImgFailed ? (
+                      <img
+                        src={doctorBriefImg}
+                        alt={t("loginDocImgAlt")}
+                        referrerPolicy="no-referrer"
+                        onError={() => setDocImgFailed(true)}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-secondary/50">
+                        <Stethoscope size={32} className="text-primary" aria-hidden="true" />
+                      </div>
+                    )}
+                    <div
                       aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none"
                     />
-                    <p className="text-xs sm:text-sm leading-relaxed text-foreground">{point}</p>
+                    <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex items-center justify-between gap-2 text-white">
+                      <span className="text-xs font-medium tracking-tight">
+                        {t("loginCapCard1Kicker")}
+                      </span>
+                    </div>
                   </div>
-                ))}
-              </div>
+                </TiltedCard>
+                <div className="p-6 sm:p-8 space-y-4 flex-1 flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {t("loginCapCard1Kicker")}
+                      </span>
+                      <Button
+                        variant="link"
+                        className="px-0 h-auto text-xs font-semibold"
+                        onClick={() => onSelectRole("doctor")}
+                      >
+                        {t("loginCapCard1Action")}
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Button>
+                    </div>
+                    <h3 className="text-xl font-bold tracking-tight text-foreground">
+                      {t("loginCapCard1Title")}
+                    </h3>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {t("loginCapCard1Body")}
+                    </p>
+                  </div>
+                  <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-2">
+                    <Link
+                      to="/implementation-status"
+                      className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                    >
+                      {t("viewRealVsSimulated")}
+                    </Link>
+                  </div>
+                </div>
+              </article>
+
+              {/* Secondary Tilted Card + Pharmacy Receipt Printer (5 cols) */}
+              <article className="lg:col-span-5 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between min-w-0">
+                <TiltedCard maxTilt={3.5}>
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+                    {!pharmImgFailed ? (
+                      <img
+                        src={pharmacyCareImg}
+                        alt={t("loginPharmImgAlt")}
+                        referrerPolicy="no-referrer"
+                        onError={() => setPharmImgFailed(true)}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-secondary/50">
+                        <Pill size={32} className="text-primary" aria-hidden="true" />
+                      </div>
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex items-center justify-between gap-2 text-white">
+                      <span className="text-xs font-medium tracking-tight">
+                        {t("loginCapCard2Kicker")}
+                      </span>
+                    </div>
+                  </div>
+                </TiltedCard>
+                <div className="p-6 sm:p-7 space-y-4 flex-1 flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {t("loginCapCard2Kicker")}
+                      </span>
+                      <Button
+                        variant="link"
+                        className="px-0 h-auto text-xs font-semibold"
+                        onClick={() => onSelectRole("pharmacist")}
+                      >
+                        {t("loginCapCard2Action")}
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Button>
+                    </div>
+                    <h3 className="text-xl font-bold tracking-tight text-foreground">
+                      {t("loginCapCard2Title")}
+                    </h3>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {t("loginCapCard2Body")}
+                    </p>
+                    <ReceiptPrinter />
+                  </div>
+                  <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-2">
+                    <Link
+                      to="/implementation-status"
+                      className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                    >
+                      {t("viewRealVsSimulated")}
+                    </Link>
+                  </div>
+                </div>
+              </article>
             </div>
           </div>
         </section>
 
-        {/* 4. TRUST, PRIVACY & COMPLIANCE ARCHITECTURE */}
-        <section id="safety-standards" className="border-t border-border bg-card/40">
-          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
+        {/* 3. END-TO-END CARE LOOP (SWIPE TABS + STAR BORDER + SPRING CHECK) */}
+        <section id="flow" className="scroll-mt-32 border-t border-border bg-background">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-6">
+            <div className="space-y-2 max-w-xl">
+              <p className="text-xs font-semibold text-primary">{t("loginFlowEyebrow")}</p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                {t("loginFlowHeading")}
+              </h2>
+            </div>
+
+            <SwipeTabs
+              tabs={journeyStages.map((s) => ({ id: s.id, label: s.label }))}
+              activeId={activeStage}
+              onChange={setActiveStage}
+              ariaLabel="Care continuity stages"
+            >
+              <div className="bg-card border border-border rounded-xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-7 space-y-4">
+                  <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                    {currentStage.headline}
+                  </h3>
+                  <p className="text-sm sm:text-[15px] leading-relaxed text-muted-foreground max-w-[62ch]">
+                    {currentStage.summary}
+                  </p>
+                  <div className="pt-2">
+                    <StarBorder>
+                      <Button
+                        onClick={() => onSelectRole(currentStage.role)}
+                        className="whitespace-nowrap shrink-0"
+                      >
+                        {currentStage.cta}
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                      </Button>
+                    </StarBorder>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 divide-y divide-border border-t lg:border-t-0 lg:border-l border-border pt-6 lg:pt-0 lg:pl-8">
+                  {currentStage.points.map((point) => (
+                    <div key={point} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
+                      <SpringCheck checked size={18} className="mt-0.5" />
+                      <p className="text-xs sm:text-sm leading-relaxed text-foreground">{point}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </SwipeTabs>
+          </div>
+        </section>
+
+        {/* 4. PRIVACY & SAFETY ARCHITECTURE (MAGIC BENTO + SQUISH SWITCH + SPRING CHECK) */}
+        <section id="safety-standards" className="scroll-mt-32 border-t border-border bg-card/40">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-10">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-semibold text-primary">{t("loginSafetyEyebrow")}</p>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
@@ -1015,70 +1108,180 @@ export function LoginScreen({
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border border-y border-border">
-              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <ShieldCheck size={20} className="text-primary" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-foreground">
-                  {Object.keys(initialState.consent).length} · {t("loginConsentCardTitle")}
-                </h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t("loginConsentCardBody")}
-                </p>
-              </div>
-
-              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <FileCheck2 size={20} className="text-primary" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-foreground">
-                  {t("loginAttackCardTitle")}
-                </h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t("loginAttackCardBody")}
-                </p>
-              </div>
-
-              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <CalendarDays size={20} className="text-primary" aria-hidden="true" />
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {t("loginComplianceCardTitle")}
-                  </h3>
-                  <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
-                    {t("demoSimulationBadge")}
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t("loginComplianceCardBody")}
-                </p>
-                <div className="space-y-1.5 pt-1 text-[11px]">
-                  {["DPDP", "ABDM FHIR R4", "ABHA", "72-hour breach tracking"].map((claim) => (
-                    <div key={claim} className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-foreground">{claim}</span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                          {t("demoSimulationBadge")}
-                        </span>
-                        <Link
-                          to="/implementation-status"
-                          className="text-[11px] font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
-                        >
-                          {t("viewRealVsSimulated")}
-                        </Link>
-                      </span>
+            <MagicBento>
+              {/* Bento 1: 6-Switch Consent Center with live Squish Switches */}
+              <MagicBentoCard className="lg:col-span-7">
+                <div className="space-y-4">
+                  <div className="flex items-start gap-3">
+                    <span className="w-9 h-9 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
+                      <ShieldCheck size={19} aria-hidden="true" />
+                    </span>
+                    <div className="space-y-1 min-w-0">
+                      <h3 className="text-base font-semibold text-foreground">
+                        {t("loginConsentCardTitle")}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {t("loginConsentCardBody")}
+                      </p>
                     </div>
-                  ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    {consentPreviewRows.map((item) => {
+                      const isOn = state.consent[item.key];
+                      const labelText = t(item.labelKey);
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-background/70 px-3 py-2.5"
+                        >
+                          <span
+                            id={`landing-consent-${item.key}`}
+                            className="text-xs font-medium text-foreground truncate"
+                          >
+                            {labelText}
+                          </span>
+                          <SquishSwitch
+                            size="sm"
+                            checked={isOn}
+                            ariaLabelledBy={`landing-consent-${item.key}`}
+                            onCheckedChange={(val) => handleConsentPreviewToggle(item.key, val)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              </MagicBentoCard>
 
-              <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <Hospital size={20} className="text-primary" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-foreground">{t("loginLangCardTitle")}</h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t("loginLangCardBody")}
-                </p>
-              </div>
-            </div>
+              {/* Bento 2: 55 Safety Checks with interactive Spring Check list */}
+              <MagicBentoCard className="lg:col-span-5">
+                <div className="space-y-4">
+                  <div className="flex items-start gap-3">
+                    <span className="w-9 h-9 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
+                      <FileCheck2 size={19} aria-hidden="true" />
+                    </span>
+                    <div className="space-y-1 min-w-0">
+                      <h3 className="text-base font-semibold text-foreground">
+                        {t("loginAttackCardTitle")}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {t("loginAttackCardBody")}
+                      </p>
+                    </div>
+                  </div>
 
-            {/* Secondary Evaluation Link Band (no duplicate primary CTA) */}
+                  <ul className="space-y-2 pt-1">
+                    {[
+                      {
+                        id: "internal",
+                        label: `${attackTestVectors.length} internal attack tests`,
+                      },
+                      {
+                        id: "unseen",
+                        label: `${unseenAttackVectors.length} unseen attack tests`,
+                      },
+                      {
+                        id: "harmless",
+                        label: `${harmlessMessages.length} harmless controls`,
+                      },
+                    ].map((check) => {
+                      const active = !!safetyChecksVerified[check.id];
+                      return (
+                        <li key={check.id}>
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setSafetyChecksVerified((prev) => ({
+                                ...prev,
+                                [check.id]: !prev[check.id],
+                              }))
+                            }
+                            className="w-full flex items-center gap-2.5 rounded-lg border border-border/80 bg-background/70 px-3 py-2 text-left text-xs font-medium text-foreground hover:border-primary/40 transition-colors cursor-pointer"
+                          >
+                            <SpringCheck checked={active} size={18} />
+                            <span className="tabular-nums">{check.label}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </MagicBentoCard>
+
+              {/* Bento 3: DPDP, ABHA & ABDM FHIR R4 */}
+              <MagicBentoCard className="lg:col-span-7">
+                <div className="space-y-3">
+                  <div className="flex items-start gap-3">
+                    <span className="w-9 h-9 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
+                      <CalendarDays size={19} aria-hidden="true" />
+                    </span>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-semibold text-foreground">
+                          {t("loginComplianceCardTitle")}
+                        </h3>
+                        <span className="text-[11px] font-medium text-primary">
+                          · {t("demoSimulationBadge")}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {t("loginComplianceCardBody")}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-border/70 border-t border-border/70 pt-2 text-xs">
+                    {["DPDP", "ABDM FHIR R4", "ABHA", "72-hour breach tracking"].map((claim) => (
+                      <div
+                        key={claim}
+                        className="py-2 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <span className="font-medium text-foreground">{claim}</span>
+                        <span className="inline-flex items-center gap-2.5">
+                          <span className="text-[11px] font-medium text-muted-foreground">
+                            {t("demoSimulationBadge")}
+                          </span>
+                          <Link
+                            to="/implementation-status"
+                            className="text-[11px] font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                          >
+                            {t("viewRealVsSimulated")}
+                          </Link>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </MagicBentoCard>
+
+              {/* Bento 4: Multilingual & Accessible */}
+              <MagicBentoCard className="lg:col-span-5">
+                <div className="space-y-3 flex-1 flex flex-col justify-between">
+                  <div className="flex items-start gap-3">
+                    <span className="w-9 h-9 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
+                      <Hospital size={19} aria-hidden="true" />
+                    </span>
+                    <div className="space-y-1.5 min-w-0">
+                      <h3 className="text-base font-semibold text-foreground">
+                        {t("loginLangCardTitle")}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {t("loginLangCardBody")}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>EN · ಕನ್ನಡ · हिन्दी</span>
+                    <span className="font-medium text-foreground">WCAG AA · 112 Triage</span>
+                  </div>
+                </div>
+              </MagicBentoCard>
+            </MagicBento>
+
+            {/* Secondary Evaluation Link Band */}
             <div className="flex flex-wrap items-center justify-between gap-6 pt-2">
               <div className="space-y-1">
                 <h3 className="text-lg font-bold tracking-tight text-foreground">
@@ -1104,9 +1307,9 @@ export function LoginScreen({
         </section>
       </main>
 
-      {/* Clean Footer: Medical Disclaimer, Privacy Policy, Implementation Status & Fictional Demo Contact */}
+      {/* Clean Footer: Disclaimers, Links, Fictional Contact & Squish Switch Dark-Mode Toggle */}
       <footer className="border-t border-border bg-card">
-        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-4 text-xs text-muted-foreground">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-6 flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-4 text-xs text-muted-foreground">
           <div className="space-y-1">
             <div className="flex items-center gap-2 font-medium text-foreground">
               <Activity size={15} className="text-primary" aria-hidden="true" />
@@ -1115,8 +1318,9 @@ export function LoginScreen({
               </span>
             </div>
             <p className="font-medium text-foreground">{t("medicalDisclaimer")}</p>
+            <p className="text-muted-foreground">{t("safetyAiRule")}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
             <Link
               to="/implementation-status"
               className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
@@ -1132,6 +1336,22 @@ export function LoginScreen({
             <span>
               {t("contactLabel")}: {t("contactDetails")}
             </span>
+            <div className="inline-flex items-center gap-2 pl-1">
+              {isDark ? (
+                <Moon size={14} className="text-primary shrink-0" aria-hidden="true" />
+              ) : (
+                <Sun size={14} className="text-primary shrink-0" aria-hidden="true" />
+              )}
+              <span id="footer-dark-mode-label" className="text-xs font-medium text-foreground">
+                Dark mode
+              </span>
+              <SquishSwitch
+                size="sm"
+                checked={isDark}
+                ariaLabelledBy="footer-dark-mode-label"
+                onCheckedChange={() => toggleTheme()}
+              />
+            </div>
           </div>
         </div>
       </footer>

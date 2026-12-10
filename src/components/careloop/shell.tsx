@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -34,6 +34,7 @@ import {
   BarChart3,
   RotateCcw,
   AlertTriangle,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,6 +122,8 @@ export function CareShell({ children }: { children: ReactNode }) {
   const [mobile, setMobile] = useState(false);
   const [roleDialog, setRoleDialog] = useState(false);
   const [notifications, setNotifications] = useState(false);
+  const navToggleRef = useRef<HTMLButtonElement | null>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement | null>(null);
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeView = pathname.startsWith("/workspace/")
@@ -128,6 +131,7 @@ export function CareShell({ children }: { children: ReactNode }) {
     : "overview";
   const pendingWorkspaceView = pathname.startsWith("/workspace/") ? activeView : null;
   const role = state.role;
+  const unreadNoticeCount = state.notices.filter((n) => !n.read).length;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -143,8 +147,12 @@ export function CareShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!mobile) return;
+    mobileCloseRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobile(false);
+      if (e.key === "Escape") {
+        setMobile(false);
+        navToggleRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -236,11 +244,40 @@ export function CareShell({ children }: { children: ReactNode }) {
       >
         {t("skipToContent")}
       </a>
-      {mobile && <div className="sidebar-scrim" onClick={() => setMobile(false)} />}
-      <aside className={`app-sidebar ${mobile ? "mobile-open" : ""}`}>
-        <Link to="/" className="brand-link" aria-label="CareLoop">
-          <Brand />
-        </Link>
+      {mobile && (
+        <div
+          className="sidebar-scrim"
+          aria-hidden="true"
+          onClick={() => {
+            setMobile(false);
+            navToggleRef.current?.focus();
+          }}
+        />
+      )}
+      <aside
+        id="workspace-sidebar"
+        aria-label="Workspace navigation"
+        className={`app-sidebar ${mobile ? "mobile-open" : ""}`}
+      >
+        <div className="sidebar-brand-row">
+          <Link to="/" className="brand-link" aria-label="CareLoop">
+            <Brand />
+          </Link>
+          <Button
+            ref={mobileCloseRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="mobile-drawer-close"
+            aria-label={t("closeNavigation")}
+            onClick={() => {
+              setMobile(false);
+              navToggleRef.current?.focus();
+            }}
+          >
+            <X size={18} aria-hidden="true" />
+          </Button>
+        </div>
         <div className="hospital-id">
           <Hospital size={18} />
           <div>
@@ -353,16 +390,23 @@ export function CareShell({ children }: { children: ReactNode }) {
         <header className="app-header">
           <div className="header-left">
             <Button
+              ref={navToggleRef}
               variant="ghost"
               size="icon"
-              title={collapsed ? "Expand navigation" : "Collapse navigation"}
-              aria-label="Toggle navigation"
+              title={collapsed ? t("openNavigation") : t("closeNavigation")}
+              aria-label={mobile ? t("closeNavigation") : t("openNavigation")}
+              aria-controls="workspace-sidebar"
+              aria-expanded={mobile || !collapsed}
               onClick={() => {
                 if (window.innerWidth < 850) setMobile(!mobile);
                 else setCollapsed(!collapsed);
               }}
             >
-              {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+              {collapsed ? (
+                <PanelLeftOpen aria-hidden="true" />
+              ) : (
+                <PanelLeftClose aria-hidden="true" />
+              )}
             </Button>
             <span className="portal-label">
               {t(role)}{" "}
@@ -373,7 +417,7 @@ export function CareShell({ children }: { children: ReactNode }) {
           </div>
           <div className="header-right">
             <div className="language-select">
-              <Globe2 size={16} />
+              <Globe2 size={16} aria-hidden="true" />
               <select
                 aria-label={t("language")}
                 value={language}
@@ -389,11 +433,15 @@ export function CareShell({ children }: { children: ReactNode }) {
               variant="ghost"
               size="icon"
               className="notification-button"
-              aria-label={t("notifications")}
+              aria-label={
+                unreadNoticeCount > 0
+                  ? `${t("notifications")} (${unreadNoticeCount} unread)`
+                  : t("notifications")
+              }
               onClick={() => setNotifications(true)}
             >
-              <Bell />
-              {state.notices.some((n) => !n.read) && <span className="notification-dot" />}
+              <Bell aria-hidden="true" />
+              {unreadNoticeCount > 0 && <span className="notification-dot" aria-hidden="true" />}
             </Button>
             <Button
               variant="ghost"
@@ -402,7 +450,7 @@ export function CareShell({ children }: { children: ReactNode }) {
               aria-label={t("switchRole")}
             >
               <Avatar initials={initials} />
-              <ChevronDown size={14} />
+              <ChevronDown size={14} aria-hidden="true" />
             </Button>
           </div>
         </header>

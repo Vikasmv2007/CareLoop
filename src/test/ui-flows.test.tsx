@@ -9,10 +9,11 @@ import {
   rootRouteId,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useEffect, useState } from "react";
 import { CareProvider, useCare } from "@/lib/careloop/store";
+import { ThemeProvider } from "@/lib/careloop/theme";
 import { WorkspaceView } from "@/components/careloop/workspace";
 import { LoginScreen } from "@/components/careloop/login-screen";
 import { CareShell, IDLE_TIMEOUT_MS } from "@/components/careloop/shell";
@@ -22,6 +23,7 @@ import {
   roleViews,
   attackTestVectors,
   unseenAttackVectors,
+  harmlessMessages,
   formatLocalIsoDate,
   type Role,
 } from "@/lib/careloop/data";
@@ -30,6 +32,7 @@ import "@testing-library/jest-dom/vitest";
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  document.documentElement.classList.remove("dark");
 });
 
 async function renderWithRouter(
@@ -113,9 +116,11 @@ async function renderWithRouter(
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={new QueryClient()}>
-        <CareProvider>
-          <Outlet />
-        </CareProvider>
+        <ThemeProvider>
+          <CareProvider>
+            <Outlet />
+          </CareProvider>
+        </ThemeProvider>
       </QueryClientProvider>
     ),
   });
@@ -374,18 +379,21 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByText("02. Consult")).toBeInTheDocument();
     expect(screen.getByText("03. Refill")).toBeInTheDocument();
 
-    // Unified AI safety message & Attack Guard rewrite
+    // Unified AI safety message appears ONLY in hero and footer (exactly 2 times)
     expect(
       screen.getAllByText(
         /AI assists with summaries and reminders only\. Doctors write and approve every prescription\./i,
-      ).length,
-    ).toBeGreaterThanOrEqual(2);
+      ),
+    ).toHaveLength(2);
     expect(screen.queryByText(/Zero AI prescribing/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^6-Switch Consent Center$/i })).toBeInTheDocument();
+    expect(screen.queryByText(/6 · 6-Switch Consent Center/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        /40 automated safety tests: 25 internal test cases \+ 15 unseen attack phrasings, plus 15 harmless control queries to check for false alarms\./i,
+        /55 safety checks: 40 attack tests \(25 internal \+ 15 unseen\) and 15 harmless controls\./i,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/40 automated safety tests/i)).not.toBeInTheDocument();
 
     // Compliance Demo simulation badges & fictional contact details
     expect(screen.getAllByText("Demo simulation").length).toBeGreaterThanOrEqual(4);
@@ -397,7 +405,9 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByText(/Core interface in English, Kannada and Hindi/i)).toBeInTheDocument();
     expect(screen.queryByText(/Full workspace switching/i)).not.toBeInTheDocument();
     expect(
-      screen.getByText(`${attackTestVectors.length + unseenAttackVectors.length}`),
+      screen.getByText(
+        `${attackTestVectors.length + unseenAttackVectors.length + harmlessMessages.length}`,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(`${Object.keys(roleViews).length}`)).toBeInTheDocument();
 
@@ -720,13 +730,20 @@ describe("CareLoop UI end-to-end audit flows", () => {
     ).toBeInTheDocument();
   });
 
-  it("Persists consent toggles & history across reload, blocks save toast on storage failure, and validates Intake fields & CareErrorBoundary", async () => {
-    // Part A: Consent persistence + history + storage error handling
+  it("Persists consent toggles & history across reload, shows confirmation and error alerts, validates Intake fields with focus management & CareErrorBoundary", async () => {
+    // Part A: Consent persistence + save confirmation + aria-describedby + storage error handling
     await renderWithRouter("patient", "consent");
     const remindersSwitch = screen.getByRole("switch", { name: /Care reminders/i });
+    const marketingSwitch = screen.getByRole("switch", { name: /Marketing messages/i });
     expect(remindersSwitch).toBeChecked();
+    expect(marketingSwitch).not.toBeChecked();
+    expect(remindersSwitch).toHaveAttribute("aria-describedby", "consent-desc-reminders");
+
     fireEvent.click(remindersSwitch);
     expect(remindersSwitch).not.toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Your consent preferences have been saved\./i,
+    );
     expect(screen.getByText(/Disabled/i)).toBeInTheDocument();
     cleanup();
 
@@ -743,13 +760,13 @@ describe("CareLoop UI end-to-end audit flows", () => {
     try {
       fireEvent.click(screen.getByRole("switch", { name: /Care reminders/i }));
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        /Could not save consent preference/i,
+        /Unable to save your preferences\. Please try again\./i,
       );
     } finally {
       Storage.prototype.setItem = origSetItem;
     }
 
-    // Part B: Intake accessible validation summary, field errors, XSS check, and preserved inputs
+    // Part B: Intake accessible validation summary, focus on first invalid field, field errors, XSS check, and preserved inputs
     fireEvent.click(screen.getByText("view-intake"));
     fireEvent.click(screen.getByRole("button", { name: /Submit & get queue token/i }));
     const summary = await screen.findByRole("alert");
@@ -757,6 +774,10 @@ describe("CareLoop UI end-to-end audit flows", () => {
 
     const symptomInput = screen.getByLabelText(/What brings you in today\?/i);
     expect(symptomInput).toHaveAttribute("aria-invalid", "true");
+    expect(symptomInput).toHaveAttribute("aria-required", "true");
+    expect(symptomInput).toHaveAttribute("aria-describedby", "err-complaint");
+    expect(document.activeElement).toBe(symptomInput);
+
     fireEvent.change(symptomInput, { target: { value: "<script>alert(1)</script>" } });
     fireEvent.change(screen.getByLabelText(/How long have you felt this way\?/i), {
       target: { value: "2 days" },
@@ -778,11 +799,36 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getAllByText(/Enter a valid phone number/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Enter a valid email address/i).length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getAllByText(/Please choose today or a future date/i).length,
+      screen.getAllByText(/Please select today or a future date\./i).length,
     ).toBeGreaterThanOrEqual(1);
     expect((screen.getByLabelText(/Callback phone number/i) as HTMLInputElement).value).toBe("123");
 
-    // Part C: CareErrorBoundary catches unexpected UI error and recovers on Try again
+    // Part C: Appointment past-date rejection, clearing on valid date, and persistence across reload
+    fireEvent.click(screen.getByText("view-appointments"));
+    fireEvent.click(screen.getByRole("button", { name: /Book appointment/i }));
+    const dateInput = screen.getByLabelText(/^Date$/i) as HTMLInputElement;
+    expect(dateInput.min).toBe(formatLocalIsoDate(0));
+    fireEvent.change(dateInput, { target: { value: "2025-12-01" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /Book appointment/i }).at(-1)!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Please select today or a future date\./i,
+    );
+
+    // Selecting a valid future date clears the inline error immediately
+    const futureDate = formatLocalIsoDate(2);
+    fireEvent.change(dateInput, { target: { value: futureDate } });
+    expect(screen.queryByText(/Please select today or a future date\./i)).not.toBeInTheDocument();
+
+    // Book valid appointment and verify persistence across reload
+    fireEvent.change(screen.getByLabelText(/Time slot/i), { target: { value: "12:30 PM" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /Book appointment/i }).at(-1)!);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Your appointment is booked\./i);
+    cleanup();
+
+    await renderWithRouter(null, "appointments");
+    expect(screen.getByText(/12:30 PM/i)).toBeInTheDocument();
+
+    // Part D: CareErrorBoundary catches unexpected UI error and recovers on Try again
     const { CareErrorBoundary } = await import("@/components/careloop/shared");
     let shouldCrash = true;
     function BuggyChild() {
@@ -813,5 +859,49 @@ describe("CareLoop UI end-to-end audit flows", () => {
     shouldCrash = false;
     fireEvent.click(screen.getByRole("button", { name: /Try again/i }));
     expect(screen.getByText("Recovered view")).toBeInTheDocument();
+  });
+
+  it("Supports interactive CommandPalette, ReceiptPrinter, SwipeTabs, and persistent footer dark-mode SquishSwitch", async () => {
+    await renderWithRouter(null, "overview", { renderLogin: true });
+
+    // CommandPalette opens via Search button, filters items, and closes on Escape
+    fireEvent.click(screen.getByRole("button", { name: /Search workspaces/i }));
+    const dialog = screen.getByRole("dialog", { name: /Workspace and section command search/i });
+    expect(dialog).toBeInTheDocument();
+    const input = within(dialog).getByRole("textbox");
+    fireEvent.change(input, { target: { value: "Pharmacy" } });
+    expect(within(dialog).getByText(/Sanjay Desai/i)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: /Workspace and section command search/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    // ReceiptPrinter renders inside Core Outpatient Continuity pharmacy card and replays slip
+    expect(screen.getByText(/Pharmacy Handoff Slip/i)).toBeInTheDocument();
+    const reprintBtn = screen.getByRole("button", { name: /Replay refill slip preview/i });
+    fireEvent.click(reprintBtn);
+    expect(screen.getByText(/Verified in pharmacy/i)).toBeInTheDocument();
+
+    // SwipeTabs switches journey stages cleanly
+    const consultTab = screen.getByRole("tab", { name: /Consultation/i });
+    fireEvent.click(consultTab);
+    expect(consultTab).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByText(/Structured briefs anchored to the patient's own words/i),
+    ).toBeInTheDocument();
+
+    // Footer dark-mode SquishSwitch toggles .dark class on documentElement and persists to localStorage
+    const footer = screen.getByRole("contentinfo");
+    const darkSwitch = within(footer).getByRole("switch", { name: /Dark mode/i });
+    expect(darkSwitch).toHaveAttribute("aria-checked", "false");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    fireEvent.click(darkSwitch);
+    expect(darkSwitch).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem("careloop_theme")).toBe("dark");
+    fireEvent.click(darkSwitch);
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });

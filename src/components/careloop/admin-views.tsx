@@ -28,8 +28,9 @@ import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
 import {
   doctors,
-  demoDate,
-  followupDefaultDate,
+  APPOINTMENT_SLOTS,
+  formatLocalIsoDate,
+  isPastIsoDate,
   formatRelativeDisplayDate,
   overbookSlots,
   breachRemaining,
@@ -43,16 +44,31 @@ import {
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Note, Status, Empty, Field, Trust, Go } from "./shared";
 export function CalendarView() {
-  const { state, dispatch, t } = useCare();
-  const [date, setDate] = useState(demoDate);
+  const { state, dispatch, saveAppointment, t } = useCare();
+  const todayIso = formatLocalIsoDate(0);
+  const [date, setDate] = useState(() => formatLocalIsoDate(0));
   const [walkin, setWalkin] = useState(false);
   const [name, setName] = useState("");
+  const [walkinDate, setWalkinDate] = useState(() => formatLocalIsoDate(0));
+  const [walkinSlot, setWalkinSlot] = useState("02:00 PM");
+  const [walkinError, setWalkinError] = useState("");
+  const [walkinErrorField, setWalkinErrorField] = useState<"name" | "date" | "slot" | null>(null);
+  const [submittingWalkin, setSubmittingWalkin] = useState(false);
   const [simPriorMissed, setSimPriorMissed] = useState(1);
   const [simReminders, setSimReminders] = useState(true);
   const [simMode, setSimMode] = useState<"In person" | "Teleconsult">("In person");
   const [simDistanceKm, setSimDistanceKm] = useState(12);
   const [simLeadDays, setSimLeadDays] = useState(10);
   const [simMissedDoses, setSimMissedDoses] = useState(0);
+
+  const isWalkinSlotOccupied = (targetSlot: string, targetDate = walkinDate) =>
+    state.appointments.some(
+      (a) =>
+        a.doctorId === "meera" &&
+        a.date === targetDate &&
+        a.slot === targetSlot &&
+        a.status === "confirmed",
+    );
 
   const appts = state.appointments.filter((a) => a.date === date && a.status === "confirmed");
   const atRisk = appts.filter((a) => a.risk >= RISK_AT_RISK_THRESHOLD).length;
@@ -72,7 +88,21 @@ export function CalendarView() {
         action={
           <div className="row-actions">
             <Go view="evaluation">{t("evaluation")}</Go>
-            <Button onClick={() => setWalkin(true)}>
+            <Button
+              onClick={() => {
+                const currentToday = formatLocalIsoDate(0);
+                const nextWalkinDate = isPastIsoDate(date) ? currentToday : date;
+                const openSlot = !isWalkinSlotOccupied("02:00 PM", nextWalkinDate)
+                  ? "02:00 PM"
+                  : (APPOINTMENT_SLOTS.find((s) => !isWalkinSlotOccupied(s, nextWalkinDate)) ??
+                    "02:00 PM");
+                setWalkinDate(nextWalkinDate);
+                setWalkinSlot(openSlot);
+                setWalkinError("");
+                setWalkinErrorField(null);
+                setWalkin(true);
+              }}
+            >
               <UserPlus />
               {t("addWalkin")}
             </Button>
@@ -270,23 +300,57 @@ export function CalendarView() {
           </Section>
         </div>
       </div>
-      <Dialog open={walkin} onOpenChange={setWalkin}>
+      <Dialog
+        open={walkin}
+        onOpenChange={(nextOpen) => {
+          setWalkin(nextOpen);
+          if (!nextOpen) {
+            setWalkinError("");
+            setWalkinErrorField(null);
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("addWalkin")}</DialogTitle>
             <DialogDescription>{t("calendarSub")}</DialogDescription>
           </DialogHeader>
           <form
-            onSubmit={(e) => {
+            noValidate
+            className="view-stack"
+            onSubmit={async (e) => {
               e.preventDefault();
-              dispatch({
-                type: "appointment",
-                appointment: {
+              if (submittingWalkin) return;
+              setWalkinError("");
+              setWalkinErrorField(null);
+              if (!name.trim()) {
+                setWalkinError(t("requiredFieldError"));
+                setWalkinErrorField("name");
+                document.getElementById("walkin-patient-name")?.focus();
+                return;
+              }
+              if (!walkinDate || isPastIsoDate(walkinDate)) {
+                setWalkinError(t("pastDateBlocked"));
+                setWalkinErrorField("date");
+                toast.error(t("pastDateBlocked"));
+                document.getElementById("walkin-date-input")?.focus();
+                return;
+              }
+              if (isWalkinSlotOccupied(walkinSlot)) {
+                setWalkinError(t("slotUnavailable"));
+                setWalkinErrorField("slot");
+                toast.error(t("slotUnavailable"));
+                document.getElementById("walkin-slot-select")?.focus();
+                return;
+              }
+              setSubmittingWalkin(true);
+              try {
+                const res = saveAppointment({
                   id: crypto.randomUUID(),
-                  patient: name,
+                  patient: name.trim(),
                   doctorId: "meera",
-                  date,
-                  slot: "02:00 PM",
+                  date: walkinDate,
+                  slot: walkinSlot,
                   status: "confirmed",
                   mode: "Walk-in",
                   risk: 0,
@@ -295,18 +359,110 @@ export function CalendarView() {
                     "On-site patient",
                     "Staff-confirmed slot",
                   ],
-                },
-              });
-              setWalkin(false);
-              toast.success(t("bookedToast"));
+                });
+                if (!res.ok) {
+                  const errMsg = res.error ?? t("bookingSaveFailed");
+                  setWalkinError(errMsg);
+                  setWalkinErrorField(
+                    res.code === "pastDate"
+                      ? "date"
+                      : res.code === "slotUnavailable"
+                        ? "slot"
+                        : null,
+                  );
+                  toast.error(errMsg);
+                  return;
+                }
+                if (res.pendingSync) {
+                  await res.pendingSync;
+                }
+                setDate(walkinDate);
+                setName("");
+                setWalkin(false);
+                toast.success(t("bookedToast"));
+              } catch {
+                setWalkinError(t("bookingSaveFailed"));
+                toast.error(t("bookingSaveFailed"));
+              } finally {
+                setSubmittingWalkin(false);
+              }
             }}
           >
             <Field label={t("patientName")}>
-              <input required value={name} onChange={(e) => setName(e.target.value)} />
+              <input
+                id="walkin-patient-name"
+                required
+                aria-required="true"
+                aria-invalid={walkinErrorField === "name"}
+                aria-describedby={walkinErrorField === "name" ? "walkin-form-error" : undefined}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (walkinErrorField === "name") {
+                    setWalkinError("");
+                    setWalkinErrorField(null);
+                  }
+                }}
+              />
             </Field>
-            <p className="muted-copy mt-3">{t("doctorName")} · 02:00 PM</p>
-            <Button className="mt-4" type="submit">
-              {t("submit")}
+            <div className="form-grid">
+              <Field label={t("date")}>
+                <input
+                  id="walkin-date-input"
+                  type="date"
+                  required
+                  aria-required="true"
+                  min={todayIso}
+                  aria-invalid={walkinErrorField === "date"}
+                  aria-describedby={walkinErrorField === "date" ? "walkin-form-error" : undefined}
+                  value={walkinDate}
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setWalkinDate(nextDate);
+                    if (walkinError && (!nextDate || !isPastIsoDate(nextDate))) {
+                      setWalkinError("");
+                      setWalkinErrorField(null);
+                    }
+                  }}
+                />
+              </Field>
+              <Field label={t("slot")}>
+                <select
+                  id="walkin-slot-select"
+                  value={walkinSlot}
+                  aria-required="true"
+                  aria-invalid={walkinErrorField === "slot"}
+                  aria-describedby={walkinErrorField === "slot" ? "walkin-form-error" : undefined}
+                  onChange={(e) => {
+                    setWalkinSlot(e.target.value);
+                    if (walkinErrorField === "slot") {
+                      setWalkinError("");
+                      setWalkinErrorField(null);
+                    }
+                  }}
+                >
+                  {APPOINTMENT_SLOTS.map((s) => {
+                    const taken = isWalkinSlotOccupied(s);
+                    return (
+                      <option key={s} value={s} disabled={taken}>
+                        {s}
+                        {taken ? ` — ${t("bookedSlotTag")}` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+              </Field>
+            </div>
+            <p className="muted-copy">
+              {t("doctorName")} · {walkinSlot}
+            </p>
+            {walkinError && (
+              <p id="walkin-form-error" role="alert" aria-live="assertive" className="field-error">
+                {walkinError}
+              </p>
+            )}
+            <Button type="submit" disabled={submittingWalkin}>
+              {submittingWalkin ? t("bookingInProgress") : t("submit")}
             </Button>
           </form>
         </DialogContent>
@@ -352,7 +508,7 @@ export function TasksView() {
   );
 }
 export function OverdueView() {
-  const { state, dispatch, t, language } = useCare();
+  const { state, dispatch, saveAppointment, t, language } = useCare();
   const [called, setCalled] = useState<string[]>([]);
   const patients = Array.from(
     new Set([
@@ -413,21 +569,34 @@ export function OverdueView() {
                 </Button>
                 <Button
                   onClick={() => {
-                    dispatch({
-                      type: "appointment",
-                      appointment: {
-                        id: crypto.randomUUID(),
-                        patient: p,
-                        doctorId: "meera",
-                        date: followupDefaultDate,
-                        slot: "11:00 AM",
-                        status: "confirmed",
-                        mode: "In person",
-                        risk: 20,
-                        reasons: ["Reception follow-up", "Human confirmed", "Reminder scheduled"],
-                      },
+                    const nextWeekDate = formatLocalIsoDate(7);
+                    const openSlot =
+                      APPOINTMENT_SLOTS.find(
+                        (s) =>
+                          !state.appointments.some(
+                            (a) =>
+                              a.doctorId === "meera" &&
+                              a.date === nextWeekDate &&
+                              a.slot === s &&
+                              a.status === "confirmed",
+                          ),
+                      ) ?? "11:00 AM";
+                    const res = saveAppointment({
+                      id: crypto.randomUUID(),
+                      patient: p,
+                      doctorId: "meera",
+                      date: nextWeekDate,
+                      slot: openSlot,
+                      status: "confirmed",
+                      mode: "In person",
+                      risk: 20,
+                      reasons: ["Reception follow-up", "Human confirmed", "Reminder scheduled"],
                     });
-                    toast.success(t("bookedToast"));
+                    if (res.ok) {
+                      toast.success(t("bookedToast"));
+                    } else {
+                      toast.error(res.error ?? t("slotUnavailable"));
+                    }
                   }}
                 >
                   <CalendarDays />
