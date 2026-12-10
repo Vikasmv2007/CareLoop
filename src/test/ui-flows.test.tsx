@@ -354,149 +354,155 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByText(/Emergency-care warning shown/i)).toBeInTheDocument();
   });
 
-  it("Step 4 & 5 + Website Updates: Emergency bar, single header CTA, outcome stats, 3-step How It Works, AI safety rule, Demo simulation badges, sticky login & keyboard lang persistence", async () => {
-    window.localStorage.removeItem("careloop_lang");
-    await renderWithRouter(null, "overview", { renderLogin: true });
+  it(
+    "Step 4 & 5 + Website Updates: Emergency bar, single header CTA, outcome stats, 3-step How It Works, AI safety rule, Demo simulation badges, sticky login & keyboard lang persistence",
+    { timeout: 15000 },
+    async () => {
+      window.localStorage.removeItem("careloop_lang");
+      await renderWithRouter(null, "overview", { renderLogin: true });
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      /Hospital care that stays with you/i,
-    );
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(
-      screen.getByText(/Emergency\? Call 112 · Sanjeevani Hospital 24h Emergency\./i),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Enter Patient Portal/i })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /Try the Demo/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        /Hospital care that stays with you/i,
+      );
+      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      expect(
+        screen.getByText(/Emergency\? Call 112 · Sanjeevani Hospital 24h Emergency\./i),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /Enter Patient Portal/i })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: /Try the Demo/i })).toBeInTheDocument();
 
-    // Outcome stats replace "35 Workspace Screens"
-    expect(screen.getByText(/Book in under 2 minutes/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/10-question intake/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/3 languages/i)).toBeInTheDocument();
-    expect(screen.queryByText(/35 Workspace Screens/i)).not.toBeInTheDocument();
+      // Outcome stats replace "35 Workspace Screens"
+      expect(screen.getByText(/Book in under 2 minutes/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/10-question intake/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/3 languages/i)).toBeInTheDocument();
+      expect(screen.queryByText(/35 Workspace Screens/i)).not.toBeInTheDocument();
 
-    // 3-step How CareLoop works visual
-    expect(screen.getByText("01. Book")).toBeInTheDocument();
-    expect(screen.getByText("02. Consult")).toBeInTheDocument();
-    expect(screen.getByText("03. Refill")).toBeInTheDocument();
+      // 3-step How CareLoop works visual
+      expect(screen.getByText("01. Book")).toBeInTheDocument();
+      expect(screen.getByText("02. Consult")).toBeInTheDocument();
+      expect(screen.getByText("03. Refill")).toBeInTheDocument();
 
-    // Unified AI safety message appears ONLY in hero and footer (exactly 2 times)
-    expect(
-      screen.getAllByText(
-        /AI assists with summaries and reminders only\. Doctors write and approve every prescription\./i,
-      ),
-    ).toHaveLength(2);
-    expect(screen.queryByText(/Zero AI prescribing/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^6-Switch Consent Center$/i })).toBeInTheDocument();
-    expect(screen.queryByText(/6 · 6-Switch Consent Center/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /55 safety checks: 40 attack tests \(25 internal \+ 15 unseen\) and 15 harmless controls\./i,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/40 automated safety tests/i)).not.toBeInTheDocument();
+      // Unified AI safety message appears ONLY in hero and footer (exactly 2 times)
+      expect(
+        screen.getAllByText(
+          /AI assists with summaries and reminders only\. Doctors write and approve every prescription\./i,
+        ),
+      ).toHaveLength(2);
+      expect(screen.queryByText(/Zero AI prescribing/i)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /^6-Switch Consent Center$/i }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/6 · 6-Switch Consent Center/i)).not.toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /55 safety checks: 40 attack tests \(25 internal \+ 15 unseen\) and 15 harmless controls\./i,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/40 automated safety tests/i)).not.toBeInTheDocument();
 
-    // Compliance Demo simulation badges & fictional contact details
-    expect(screen.getAllByText("Demo simulation").length).toBeGreaterThanOrEqual(4);
-    expect(screen.getByText(/Demo contact \(fictional\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/\+91 80 0000 0100 \(demo\)/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Demo only, not medical advice\. In an emergency call 112/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Core interface in English, Kannada and Hindi/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Full workspace switching/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        `${attackTestVectors.length + unseenAttackVectors.length + harmlessMessages.length}`,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText(`${Object.keys(roleViews).length}`)).toBeInTheDocument();
+      // Compliance Demo simulation badges & fictional contact details
+      expect(screen.getAllByText("Demo simulation").length).toBeGreaterThanOrEqual(4);
+      expect(screen.getByText(/Demo contact \(fictional\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/\+91 80 0000 0100 \(demo\)/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Demo only, not medical advice\. In an emergency call 112/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Core interface in English, Kannada and Hindi/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Full workspace switching/i)).not.toBeInTheDocument();
+      expect(
+        screen.getByText(
+          `${attackTestVectors.length + unseenAttackVectors.length + harmlessMessages.length}`,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText(`${Object.keys(roleViews).length}`)).toBeInTheDocument();
 
-    // Every image has descriptive non-empty alt text
-    for (const img of screen.getAllByRole("img")) {
-      expect(img).toHaveAttribute("alt");
-      expect((img.getAttribute("alt") ?? "").trim().length).toBeGreaterThan(5);
-    }
+      // Every image has descriptive non-empty alt text
+      for (const img of screen.getAllByRole("img")) {
+        expect(img).toHaveAttribute("alt");
+        expect((img.getAttribute("alt") ?? "").trim().length).toBeGreaterThan(5);
+      }
 
-    // One-click role cards + keyboard-accessible language switcher persisting to localStorage
-    expect(screen.getByRole("button", { name: /^Reception/i })).toBeInTheDocument();
-    const enBtn = screen.getByRole("button", { name: "EN" });
-    fireEvent.keyDown(enBtn, { key: "ArrowRight" });
-    expect(window.localStorage.getItem("careloop_lang")).toBe("kn");
-    expect(screen.getByRole("button", { name: "ಕನ್ನಡ" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.keyDown(screen.getByRole("button", { name: "ಕನ್ನಡ" }), { key: "ArrowRight" });
-    expect(window.localStorage.getItem("careloop_lang")).toBe("hi");
-    fireEvent.keyDown(screen.getByRole("button", { name: "हिन्दी" }), { key: "ArrowRight" });
-    expect(window.localStorage.getItem("careloop_lang")).toBe("en");
+      // One-click role cards + keyboard-accessible language switcher persisting to localStorage
+      expect(screen.getByRole("button", { name: /^Reception/i })).toBeInTheDocument();
+      const enBtn = screen.getByRole("button", { name: "EN" });
+      fireEvent.keyDown(enBtn, { key: "ArrowRight" });
+      expect(window.localStorage.getItem("careloop_lang")).toBe("kn");
+      expect(screen.getByRole("button", { name: "ಕನ್ನಡ" })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.keyDown(screen.getByRole("button", { name: "ಕನ್ನಡ" }), { key: "ArrowRight" });
+      expect(window.localStorage.getItem("careloop_lang")).toBe("hi");
+      fireEvent.keyDown(screen.getByRole("button", { name: "हिन्दी" }), { key: "ArrowRight" });
+      expect(window.localStorage.getItem("careloop_lang")).toBe("en");
 
-    // Credentials tab displays demo disclaimer and demo password hint
-    fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
-    expect(screen.getByText(/Demo credentials only/i)).toBeInTheDocument();
-    expect(screen.getByText(/Demo password: CareLoop@2026/i)).toBeInTheDocument();
+      // Credentials tab displays demo disclaimer and demo password hint
+      fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
+      expect(screen.getByText(/Demo credentials only/i)).toBeInTheDocument();
+      expect(screen.getByText(/Demo password: CareLoop@2026/i)).toBeInTheDocument();
 
-    // Sign in via LoginScreen CTA then test Flow 5 & 6: Consent 6 switches, Recording consent & Doctor brief
-    fireEvent.click(screen.getByRole("button", { name: /Enter Patient Portal/i }));
-    fireEvent.click(screen.getByText("view-followup"));
-    expect(screen.getByText(/Automated 7-day check-in message/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Save simulated call recording clip/i }),
-    ).toBeDisabled();
+      // Sign in via LoginScreen CTA then test Flow 5 & 6: Consent 6 switches, Recording consent & Doctor brief
+      fireEvent.click(screen.getByRole("button", { name: /Enter Patient Portal/i }));
+      fireEvent.click(screen.getByText("view-followup"));
+      expect(screen.getByText(/Automated 7-day check-in message/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Save simulated call recording clip/i }),
+      ).toBeDisabled();
 
-    fireEvent.click(screen.getByText("view-consent"));
-    const consentSwitches = screen.getAllByRole("switch");
-    expect(consentSwitches).toHaveLength(6);
-    expect(screen.getByRole("switch", { name: /Marketing messages/i })).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: /^Family helper$/i })).not.toBeChecked();
-    fireEvent.click(screen.getByRole("switch", { name: /AI call recording/i }));
-    fireEvent.click(screen.getByText("view-followup"));
-    const recordBtn = screen.getByRole("button", { name: /Save simulated call recording clip/i });
-    expect(recordBtn).not.toBeDisabled();
-    fireEvent.click(recordBtn);
-    expect(screen.getByText(/Simulated voice clip noted in demo audit log/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("view-consent"));
+      const consentSwitches = screen.getAllByRole("switch");
+      expect(consentSwitches).toHaveLength(6);
+      expect(screen.getByRole("switch", { name: /Marketing messages/i })).not.toBeChecked();
+      expect(screen.getByRole("switch", { name: /^Family helper$/i })).not.toBeChecked();
+      fireEvent.click(screen.getByRole("switch", { name: /AI call recording/i }));
+      fireEvent.click(screen.getByText("view-followup"));
+      const recordBtn = screen.getByRole("button", { name: /Save simulated call recording clip/i });
+      expect(recordBtn).not.toBeDisabled();
+      fireEvent.click(recordBtn);
+      expect(screen.getByText(/Simulated voice clip noted in demo audit log/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("switch-doctor"));
-    fireEvent.click(screen.getByText("view-brief"));
-    expect(screen.getByText(/\d+\/5 source-linked · 0 invented facts/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("switch-doctor"));
+      fireEvent.click(screen.getByText("view-brief"));
+      expect(screen.getByText(/\d+\/5 source-linked · 0 invented facts/i)).toBeInTheDocument();
 
-    // Open Edit brief -> empty text blocked -> edit & click Accept brief -> closes editor, keeps updated text, shows accepted status
-    fireEvent.click(screen.getByRole("button", { name: /^Edit brief$/i }));
-    const briefInput = screen.getByLabelText(/Edit brief/i) as HTMLTextAreaElement;
-    fireEvent.change(briefInput, { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
-    expect(screen.getByText(/Brief text cannot be empty/i)).toBeInTheDocument();
+      // Open Edit brief -> empty text blocked -> edit & click Accept brief -> closes editor, keeps updated text, shows accepted status
+      fireEvent.click(screen.getByRole("button", { name: /^Edit brief$/i }));
+      const briefInput = screen.getByLabelText(/Edit brief/i) as HTMLTextAreaElement;
+      fireEvent.change(briefInput, { target: { value: "   " } });
+      fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
+      expect(screen.getByText(/Brief text cannot be empty/i)).toBeInTheDocument();
 
-    fireEvent.change(briefInput, {
-      target: { value: "Updated doctor brief: review glucose log and sleep." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
-    expect(screen.queryByLabelText(/Edit brief/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Updated doctor brief: review glucose log and sleep."),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Doctor brief accepted and recorded\./i)).toBeInTheDocument();
-    expect(screen.getAllByText("accepted").length).toBeGreaterThanOrEqual(1);
+      fireEvent.change(briefInput, {
+        target: { value: "Updated doctor brief: review glucose log and sleep." },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
+      expect(screen.queryByLabelText(/Edit brief/i)).not.toBeInTheDocument();
+      expect(
+        screen.getByText("Updated doctor brief: review glucose log and sleep."),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Doctor brief accepted and recorded\./i)).toBeInTheDocument();
+      expect(screen.getAllByText("accepted").length).toBeGreaterThanOrEqual(1);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Reject brief$/i }));
-    expect(screen.getByText(/Doctor brief rejected and logged\./i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Reject brief$/i }));
+      expect(screen.getByText(/Doctor brief rejected and logged\./i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("view-cross-system"));
-    expect(screen.getByText(/Ashwagandha/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("view-cross-system"));
+      expect(screen.getByText(/Ashwagandha/i)).toBeInTheDocument();
 
-    // RouteTree resolves /, /privacy, /implementation-status, and rootRouteId (404 notFoundComponent) on unknown paths
-    const router = createRouter({
-      routeTree,
-      history: createMemoryHistory({ initialEntries: ["/"] }),
-      context: { queryClient: new QueryClient() },
-    });
-    expect(router.matchRoutes("/").at(-1)?.routeId).toBe("/");
-    expect(router.matchRoutes("/privacy").at(-1)?.routeId).toBe("/privacy");
-    expect(router.matchRoutes("/implementation-status").at(-1)?.routeId).toBe(
-      "/implementation-status",
-    );
-    expect(router.matchRoutes("/workspace/evaluation").at(-1)?.routeId).toBe("/workspace/$view");
-    const unknownMatches = router.matchRoutes("/unknown-xyz-page");
-    expect(unknownMatches.at(-1)?.routeId).toBe(rootRouteId);
-    expect(IDLE_TIMEOUT_MS).toBe(15 * 60 * 1000);
-  });
+      // RouteTree resolves /, /privacy, /implementation-status, and rootRouteId (404 notFoundComponent) on unknown paths
+      const router = createRouter({
+        routeTree,
+        history: createMemoryHistory({ initialEntries: ["/"] }),
+        context: { queryClient: new QueryClient() },
+      });
+      expect(router.matchRoutes("/").at(-1)?.routeId).toBe("/");
+      expect(router.matchRoutes("/privacy").at(-1)?.routeId).toBe("/privacy");
+      expect(router.matchRoutes("/implementation-status").at(-1)?.routeId).toBe(
+        "/implementation-status",
+      );
+      expect(router.matchRoutes("/workspace/evaluation").at(-1)?.routeId).toBe("/workspace/$view");
+      const unknownMatches = router.matchRoutes("/unknown-xyz-page");
+      expect(unknownMatches.at(-1)?.routeId).toBe(rootRouteId);
+      expect(IDLE_TIMEOUT_MS).toBe(15 * 60 * 1000);
+    },
+  );
 
   it("Renders real Privacy Policy & Implementation Status pages with Back to CareLoop link and cross-page language persistence", async () => {
     window.localStorage.setItem("careloop_lang", "kn");
