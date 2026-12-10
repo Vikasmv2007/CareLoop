@@ -1148,15 +1148,31 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       message = "Patient profile updated";
       break;
     case "brief":
-      if (role !== "doctor") return state;
+      if (role !== "doctor" || !action.text.trim()) return state;
       next.brief = action.status;
       next.briefText = action.text;
       message = `Doctor brief ${action.status}`;
       break;
     case "prescribe": {
       const followupDatePrefix = action.followup.slice(0, 10);
+      const isDrugEmpty = !action.medicine?.name?.trim();
+      const allergyConflict =
+        action.medicine.name === "Amoxicillin" && /penicillin|amoxi/i.test(state.patient.allergies);
+      if (allergyConflict) {
+        next.audit = [
+          {
+            id: uid(),
+            role,
+            time: new Date().toISOString(),
+            action: "Safety block: Prescription blocked due to severe allergy conflict",
+          },
+          ...state.audit,
+        ];
+        return next;
+      }
       if (
         role !== "doctor" ||
+        isDrugEmpty ||
         action.medicine.system !== "Allopathy" ||
         (/^\d{4}-\d{2}-\d{2}$/.test(followupDatePrefix) && isPastIsoDate(followupDatePrefix))
       )

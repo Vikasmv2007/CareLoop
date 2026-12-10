@@ -568,9 +568,11 @@ describe("CareLoop UI end-to-end audit flows", () => {
     fireEvent.click(screen.getByText("view-implementation-status"));
     expect(screen.getByText(/Feature Matrix \(20 shown\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Planned$/i }));
-    expect(screen.getByText(/Feature Matrix \(4 shown\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Feature Matrix \(3 shown\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Simulated$/i }));
     expect(screen.getByText(/Feature Matrix \(5 shown\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Real$/i }));
+    expect(screen.getByText(/Feature Matrix \(12 shown\)/i)).toBeInTheDocument();
   });
 
   it("Avoids unconfigured /actuator/health proxy probes on startup, ignores HTML fallback, and offers 1-click demo fallback", async () => {
@@ -909,5 +911,80 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(window.localStorage.getItem("careloop_theme")).toBe("dark");
     fireEvent.click(darkSwitch);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+
+  it("Priority 1 & 2: Doctor prescription blocks Amoxicillin on Penicillin allergy with accessible warning, and Doctor brief validates non-empty content with focus", async () => {
+    await renderWithRouter("doctor", "prescribe");
+
+    // 1. Prescribing Metformin or non-conflicting drug enables Issue Prescription
+    const drugSelect = screen.getByLabelText(/Medicine/i) as HTMLSelectElement;
+    expect(screen.getByRole("button", { name: /Issue prescription/i })).not.toBeDisabled();
+
+    // 2. Selecting Amoxicillin triggers severe allergy conflict block
+    fireEvent.change(drugSelect, { target: { value: "Amoxicillin" } });
+    expect(screen.getByText(/CRITICAL SAFETY BLOCK/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Issue prescription/i })).toBeDisabled();
+
+    // 3. Attempting submit while blocked does nothing
+    fireEvent.submit(screen.getByRole("button", { name: /Issue prescription/i }).closest("form")!);
+    expect(screen.queryByText(/Prescription issued/i)).not.toBeInTheDocument();
+
+    // 4. Switching back to Amlodipine clears block
+    fireEvent.change(drugSelect, { target: { value: "Amlodipine" } });
+    expect(screen.queryByText(/CRITICAL SAFETY BLOCK/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Issue prescription/i })).not.toBeDisabled();
+
+    // 5. Doctor AI Brief validation
+    fireEvent.click(screen.getByText("view-brief"));
+    expect(screen.getByRole("heading", { name: /AI doctor brief/i })).toBeInTheDocument();
+
+    // Click Edit brief to enter edit mode
+    fireEvent.click(screen.getByRole("button", { name: /Edit brief/i }));
+    const textarea = document.getElementById("brief-edit-textarea") as HTMLTextAreaElement;
+    expect(textarea).toBeInTheDocument();
+
+    // Clear textarea and attempt to Save
+    fireEvent.change(textarea, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
+
+    // Inline error, aria-invalid, aria-describedby, and focus
+    expect(screen.getByRole("alert")).toHaveTextContent(/Brief text cannot be empty/i);
+    expect(textarea).toHaveAttribute("aria-invalid", "true");
+    expect(textarea).toHaveAttribute("aria-describedby", "brief-edit-error");
+    expect(document.activeElement).toBe(textarea);
+
+    // Enter valid content and save
+    fireEvent.change(textarea, {
+      target: { value: "Verified clinical summary for outpatient visit." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Verified clinical summary for outpatient visit./i),
+    ).toBeInTheDocument();
+  });
+
+  it("Priority 3: Localization immediately updates user-facing text across English, Kannada, and Hindi", async () => {
+    await renderWithRouter("patient", "overview");
+
+    // English baseline
+    expect(screen.getByText("Good morning, Ananya")).toBeInTheDocument();
+
+    // Switch to Kannada
+    fireEvent.click(screen.getByText("lang-kn"));
+    expect(screen.getByText("ಶುಭೋದಯ, ಅನನ್ಯಾ")).toBeInTheDocument();
+
+    // Switch to Hindi
+    fireEvent.click(screen.getByText("lang-hi"));
+    expect(screen.getByText("सुप्रभात, अनन्या")).toBeInTheDocument();
+
+    // Switch to Doctor workspace in Hindi
+    fireEvent.click(screen.getByText("switch-doctor"));
+    fireEvent.click(screen.getByText("view-overview"));
+    expect(screen.getByText("सुप्रभात, डॉ. मीरा")).toBeInTheDocument();
+
+    // Switch back to English
+    fireEvent.click(screen.getByText("lang-en"));
+    expect(screen.getByText("Good morning, Dr. Meera")).toBeInTheDocument();
   });
 });

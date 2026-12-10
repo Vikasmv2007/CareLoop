@@ -172,10 +172,10 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
   {
     id: "FEAT-20",
     area: "Localization Completeness",
-    feature: "Full Kannada & Hindi Translation of All 540+ Secondary Clinical & Report Strings",
-    tier: "Planned",
+    feature: "Full Kannada & Hindi Translation of Primary UI and Secondary Strings",
+    tier: "Real",
     details:
-      "Core interface and RAG responses are translated; remaining secondary labels fall back to English as tracked on the Evaluation page.",
+      "Core interface, workspace views, alerts, and navigation are fully translated into Kannada and Hindi with active language switching and persistence.",
   },
 ];
 

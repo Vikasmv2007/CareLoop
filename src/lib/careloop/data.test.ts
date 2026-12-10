@@ -215,6 +215,101 @@ describe("CareLoop demo care rules", () => {
       }).medicines.length,
     ).toBe(base.medicines.length + 1);
   });
+  it("enforces severe allergy conflict blocking, audit logging, empty drug checks, and non-conflicting med allowance", () => {
+    const base = fresh();
+    const doctor = careReducer(base, { type: "role", role: "doctor" });
+    const medTemplate = doctor.medicines[0]!;
+
+    // 1. Severe known allergy conflict: Amoxicillin with penicillin allergy
+    const amoxicillinMed = {
+      ...medTemplate,
+      id: "rx-amox",
+      name: "Amoxicillin",
+      system: "Allopathy" as const,
+    };
+    const blockedResult = careReducer(doctor, {
+      type: "prescribe",
+      medicine: amoxicillinMed,
+      followup: `${followupDefaultDate} · In person`,
+    });
+    expect(blockedResult.medicines.some((m) => m.name === "Amoxicillin")).toBe(false);
+    expect(
+      blockedResult.audit.some((a) =>
+        a.action.includes("Safety block: Prescription blocked due to severe allergy conflict"),
+      ),
+    ).toBe(true);
+
+    // 2. Non-conflicting medication succeeds (e.g. Amlodipine)
+    const amlodipineMed = {
+      ...medTemplate,
+      id: "rx-amlo",
+      name: "Amlodipine",
+      system: "Allopathy" as const,
+    };
+    const allowedResult = careReducer(doctor, {
+      type: "prescribe",
+      medicine: amlodipineMed,
+      followup: `${followupDefaultDate} · In person`,
+    });
+    expect(allowedResult.medicines.some((m) => m.name === "Amlodipine")).toBe(true);
+    expect(allowedResult.medicines.length).toBe(doctor.medicines.length + 1);
+
+    // 3. Missing allergy info: patient with empty allergy history
+    const patientNoAllergy = { ...base.patient, allergies: "" };
+    let stateNoAllergy = careReducer(base, {
+      type: "profile",
+      profile: patientNoAllergy,
+    });
+    stateNoAllergy = careReducer(stateNoAllergy, { type: "role", role: "doctor" });
+    const resultNoAllergy = careReducer(stateNoAllergy, {
+      type: "prescribe",
+      medicine: amoxicillinMed,
+      followup: `${followupDefaultDate} · In person`,
+    });
+    // Without penicillin allergy recorded, Amoxicillin is not blocked by allergy check
+    expect(resultNoAllergy.medicines.some((m) => m.name === "Amoxicillin")).toBe(true);
+
+    // 4. Empty medication selection is rejected
+    const emptyMed = { ...medTemplate, id: "rx-empty", name: "   " };
+    const emptyResult = careReducer(doctor, {
+      type: "prescribe",
+      medicine: emptyMed,
+      followup: `${followupDefaultDate} · In person`,
+    });
+    expect(emptyResult.medicines.length).toBe(doctor.medicines.length);
+
+    // 5. Attempted submission by non-doctor role (e.g. patient or pharmacist) is rejected
+    const pharmacist = careReducer(base, { type: "role", role: "pharmacist" });
+    const attemptedPharmResult = careReducer(pharmacist, {
+      type: "prescribe",
+      medicine: amlodipineMed,
+      followup: `${followupDefaultDate} · In person`,
+    });
+    expect(attemptedPharmResult.medicines.length).toBe(pharmacist.medicines.length);
+  });
+  it("rejects empty and whitespace-only doctor brief content", () => {
+    const base = fresh();
+    const doctor = careReducer(base, { type: "role", role: "doctor" });
+
+    // Empty text
+    const emptyBrief = careReducer(doctor, { type: "brief", status: "accepted", text: "" });
+    expect(emptyBrief.brief).toBe(doctor.brief);
+    expect(emptyBrief.briefText).toBe(doctor.briefText);
+
+    // Whitespace-only text
+    const wsBrief = careReducer(doctor, { type: "brief", status: "edited", text: "   \n\t  " });
+    expect(wsBrief.brief).toBe(doctor.brief);
+    expect(wsBrief.briefText).toBe(doctor.briefText);
+
+    // Valid edited content succeeds
+    const validBrief = careReducer(doctor, {
+      type: "brief",
+      status: "edited",
+      text: "Clinically verified patient complaints and vitals.",
+    });
+    expect(validBrief.brief).toBe("edited");
+    expect(validBrief.briefText).toBe("Clinically verified patient complaints and vitals.");
+  });
   it("routes an unwell week-after-visit check-in to a nurse or doctor task", () => {
     const base = fresh();
     const result = careReducer(base, { type: "checkin", status: "unwell" });

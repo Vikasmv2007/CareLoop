@@ -76,6 +76,24 @@ public class PrescriptionService {
             }
         }
 
+        if (request.getItems() == null || request.getItems().isEmpty()) {
+            throw new BusinessRuleException("Prescription must contain at least one medication.");
+        }
+
+        String patientAllergies = patient.getAllergies() != null ? patient.getAllergies().toLowerCase() : "";
+        for (PrescriptionItemRequest itemReq : request.getItems()) {
+            if (itemReq.getDrug() == null || itemReq.getDrug().trim().isEmpty()) {
+                throw new BusinessRuleException("Prescription item drug name is required.");
+            }
+            String drugName = itemReq.getDrug().trim().toLowerCase();
+            boolean isPenicillinDrug = drugName.contains("amoxicillin") || drugName.contains("penicillin") || drugName.contains("ampicillin");
+            boolean hasPenicillinAllergy = patientAllergies.contains("penicillin") || patientAllergies.contains("amoxi");
+            if (isPenicillinDrug && hasPenicillinAllergy) {
+                auditService.log(doctorEmail, "DOCTOR", "PRESCRIPTION_ALLERGY_BLOCKED", "Safety event: Known severe allergy conflict detected and blocked", ipAddress);
+                throw new BusinessRuleException("Severe known allergy conflict: Patient has a recorded penicillin allergy. Prescription for " + itemReq.getDrug().trim() + " is blocked for clinical safety.");
+            }
+        }
+
         List<String> existingActiveDrugs = prescriptionRepository
                 .findByPatientIdAndStatus(patient.getId(), PrescriptionStatus.ACTIVE)
                 .stream()

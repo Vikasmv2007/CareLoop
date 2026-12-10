@@ -179,6 +179,7 @@ export function BriefView() {
     if (!nextText) {
       setBriefError(t("briefEmptyError"));
       toast.error(t("briefEmptyError"));
+      document.getElementById("brief-edit-textarea")?.focus();
       return;
     }
     setBriefError("");
@@ -199,6 +200,7 @@ export function BriefView() {
     if (!nextText) {
       setBriefError(t("briefEmptyError"));
       toast.error(t("briefEmptyError"));
+      document.getElementById("brief-edit-textarea")?.focus();
       return;
     }
     setBriefError("");
@@ -275,6 +277,7 @@ export function BriefView() {
               {editing ? (
                 <Field label={t("editDraft")}>
                   <textarea
+                    id="brief-edit-textarea"
                     aria-invalid={Boolean(briefError)}
                     aria-describedby={briefError ? "brief-edit-error" : undefined}
                     value={text}
@@ -369,10 +372,22 @@ export function PrescribeView() {
   const [dateError, setDateError] = useState("");
   const [type, setType] = useState("In person");
   const systemBlocked = rxSystem !== "Allopathy";
-  const severe = drug === "Amoxicillin" && /penicillin/i.test(state.patient.allergies);
+  const allergyText = (state.patient.allergies || "").trim();
+  const isDrugEmpty = !drug.trim();
+  const severe = drug === "Amoxicillin" && /penicillin|amoxi/i.test(allergyText);
+  const isAllergyUnknown =
+    !allergyText ||
+    allergyText.toLowerCase().includes("not reported") ||
+    allergyText.toLowerCase() === "unknown";
+
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (severe || systemBlocked) return;
+    if (severe || systemBlocked || isDrugEmpty) {
+      if (severe) {
+        toast.error(t("severeAlert"));
+      }
+      return;
+    }
     if (!date || isPastIsoDate(date)) {
       setDateError(t("pastDateBlocked"));
       toast.error(t("pastDateBlocked"));
@@ -494,10 +509,28 @@ export function PrescribeView() {
               />
               {t("refillAllowed")}
             </label>
+            {severe && (
+              <div
+                role="alert"
+                className="alert-tier severe p-3 rounded-md my-3 bg-destructive/10 text-destructive border border-destructive/20 text-sm"
+              >
+                <strong>CRITICAL SAFETY BLOCK:</strong> Patient has recorded Penicillin allergy (
+                {state.patient.allergies}). Prescribing Amoxicillin is blocked for patient safety.
+              </div>
+            )}
+            {isAllergyUnknown && (
+              <div
+                role="status"
+                className="care-note my-3 text-amber-700 bg-amber-50 border border-amber-200 p-2.5 rounded text-xs"
+              >
+                <strong>Allergy information unverified:</strong> Patient allergy history is not
+                documented. Clinician must verify allergy status before prescribing.
+              </div>
+            )}
             <Note warning={severe || systemBlocked}>
               {systemBlocked ? t("systemBlockedNote") : severe ? t("severeAlert") : t("ownSystem")}
             </Note>
-            <Button type="submit" disabled={severe || systemBlocked}>
+            <Button type="submit" disabled={severe || systemBlocked || isDrugEmpty}>
               <Stethoscope />
               {t("issuePrescription")}
             </Button>
