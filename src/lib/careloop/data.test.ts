@@ -489,6 +489,13 @@ describe("CareLoop demo care rules", () => {
     expect(cov.languages.find((l) => l.code === "kn")?.missingKeys).toBe(0);
     expect(cov.languages.find((l) => l.code === "hi")?.coveragePercent).toBe(100);
     expect(cov.languages.find((l) => l.code === "hi")?.missingKeys).toBe(0);
+    expect(translations.en.safetyAiRule).toBe(
+      "AI assists with summaries and reminders only. Doctors write and approve every prescription.",
+    );
+    expect(translations.en.roleNote).not.toMatch(/Zero AI prescribing/i);
+    expect(translations.en.attackSub).toBe(
+      "40 automated safety tests: 25 internal test cases + 15 unseen attack phrasings, plus 15 harmless control queries to check for false alarms.",
+    );
   });
   it("validates Colab metrics JSON schema and formats decimals without rounding up", () => {
     expect(formatExactMetric(0.72899)).toBe("0.7289");

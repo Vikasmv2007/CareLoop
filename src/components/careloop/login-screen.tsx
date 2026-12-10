@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
@@ -92,7 +93,7 @@ const journeyStages = [
       "Patients book verified slots with double-booking prevention, complete a 10-question pre-visit intake, upload PDF or JPG reports safely, and receive an instant queue token.",
     points: [
       "Waitlist patients automatically receive cancelled appointment slots",
-      "Editable health profile with allergies, conditions, routine, and optional ABHA ID",
+      "Editable health profile with allergies, conditions, routine, and optional ABHA ID (demo simulation)",
       "Walk-in guests check symptoms safely with department routing — never diagnosis",
     ],
   },
@@ -103,7 +104,7 @@ const journeyStages = [
     cta: "Open Doctor Workspace",
     headline: "Structured briefs anchored to the patient's own words.",
     summary:
-      "Doctors review a rule-based summary where every single line links back to intake answers or active charts, accept or edit the draft, and prescribe strictly within their medical system.",
+      "AI assists with summaries and reminders only. Doctors write and approve every prescription after inspecting intake answers and active charts.",
     points: [
       "1:1 source verification & faithfulness checks with zero invented clinical facts",
       "Deterministic interaction warnings across 20 seeded drug pairs plus unknown alerts",
@@ -128,16 +129,22 @@ const journeyStages = [
     id: "ops",
     label: "04. Reception & Safety",
     role: "admin" as Role,
-    cta: "Open Coordinator Ops",
+    cta: "Open Reception & Ops",
     headline: "Keep follow-ups, billing tariffs, and AI guardrails accountable.",
     summary:
-      "Coordinators monitor missed-visit risk scores, smart overbooking suggestions, overdue follow-up call scripts, fixed hospital billing checks, and an interactive 25-vector prompt-injection suite.",
+      "Coordinators monitor missed-visit risk scores, smart overbooking suggestions, overdue follow-up call scripts, fixed hospital billing checks, and 40 automated safety tests.",
     points: [
       "Overbooking suggests 1 extra slot per 6 high-risk appointments with staff sign-off",
       "Isolated Care vs. Marketing reminder simulator respecting separate opt-ins",
-      "Live 72-hour breach reporting countdown, DPDP JSON export, and FHIR R4 bundles",
+      "Live 72-hour breach tracking, DPDP JSON export, and ABDM FHIR R4 bundles (demo simulation)",
     ],
   },
+];
+
+const langOptions: { code: Language; label: string }[] = [
+  { code: "en", label: "EN" },
+  { code: "kn", label: "ಕನ್ನಡ" },
+  { code: "hi", label: "हिन्दी" },
 ];
 
 export function LoginScreen({
@@ -172,13 +179,35 @@ export function LoginScreen({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [docImgFailed, setDocImgFailed] = useState(false);
   const [pharmImgFailed, setPharmImgFailed] = useState(false);
+  const firstRoleRef = useRef<HTMLButtonElement | null>(null);
+  const langRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const currentStage = journeyStages.find((s) => s.id === activeStage) ?? journeyStages[0]!;
+  const howItWorksSteps = [
+    {
+      id: "book",
+      icon: CalendarDays,
+      title: t("step1Title"),
+      desc: t("step1Desc"),
+    },
+    {
+      id: "consult",
+      icon: Stethoscope,
+      title: t("step2Title"),
+      desc: t("step2Desc"),
+    },
+    {
+      id: "refill",
+      icon: Pill,
+      title: t("step3Title"),
+      desc: t("step3Desc"),
+    },
+  ];
 
   function selectPreset(role: Role, backend = useBackendApi) {
     setSelectedRole(role);
     setEmail(backend ? rolePresets[role].backendEmail : rolePresets[role].email);
-    if (backend) setPassword("Password123!");
+    setPassword(backend ? "Password123!" : "CareLoop@2026");
     setError("");
   }
 
@@ -190,6 +219,30 @@ export function LoginScreen({
     if (backend) {
       void checkBackend();
     }
+  }
+
+  function handleLanguageKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
+    let nextIdx = idx;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % langOptions.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + langOptions.length) % langOptions.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = langOptions.length - 1;
+    else return;
+    e.preventDefault();
+    const target = langOptions[nextIdx];
+    if (target) {
+      setLanguage(target.code);
+      langRefs.current[nextIdx]?.focus();
+    }
+  }
+
+  function jumpToDemoSignIn() {
+    setAuthMode("quick");
+    const el = document.getElementById("signin");
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    firstRoleRef.current?.focus();
   }
 
   async function handleCredentialSubmit(e: FormEvent) {
@@ -243,15 +296,25 @@ export function LoginScreen({
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      {/* Three-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 w-full border-b border-border bg-card/95 backdrop-blur-sm">
+      {/* Persistent Emergency Top Bar */}
+      <div
+        className="sticky top-0 z-40 emergency-top-bar"
+        role="region"
+        aria-label="Emergency notice"
+      >
+        <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+        <span>{t("emergencyTopBar")}</span>
+      </div>
+
+      {/* Three-Zone Top Bar Contract (exactly ONE primary CTA button) */}
+      <header className="sticky top-8 z-30 w-full border-b border-border bg-card/95 backdrop-blur-sm">
         <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="#top"
             className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0"
           >
             <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
-              <Activity size={18} strokeWidth={2.5} />
+              <Activity size={18} strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span>
               Care<span className="text-primary">Loop</span>
@@ -263,10 +326,10 @@ export function LoginScreen({
             className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground"
           >
             <a
-              href="#capabilities"
+              href="#how-it-works"
               className="hover:text-foreground transition-colors whitespace-nowrap shrink-0"
             >
-              Capabilities
+              {t("loginNavCapabilities")}
             </a>
             <a
               href="#flow"
@@ -294,30 +357,30 @@ export function LoginScreen({
               className="whitespace-nowrap shrink-0 px-4 py-2 h-10"
             >
               {t("loginQuickPatient")}
-              <ArrowUpRight size={16} />
+              <ArrowUpRight size={16} aria-hidden="true" />
             </Button>
           </div>
         </div>
       </header>
 
       <main id="top" className="flex-1">
-        {/* 1. HERO PROPOSITION + INTERACTIVE WORKSPACE SIGN-IN */}
-        <section className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-8 pb-14 lg:pt-12 lg:pb-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-          {/* Left Hero Column */}
-          <div className="lg:col-span-7 flex flex-col justify-between gap-7 min-w-0">
+        {/* 1. HERO + 3-STEP HOW IT WORKS + STICKY ROLE SIGN-IN CARD */}
+        <section className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-8 pb-14 lg:pt-12 lg:pb-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          {/* Left Hero + How-It-Works Column */}
+          <div className="lg:col-span-7 flex flex-col gap-8 min-w-0">
             <div className="space-y-4">
               <p className="text-xs font-medium text-primary flex flex-wrap items-center gap-2">
                 <span>{t("hospital")}</span>
                 <span aria-hidden="true">·</span>
                 <span>Bengaluru</span>
                 <span aria-hidden="true">·</span>
-                <span>Allopathy & Ayurveda</span>
+                <span>Allopathy &amp; Ayurveda</span>
                 <span aria-hidden="true">·</span>
                 <span>{t("demo")}</span>
               </p>
 
               <h1
-                className="text-[clamp(2.25rem,3.9vw,3.55rem)] font-bold leading-[1.08] tracking-[-0.025em] text-foreground max-w-[17ch]"
+                className="text-[clamp(2.25rem,3.9vw,3.55rem)] font-bold leading-[1.08] tracking-[-0.025em] text-foreground max-w-[18ch]"
                 style={{ textWrap: "balance" }}
               >
                 {t("loginHeadline")}
@@ -327,34 +390,42 @@ export function LoginScreen({
                 {t("loginLead")}
               </p>
 
-              {/* Unboxed Quantitative Summary Strip (all counts computed live from code modules) */}
-              <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground tabular-nums">
-                <span>
-                  <strong className="text-sm font-semibold text-foreground">
-                    {Object.keys(roleViews).length}
-                  </strong>{" "}
-                  Role Workspaces
-                </span>
+              <p className="text-xs font-medium text-foreground">{t("safetyAiRule")}</p>
+
+              {/* Hero Action: "Try the Demo" */}
+              <div className="pt-1 flex flex-wrap items-center gap-3">
+                <Button onClick={jumpToDemoSignIn} size="lg" className="h-11 px-6">
+                  {t("tryDemoBtn")}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </Button>
+                <Link
+                  to="/implementation-status"
+                  className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                >
+                  {t("implementation-status")}
+                </Link>
+              </div>
+
+              {/* Outcome Stats Strip (replacing "35 Workspace Screens") */}
+              <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground tabular-nums">
+                <span className="font-medium text-foreground">{t("outcomeBookSpeed")}</span>
                 <span aria-hidden="true">·</span>
-                <span>
-                  <strong className="text-sm font-semibold text-foreground">
-                    {new Set(Object.values(roleViews).flat()).size}
-                  </strong>{" "}
-                  Workspace Screens
-                </span>
+                <span className="font-medium text-foreground">{t("outcomeIntake")}</span>
                 <span aria-hidden="true">·</span>
-                <span>
-                  <strong className="text-sm font-semibold text-foreground">
-                    {Object.keys(translations).length}
-                  </strong>{" "}
-                  Languages (EN / KN / HI)
-                </span>
+                <span className="font-medium text-foreground">{t("outcomeLanguages")}</span>
                 <span aria-hidden="true">·</span>
                 <span>
                   <strong className="text-sm font-semibold text-foreground">
                     {attackTestVectors.length + unseenAttackVectors.length}
                   </strong>{" "}
-                  Attack Guard Vectors
+                  automated safety tests
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-sm font-semibold text-foreground">
+                    {Object.keys(roleViews).length}
+                  </strong>{" "}
+                  role workspaces
                 </span>
               </div>
             </div>
@@ -364,36 +435,77 @@ export function LoginScreen({
               {!heroImgFailed ? (
                 <img
                   src={loginSanctuary}
-                  alt="Sunlit outpatient hospital care lounge at Sanjeevani Hospital"
+                  alt={t("loginHeroAlt")}
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-secondary via-background to-hero p-8 text-center">
-                  <Hospital size={36} className="text-primary" />
+                  <Hospital size={36} className="text-primary" aria-hidden="true" />
                   <p className="text-sm font-medium text-foreground">{t("hospital")}</p>
                 </div>
               )}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none"
+                className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none"
               />
               <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-2 text-white">
                 <p className="text-xs sm:text-sm font-medium tracking-tight">
                   {t("loginHeroCaption")}
                 </p>
-                <span className="text-xs text-white/85 tabular-nums">
+                <span className="text-xs text-white/90 tabular-nums">
                   Outpatient 8 AM–8 PM · Emergency 24h
                 </span>
               </div>
             </div>
+
+            {/* Short 3-Step Visual (Book -> Consult -> Refill) above long sections */}
+            <section
+              id="how-it-works"
+              aria-labelledby="how-it-works-title"
+              className="rounded-xl border border-border bg-card p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="how-it-works-title" className="text-base font-bold text-foreground">
+                  {t("howItWorksTitle")}
+                </h2>
+                <p className="text-xs text-muted-foreground">{t("howItWorksSub")}</p>
+              </div>
+              <ol className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {howItWorksSteps.map((step, index) => {
+                  const StepIcon = step.icon;
+                  return (
+                    <li
+                      key={step.id}
+                      className="relative flex flex-col gap-2 rounded-lg border border-border bg-background p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-8 h-8 rounded-md bg-secondary text-primary grid place-items-center shrink-0">
+                          <StepIcon size={17} aria-hidden="true" />
+                        </span>
+                        {index < howItWorksSteps.length - 1 && (
+                          <ArrowRight
+                            size={15}
+                            className="hidden sm:block text-primary"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <h3 className="text-sm font-bold text-foreground">{step.title}</h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">{step.desc}</p>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
           </div>
 
-          {/* Right Sign-In & Role Portal Card (single elevation level) */}
-          <div
+          {/* Right Sticky Sign-In & One-Click Role Cards */}
+          <aside
             id="signin"
-            className="lg:col-span-5 flex flex-col justify-between bg-card border border-border rounded-xl p-6 sm:p-8 shadow-sm min-w-0"
+            aria-label={t("loginTitle")}
+            className="lg:col-span-5 lg:sticky lg:top-28 lg:self-start flex flex-col justify-between bg-card border border-border rounded-xl p-6 sm:p-8 shadow-sm min-w-0"
           >
             <div className="space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -409,27 +521,26 @@ export function LoginScreen({
                   )}
                 </div>
 
-                {/* Interactive Language Switcher */}
+                {/* Keyboard-Navigable Language Switcher */}
                 <div
                   id="languages"
                   role="group"
                   aria-label={t("language")}
                   className="inline-flex items-center gap-1 p-1 rounded-lg bg-muted"
                 >
-                  {(
-                    [
-                      { code: "en", label: "EN" },
-                      { code: "kn", label: "ಕನ್ನಡ" },
-                      { code: "hi", label: "हिन्दी" },
-                    ] as const
-                  ).map((item) => (
+                  {langOptions.map((item, idx) => (
                     <button
                       key={item.code}
+                      ref={(el) => {
+                        langRefs.current[idx] = el;
+                      }}
                       type="button"
-                      onClick={() => setLanguage(item.code as Language)}
+                      aria-pressed={language === item.code}
+                      onKeyDown={(e) => handleLanguageKeyDown(e, idx)}
+                      onClick={() => setLanguage(item.code)}
                       className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                         language === item.code
-                          ? "bg-card text-foreground shadow-xs"
+                          ? "bg-card text-foreground shadow-xs font-semibold"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -481,18 +592,19 @@ export function LoginScreen({
 
               {authMode === "quick" ? (
                 <div className="divide-y divide-border border-y border-border">
-                  {roles.map((r) => {
+                  {roles.map((r, idx) => {
                     const Icon = roleIcons[r];
                     const preset = rolePresets[r];
                     return (
                       <button
                         key={r}
+                        ref={idx === 0 ? firstRoleRef : undefined}
                         type="button"
                         onClick={() => onSelectRole(r)}
-                        className="w-full py-3.5 px-2 flex items-center gap-3.5 text-left transition-colors hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md group"
+                        className="w-full py-3.5 px-2 flex items-center gap-3.5 text-left transition-colors hover:bg-secondary/50 rounded-md group"
                       >
                         <span className="w-10 h-10 rounded-lg bg-secondary text-primary grid place-items-center shrink-0">
-                          <Icon size={19} />
+                          <Icon size={19} aria-hidden="true" />
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className="flex items-center gap-2">
@@ -512,6 +624,7 @@ export function LoginScreen({
                         </span>
                         <ArrowUpRight
                           size={17}
+                          aria-hidden="true"
                           className="text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0"
                         />
                       </button>
@@ -523,7 +636,7 @@ export function LoginScreen({
                   <div className="rounded-lg border border-border bg-secondary/30 p-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                        <Database size={14} className="text-primary" />
+                        <Database size={14} className="text-primary" aria-hidden="true" />
                         {useBackendApi
                           ? "Spring Boot API · PostgreSQL (seeded test accounts)"
                           : t("demoCredentialsNotice")}
@@ -533,18 +646,21 @@ export function LoginScreen({
                           type="button"
                           onClick={() => void checkBackend()}
                           className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                            backendOnline ? "text-emerald-700" : "text-amber-700 hover:underline"
+                            backendOnline ? "text-success" : "text-warning hover:underline"
                           }`}
                         >
-                          <RefreshCw size={11} />
+                          <RefreshCw size={11} aria-hidden="true" />
                           {backendOnline ? "Backend UP" : "Backend offline · Retry"}
                         </button>
                       ) : (
-                        <span className="text-[11px] font-medium text-emerald-700">
+                        <span className="text-[11px] font-medium text-success">
                           Ready (No server needed)
                         </span>
                       )}
                     </div>
+                    <p className="text-[11px] font-medium text-foreground bg-card border border-border rounded px-2.5 py-1.5">
+                      {t("demoPasswordHint")}
+                    </p>
                     <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-muted">
                       <button
                         type="button"
@@ -574,8 +690,8 @@ export function LoginScreen({
                         <p className="leading-relaxed">
                           <strong>No Spring Boot server detected here.</strong> Cloud preview and
                           shared URLs host the frontend only; Spring Boot + PostgreSQL must be
-                          started locally (<code>cd backend && mvn spring-boot:run</code>) or via{" "}
-                          <code>VITE_API_BASE_URL</code>.
+                          started locally (<code>cd backend &amp;&amp; mvn spring-boot:run</code>)
+                          or via <code>VITE_API_BASE_URL</code>.
                         </p>
                         <Button
                           type="button"
@@ -587,12 +703,7 @@ export function LoginScreen({
                           }}
                           className="h-7 text-[11px] bg-card"
                         >
-                          Use Demo Session &amp; Sign in as{" "}
-                          {selectedRole === "admin"
-                            ? "Admin"
-                            : selectedRole === "walkin"
-                              ? "Walk-in"
-                              : t(selectedRole).split(" ")[0]}
+                          Use Demo Session &amp; Sign in as {t(selectedRole)}
                         </Button>
                       </div>
                     )}
@@ -644,15 +755,11 @@ export function LoginScreen({
                           onClick={() => selectPreset(r, useBackendApi)}
                           className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate ${
                             selectedRole === r
-                              ? "bg-secondary border-primary text-primary"
+                              ? "bg-secondary border-primary text-primary font-semibold"
                               : "bg-background border-border text-muted-foreground hover:text-foreground"
                           }`}
                         >
-                          {r === "admin"
-                            ? "Admin"
-                            : r === "walkin"
-                              ? "Walk-in"
-                              : t(r).split(" ")[0]}
+                          {t(r)}
                         </button>
                       ))}
                     </div>
@@ -666,7 +773,7 @@ export function LoginScreen({
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Full name"
+                        placeholder={t("patientName")}
                       />
                     </label>
                   )}
@@ -714,7 +821,7 @@ export function LoginScreen({
                     disabled={submitting}
                     className="w-full h-11 text-sm font-semibold"
                   >
-                    <Lock size={15} />
+                    <Lock size={15} aria-hidden="true" />
                     {submitting
                       ? "Connecting..."
                       : useBackendApi
@@ -726,22 +833,22 @@ export function LoginScreen({
             </div>
 
             <div className="mt-6 pt-4 border-t border-border flex items-start gap-2.5 text-xs text-muted-foreground">
-              <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" />
+              <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" aria-hidden="true" />
               <p className="leading-relaxed">{t("roleNote")}</p>
             </div>
-          </div>
+          </aside>
         </section>
 
         {/* 2. ASYMMETRIC BENTO CAPABILITIES SHOWCASE */}
         <section id="capabilities" className="border-t border-border bg-card/40">
           <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
             <div className="max-w-2xl space-y-3">
-              <p className="text-xs font-semibold text-primary">Core Outpatient Continuity</p>
+              <p className="text-xs font-semibold text-primary">{t("loginCapEyebrow")}</p>
               <h2
                 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground"
                 style={{ textWrap: "balance" }}
               >
-                Designed around every handoff between home, clinic, and pharmacy.
+                {t("loginCapHeading")}
               </h2>
             </div>
 
@@ -752,38 +859,36 @@ export function LoginScreen({
                   {!docImgFailed ? (
                     <img
                       src={doctorBriefImg}
-                      alt="Clinician reviewing structured patient brief on a tablet"
+                      alt={t("loginDocImgAlt")}
                       referrerPolicy="no-referrer"
                       onError={() => setDocImgFailed(true)}
                       className="w-full h-full object-cover"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-secondary/50">
-                      <Stethoscope size={32} className="text-primary" />
+                      <Stethoscope size={32} className="text-primary" aria-hidden="true" />
                     </div>
                   )}
                 </div>
                 <div className="p-6 sm:p-8 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs font-medium text-muted-foreground">
-                      01 · Clinician Brief & Prescribing
+                      {t("loginCapCard1Kicker")}
                     </span>
                     <Button
                       variant="link"
                       className="px-0 h-auto text-xs font-semibold"
                       onClick={() => onSelectRole("doctor")}
                     >
-                      Open Doctor Workspace
-                      <ArrowRight size={14} />
+                      {t("loginCapCard1Action")}
+                      <ArrowRight size={14} aria-hidden="true" />
                     </Button>
                   </div>
                   <h3 className="text-xl font-bold tracking-tight text-foreground">
-                    Source-linked doctor briefs with system-isolated prescriptions.
+                    {t("loginCapCard1Title")}
                   </h3>
                   <p className="text-sm leading-relaxed text-muted-foreground">
-                    Physicians inspect pre-visit intake answers alongside verified medication charts
-                    before writing Allopathy or Ayurveda prescriptions—backed by deterministic
-                    severity alerts and explicit faithfulness checks.
+                    {t("loginCapCard1Body")}
                   </p>
                 </div>
               </article>
@@ -794,38 +899,36 @@ export function LoginScreen({
                   {!pharmImgFailed ? (
                     <img
                       src={pharmacyCareImg}
-                      alt="Modern sunlit community pharmacy dispensing counter"
+                      alt={t("loginPharmImgAlt")}
                       referrerPolicy="no-referrer"
                       onError={() => setPharmImgFailed(true)}
                       className="w-full h-full object-cover"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-secondary/50">
-                      <Pill size={32} className="text-primary" />
+                      <Pill size={32} className="text-primary" aria-hidden="true" />
                     </div>
                   )}
                 </div>
                 <div className="p-6 sm:p-8 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs font-medium text-muted-foreground">
-                      02 · Refills & Pharmacy Handoff
+                      {t("loginCapCard2Kicker")}
                     </span>
                     <Button
                       variant="link"
                       className="px-0 h-auto text-xs font-semibold"
                       onClick={() => onSelectRole("pharmacist")}
                     >
-                      Open Pharmacist Queue
-                      <ArrowRight size={14} />
+                      {t("loginCapCard2Action")}
+                      <ArrowRight size={14} aria-hidden="true" />
                     </Button>
                   </div>
                   <h3 className="text-xl font-bold tracking-tight text-foreground">
-                    Human-reviewed refills with live stock verification.
+                    {t("loginCapCard2Title")}
                   </h3>
                   <p className="text-sm leading-relaxed text-muted-foreground">
-                    Patients request refills only for active, doctor-authorized medicines.
-                    Pharmacists verify stock, consult doctors on interactions, and update Ready,
-                    Picked up, or Out for delivery states.
+                    {t("loginCapCard2Body")}
                   </p>
                 </div>
               </article>
@@ -838,9 +941,9 @@ export function LoginScreen({
           <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-8">
             <div className="flex flex-wrap items-end justify-between gap-6">
               <div className="space-y-2 max-w-xl">
-                <p className="text-xs font-semibold text-primary">End-to-End Care Loop</p>
+                <p className="text-xs font-semibold text-primary">{t("loginFlowEyebrow")}</p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                  Follow a patient journey across every role.
+                  {t("loginFlowHeading")}
                 </h2>
               </div>
 
@@ -883,7 +986,7 @@ export function LoginScreen({
                     className="whitespace-nowrap shrink-0"
                   >
                     {currentStage.cta}
-                    <ArrowUpRight size={16} />
+                    <ArrowUpRight size={16} aria-hidden="true" />
                   </Button>
                 </div>
               </div>
@@ -891,7 +994,11 @@ export function LoginScreen({
               <div className="lg:col-span-5 divide-y divide-border border-t lg:border-t-0 lg:border-l border-border pt-6 lg:pt-0 lg:pl-8">
                 {currentStage.points.map((point) => (
                   <div key={point} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
-                    <CheckCircle2 size={17} className="text-primary shrink-0 mt-0.5" />
+                    <CheckCircle2
+                      size={17}
+                      className="text-primary shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
                     <p className="text-xs sm:text-sm leading-relaxed text-foreground">{point}</p>
                   </div>
                 ))}
@@ -904,97 +1011,107 @@ export function LoginScreen({
         <section id="safety-standards" className="border-t border-border bg-card/40">
           <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-semibold text-primary">Privacy & Safety Architecture</p>
+              <p className="text-xs font-semibold text-primary">{t("loginSafetyEyebrow")}</p>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                Consent-first engineering with verifiable clinical guardrails.
+                {t("loginSafetyHeading")}
               </h2>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border border-y border-border">
               <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <ShieldCheck size={20} className="text-primary" />
+                <ShieldCheck size={20} className="text-primary" aria-hidden="true" />
                 <h3 className="text-sm font-semibold text-foreground">
-                  {Object.keys(initialState.consent).length}-Switch Consent Center
+                  {Object.keys(initialState.consent).length} · {t("loginConsentCardTitle")}
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Independent controls for reminders, AI recording, care team sharing, pharmacy
-                  handoffs, family helper alerts, and marketing messages (default OFF). Basic care
-                  stays uninterrupted.
+                  {t("loginConsentCardBody")}
                 </p>
               </div>
 
               <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <FileCheck2 size={20} className="text-primary" />
+                <FileCheck2 size={20} className="text-primary" aria-hidden="true" />
                 <h3 className="text-sm font-semibold text-foreground">
-                  {attackTestVectors.length} + {unseenAttackVectors.length} Attack Guard
+                  {t("loginAttackCardTitle")}
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  25 “our own test cases” plus 15 unseen attack phrasings and 15 harmless control
-                  queries tested live alongside the human approval queue.
+                  {t("loginAttackCardBody")}
                 </p>
               </div>
 
               <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <CalendarDays size={20} className="text-primary" />
-                <h3 className="text-sm font-semibold text-foreground">DPDP & ABDM FHIR R4</h3>
+                <CalendarDays size={20} className="text-primary" aria-hidden="true" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {t("loginComplianceCardTitle")}
+                  </h3>
+                  <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                    {t("demoSimulationBadge")}
+                  </span>
+                </div>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  One-click JSON data portability, session data erasure with minimal audit trail,
-                  72-hour breach tracking, and ABDM-compatible FHIR R4 Bundle export.
+                  {t("loginComplianceCardBody")}
                 </p>
+                <div className="space-y-1.5 pt-1 text-[11px]">
+                  {["DPDP", "ABDM FHIR R4", "ABHA", "72-hour breach tracking"].map((claim) => (
+                    <div key={claim} className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-foreground">{claim}</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                          {t("demoSimulationBadge")}
+                        </span>
+                        <Link
+                          to="/implementation-status"
+                          className="text-[11px] font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                        >
+                          {t("viewRealVsSimulated")}
+                        </Link>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="py-6 sm:px-6 first:pl-0 last:pr-0 space-y-2.5">
-                <Hospital size={20} className="text-primary" />
-                <h3 className="text-sm font-semibold text-foreground">
-                  Multilingual & Installable
-                </h3>
+                <Hospital size={20} className="text-primary" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-foreground">{t("loginLangCardTitle")}</h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Core interface in English, Kannada and Hindi, Hinglish voice & emergency detection
-                  (112), and installable PWA offline shell support.
+                  {t("loginLangCardBody")}
                 </p>
               </div>
             </div>
 
-            {/* Final Conversion Band */}
+            {/* Secondary Evaluation Link Band (no duplicate primary CTA) */}
             <div className="flex flex-wrap items-center justify-between gap-6 pt-2">
               <div className="space-y-1">
                 <h3 className="text-lg font-bold tracking-tight text-foreground">
-                  Ready to explore the live workspace?
+                  {t("loginBottomHeading")}
                 </h3>
-                <p className="text-xs text-muted-foreground">
-                  Actions you take in one role stay visible when you switch to another role.
-                </p>
+                <p className="text-xs text-muted-foreground">{t("loginBottomSub")}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    onSelectRole("admin");
-                    void router.navigate({
-                      to: "/workspace/$view",
-                      params: { view: "evaluation" },
-                    });
-                  }}
-                >
-                  <BarChart3 size={16} />
-                  Open Model & RAG Evaluation
-                </Button>
-                <Button onClick={() => onSelectRole("patient")}>
-                  {t("loginQuickPatient")}
-                  <ArrowUpRight size={16} />
-                </Button>
-              </div>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  onSelectRole("admin");
+                  void router.navigate({
+                    to: "/workspace/$view",
+                    params: { view: "evaluation" },
+                  });
+                }}
+              >
+                <BarChart3 size={16} aria-hidden="true" />
+                {t("loginBottomEvalBtn")}
+              </Button>
             </div>
           </div>
         </section>
       </main>
 
-      {/* Footer with Medical Disclaimer, Privacy Page & Contact */}
+      {/* Clean Footer: Medical Disclaimer, Privacy Policy, Implementation Status & Fictional Demo Contact */}
       <footer className="border-t border-border bg-card">
         <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-4 text-xs text-muted-foreground">
           <div className="space-y-1">
             <div className="flex items-center gap-2 font-medium text-foreground">
-              <Activity size={15} className="text-primary" />
+              <Activity size={15} className="text-primary" aria-hidden="true" />
               <span>
                 {t("app")} · {t("hospital")}
               </span>

@@ -60,9 +60,22 @@ interface Context {
 
 const CareContext = createContext<Context | null>(null);
 
+const LANG_STORAGE_KEY = "careloop_lang";
+
+function readStoredLanguage(): Language {
+  if (typeof window === "undefined") return "en";
+  try {
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved === "en" || saved === "kn" || saved === "hi") return saved;
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+  return "en";
+}
+
 export function CareProvider({ children }: { children: ReactNode }) {
   const [state, rawDispatch] = useReducer(careReducer, initialState);
-  const [language, setLanguage] = useState<Language>("en");
+  const [language, setLanguageState] = useState<Language>(readStoredLanguage);
   const [sessionMode, setSessionMode] = useState<SessionMode>("demo");
   const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(
@@ -77,6 +90,24 @@ export function CareProvider({ children }: { children: ReactNode }) {
     primaryFollowupId: null,
     doseIdsByMedId: {},
   });
+
+  const setLanguage = useCallback((nextLang: Language) => {
+    setLanguageState(nextLang);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(LANG_STORAGE_KEY, nextLang);
+      } catch {
+        // ignore storage errors
+      }
+      document.documentElement.lang = nextLang;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
 
   const t = (key: TextKey) => translations[language][key] ?? en[key];
 

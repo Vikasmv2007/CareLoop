@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   CalendarDays,
   FileText,
@@ -426,7 +427,13 @@ export function IntakeView() {
                   for (const file of files) {
                     const check = validateUploadFile(file, "report");
                     if (check.valid) validNames.push(file.name);
-                    else errors.push(check.reason);
+                    else {
+                      errors.push(
+                        /under 5 MB/i.test(check.reason)
+                          ? t("fileTooLargeToast")
+                          : t("invalidFileTypeToast"),
+                      );
+                    }
                   }
                   if (errors.length > 0) {
                     setUploadError(errors[0]!);
@@ -534,8 +541,17 @@ export function ProfileView() {
               />
             </Field>
           </div>
-          <div className="form-actions">
+          <div className="form-actions items-center">
             <Button type="submit">{t("save")}</Button>
+            <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+              ABHA · {t("demoSimulationBadge")}
+            </span>
+            <Link
+              to="/implementation-status"
+              className="text-xs font-medium text-primary underline underline-offset-4"
+            >
+              {t("viewRealVsSimulated")}
+            </Link>
           </div>
         </form>
       </Section>
@@ -681,9 +697,12 @@ export function PrescriptionsView() {
                   }
                   const check = validateUploadFile(file, "photo");
                   if (!check.valid) {
+                    const msg = /under 5 MB/i.test(check.reason)
+                      ? t("fileTooLargeToast")
+                      : t("invalidFileTypeToast");
                     setPhoto("");
-                    setPhotoError(check.reason);
-                    toast.error(check.reason);
+                    setPhotoError(msg);
+                    toast.error(msg);
                     e.target.value = "";
                     return;
                   }
@@ -1153,7 +1172,7 @@ export function PrivacyView() {
         <div className="privacy-card">
           <h3>{t("exportData")}</h3>
           <p>{t("exportNote")}</p>
-          <div className="row-actions">
+          <div className="row-actions items-center">
             <Button variant="outline" onClick={exportData}>
               <Download />
               {t("download")}
@@ -1162,6 +1181,15 @@ export function PrivacyView() {
               <Download />
               {t("downloadFhir")}
             </Button>
+            <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+              DPDP &amp; ABDM FHIR R4 · {t("demoSimulationBadge")}
+            </span>
+            <Link
+              to="/implementation-status"
+              className="text-xs font-medium text-primary underline underline-offset-4"
+            >
+              {t("viewRealVsSimulated")}
+            </Link>
           </div>
         </div>
         <div className="privacy-card">
@@ -1470,7 +1498,7 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
       )}
 
       <Note>
-        {t("humanHelp")}: {state.patient.phone || "+91 80 4000 1200"}
+        {t("humanHelp")}: {state.patient.phone || "+91 80 0000 0100 (demo)"}
       </Note>
     </>
   );

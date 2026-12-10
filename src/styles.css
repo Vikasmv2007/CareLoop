@@ -172,29 +172,29 @@
 :root {
   --radius: 0.5rem;
   --background: oklch(0.982 0.004 170);
-  --foreground: oklch(0.29 0.027 190);
+  --foreground: oklch(0.24 0.027 190);
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.51 0.098 180);
-  --primary-foreground: oklch(1 0 0);
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
   --secondary: oklch(0.95 0.026 174);
-  --secondary-foreground: var(--primary);
-  --muted: oklch(0.965 0.008 180);
-  --muted-foreground: oklch(0.55 0.018 190);
+  --secondary-foreground: #0f766e;
+  --muted: oklch(0.96 0.008 180);
+  --muted-foreground: oklch(0.41 0.022 190);
   --accent: oklch(0.947 0.024 175);
-  --accent-foreground: var(--primary);
-  --border: oklch(0.921 0.012 180);
-  --input: oklch(0.89 0.013 180);
-  --ring: oklch(0.61 0.1 179);
-  --destructive: oklch(0.56 0.17 25);
-  --destructive-foreground: var(--primary-foreground);
-  --success: oklch(0.5 0.105 162);
+  --accent-foreground: #0f766e;
+  --border: oklch(0.89 0.012 180);
+  --input: oklch(0.84 0.013 180);
+  --ring: #0f766e;
+  --destructive: oklch(0.48 0.18 25);
+  --destructive-foreground: #ffffff;
+  --success: oklch(0.43 0.105 162);
   --success-soft: oklch(0.958 0.03 161);
-  --warning: oklch(0.55 0.115 68);
+  --warning: oklch(0.44 0.12 58);
   --warning-soft: oklch(0.966 0.036 83);
-  --info: oklch(0.51 0.1 238);
+  --info: oklch(0.44 0.11 238);
   --info-soft: oklch(0.953 0.026 230);
   --peach: oklch(0.955 0.033 44);
   --lilac: oklch(0.95 0.025 310);
@@ -218,6 +218,17 @@
   select,
   textarea {
     -webkit-tap-highlight-color: transparent;
+  }
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible,
+  [role="switch"]:focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 2px;
   }
   button {
     font-family: inherit;
@@ -510,12 +521,13 @@
   color: var(--muted-foreground);
 }
 .language-select select {
-  border: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
   background: transparent;
   font-size: 12px;
   color: var(--foreground);
-  max-width: 100px;
-  outline: none;
+  max-width: 112px;
+  padding: 2px 4px;
 }
 .notification-button {
   position: relative;
@@ -534,6 +546,19 @@
 .header-avatar {
   padding: 0;
   gap: 8px;
+}
+.emergency-top-bar {
+  background: #881337;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 16px;
+  text-align: center;
 }
 .demo-banner {
   background: var(--secondary);

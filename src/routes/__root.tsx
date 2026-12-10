@@ -130,7 +130,7 @@ const HOSPITAL_JSON_LD = {
   name: "Sanjeevani Hospital — CareLoop Demo",
   description:
     "Hospital care-continuity workspace uniting pre-visit intake, prescriptions, adherence tracking, refills, and consent controls. Demo with fictional records.",
-  telephone: "+91-80-4000-1200",
+  telephone: "+91-80-0000-0100",
   email: "support@careloop.demo",
   medicalSpecialty: ["GeneralMedicine", "Cardiology", "Ayurveda"],
   address: {

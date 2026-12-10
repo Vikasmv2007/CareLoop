@@ -33,6 +33,7 @@ import {
   Globe2,
   BarChart3,
   RotateCcw,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -176,7 +177,7 @@ export function CareShell({ children }: { children: ReactNode }) {
           message: "Session timed out after 15 minutes of inactivity",
         });
         void signOutSession().then(() => router.navigate({ to: "/" }));
-        toast.info("Session timed out due to inactivity");
+        toast.info(t("sessionTimeoutToast"));
       }, IDLE_TIMEOUT_MS);
     };
     resetTimer();
@@ -255,7 +256,7 @@ export function CareShell({ children }: { children: ReactNode }) {
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground"
       >
-        Skip to content
+        {t("skipToContent")}
       </a>
       {mobile && <div className="sidebar-scrim" onClick={() => setMobile(false)} />}
       <aside className={`app-sidebar ${mobile ? "mobile-open" : ""}`}>
@@ -367,6 +368,10 @@ export function CareShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <div className="app-main">
+        <div className="emergency-top-bar" role="region" aria-label="Emergency notice">
+          <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+          <span>{t("emergencyTopBar")}</span>
+        </div>
         <header className="app-header">
           <div className="header-left">
             <Button

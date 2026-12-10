@@ -327,12 +327,48 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByText(/Emergency-care warning shown/i)).toBeInTheDocument();
   });
 
-  it("Step 4 & 5: Landing computed counts, Core interface wording, disclaimer footer, demo credentials notice, and RouteTree", async () => {
+  it("Step 4 & 5 + Website Updates: Emergency bar, single header CTA, outcome stats, 3-step How It Works, AI safety rule, Demo simulation badges, sticky login & keyboard lang persistence", async () => {
+    window.localStorage.removeItem("careloop_lang");
     await renderWithRouter(null, "overview", { renderLogin: true });
+
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       /Hospital care that stays with you/i,
     );
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByText(/Emergency\? Call 112 · Sanjeevani Hospital 24h Emergency\./i),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Enter Patient Portal/i })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Try the Demo/i })).toBeInTheDocument();
+
+    // Outcome stats replace "35 Workspace Screens"
+    expect(screen.getByText(/Book in under 2 minutes/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/10-question intake/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/3 languages/i)).toBeInTheDocument();
+    expect(screen.queryByText(/35 Workspace Screens/i)).not.toBeInTheDocument();
+
+    // 3-step How CareLoop works visual
+    expect(screen.getByText("01. Book")).toBeInTheDocument();
+    expect(screen.getByText("02. Consult")).toBeInTheDocument();
+    expect(screen.getByText("03. Refill")).toBeInTheDocument();
+
+    // Unified AI safety message & Attack Guard rewrite
+    expect(
+      screen.getAllByText(
+        /AI assists with summaries and reminders only\. Doctors write and approve every prescription\./i,
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/Zero AI prescribing/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /40 automated safety tests: 25 internal test cases \+ 15 unseen attack phrasings, plus 15 harmless control queries to check for false alarms\./i,
+      ),
+    ).toBeInTheDocument();
+
+    // Compliance Demo simulation badges & fictional contact details
+    expect(screen.getAllByText("Demo simulation").length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByText(/Demo contact \(fictional\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+91 80 0000 0100 \(demo\)/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Demo only, not medical advice\. In an emergency call 112/i),
     ).toBeInTheDocument();
@@ -343,12 +379,30 @@ describe("CareLoop UI end-to-end audit flows", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(`${Object.keys(roleViews).length}`)).toBeInTheDocument();
 
-    // Credentials tab displays demo disclaimer
+    // Every image has descriptive non-empty alt text
+    for (const img of screen.getAllByRole("img")) {
+      expect(img).toHaveAttribute("alt");
+      expect((img.getAttribute("alt") ?? "").trim().length).toBeGreaterThan(5);
+    }
+
+    // One-click role cards + keyboard-accessible language switcher persisting to localStorage
+    expect(screen.getByRole("button", { name: /^Reception/i })).toBeInTheDocument();
+    const enBtn = screen.getByRole("button", { name: "EN" });
+    fireEvent.keyDown(enBtn, { key: "ArrowRight" });
+    expect(window.localStorage.getItem("careloop_lang")).toBe("kn");
+    expect(screen.getByRole("button", { name: "ಕನ್ನಡ" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(screen.getByRole("button", { name: "ಕನ್ನಡ" }), { key: "ArrowRight" });
+    expect(window.localStorage.getItem("careloop_lang")).toBe("hi");
+    fireEvent.keyDown(screen.getByRole("button", { name: "हिन्दी" }), { key: "ArrowRight" });
+    expect(window.localStorage.getItem("careloop_lang")).toBe("en");
+
+    // Credentials tab displays demo disclaimer and demo password hint
     fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
     expect(screen.getByText(/Demo credentials only/i)).toBeInTheDocument();
+    expect(screen.getByText(/Demo password: CareLoop@2026/i)).toBeInTheDocument();
 
     // Sign in via LoginScreen CTA then test Flow 5 & 6: Consent 6 switches, Recording consent & Doctor brief
-    fireEvent.click(screen.getAllByRole("button", { name: /Enter Patient Portal/i })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: /Enter Patient Portal/i }));
     fireEvent.click(screen.getByText("view-followup"));
     expect(screen.getByText(/Automated 7-day check-in message/i)).toBeInTheDocument();
     expect(
@@ -373,7 +427,7 @@ describe("CareLoop UI end-to-end audit flows", () => {
     fireEvent.click(screen.getByText("view-cross-system"));
     expect(screen.getByText(/Ashwagandha/i)).toBeInTheDocument();
 
-    // RouteTree resolves /, /privacy, and rootRouteId (404 notFoundComponent) on unknown paths
+    // RouteTree resolves /, /privacy, /implementation-status, and rootRouteId (404 notFoundComponent) on unknown paths
     const router = createRouter({
       routeTree,
       history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -388,6 +442,43 @@ describe("CareLoop UI end-to-end audit flows", () => {
     const unknownMatches = router.matchRoutes("/unknown-xyz-page");
     expect(unknownMatches.at(-1)?.routeId).toBe(rootRouteId);
     expect(IDLE_TIMEOUT_MS).toBe(15 * 60 * 1000);
+  });
+
+  it("Renders real Privacy Policy & Implementation Status pages with Back to CareLoop link and cross-page language persistence", async () => {
+    window.localStorage.setItem("careloop_lang", "kn");
+
+    const privacyRouter = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/privacy"] }),
+      context: { queryClient: new QueryClient() },
+    });
+    await privacyRouter.load();
+    render(<RouterProvider router={privacyRouter} />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /ಗೌಪ್ಯತಾ ನೀತಿ/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /CareLoop ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ/i })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    cleanup();
+
+    window.localStorage.setItem("careloop_lang", "hi");
+    const implRouter = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/implementation-status"] }),
+      context: { queryClient: new QueryClient() },
+    });
+    await implRouter.load();
+    render(<RouterProvider router={implRouter} />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /कार्यान्वयन स्थिति/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /CareLoop मुख्य पृष्ठ पर लौटें/i })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    window.localStorage.removeItem("careloop_lang");
   });
 
   it("Flow 9 & Step 6: Assistant doc+passage citations, 30-question run sheet, Implementation status filters, and EN/KN/HI coverage", async () => {

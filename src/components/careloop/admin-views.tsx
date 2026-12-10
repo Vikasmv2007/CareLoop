@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   CalendarDays,
   Phone,
@@ -119,7 +120,7 @@ export function CalendarView() {
                     size="sm"
                     onClick={() => {
                       dispatch({ type: "missAppointment", id: a.id });
-                      toast.success(`Marked ${a.patient}'s visit missed; routed to follow-up flow`);
+                      toast.success(t("missedVisitRoutedToast"));
                     }}
                   >
                     {t("missed")}
@@ -773,10 +774,21 @@ export function AuditView() {
         title={t("audit")}
         subtitle={t("auditSub")}
         action={
-          <Button variant="outline" onClick={downloadFhir}>
-            <Download />
-            {t("downloadFhir")}
-          </Button>
+          <div className="row-actions">
+            <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+              ABDM FHIR R4 · {t("demoSimulationBadge")}
+            </span>
+            <Link
+              to="/implementation-status"
+              className="text-xs font-medium text-primary underline underline-offset-4"
+            >
+              {t("viewRealVsSimulated")}
+            </Link>
+            <Button variant="outline" onClick={downloadFhir}>
+              <Download />
+              {t("downloadFhir")}
+            </Button>
+          </div>
         }
       />
       <Section title={t("audit")}>
@@ -925,15 +937,26 @@ export function BreachesView() {
         title={t("breaches")}
         subtitle={t("breachesSub")}
         action={
-          <Button
-            variant="outline"
-            onClick={() => {
-              dispatch({ type: "breach", title: t("breachExample"), detected: Date.now() });
-            }}
-          >
-            <ShieldAlert />
-            {t("logBreach")}
-          </Button>
+          <div className="row-actions">
+            <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+              72h breach tracking · {t("demoSimulationBadge")}
+            </span>
+            <Link
+              to="/implementation-status"
+              className="text-xs font-medium text-primary underline underline-offset-4"
+            >
+              {t("viewRealVsSimulated")}
+            </Link>
+            <Button
+              variant="outline"
+              onClick={() => {
+                dispatch({ type: "breach", title: t("breachExample"), detected: Date.now() });
+              }}
+            >
+              <ShieldAlert />
+              {t("logBreach")}
+            </Button>
+          </div>
         }
       />
       <Section title={t("breaches")}>
