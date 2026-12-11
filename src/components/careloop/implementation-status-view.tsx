@@ -283,7 +283,7 @@ export function ImplementationStatusView({ embedded = false }: { embedded?: bool
             <strong>Real:</strong> Active code & verified in tests
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <FlaskConical size={14} className="text-amber-600" />
+            <FlaskConical size={14} className="text-amber-600 dark:text-amber-400" />
             <strong>Simulated:</strong> Safe demo placeholder / heuristic
           </span>
           <span className="inline-flex items-center gap-1.5">

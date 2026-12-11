@@ -539,7 +539,7 @@ export function PrescribeView() {
             {isAllergyUnknown && (
               <div
                 role="status"
-                className="care-note my-3 text-amber-700 bg-amber-50 border border-amber-200 p-2.5 rounded text-xs"
+                className="care-note my-3 text-amber-700 bg-amber-50 border border-amber-200 dark:text-amber-200 dark:bg-amber-950/55 dark:border-amber-700/50 p-2.5 rounded text-xs"
               >
                 <strong>Allergy information unverified:</strong> Patient allergy history is not
                 documented. Clinician must verify allergy status before prescribing.

@@ -139,7 +139,7 @@ export function SquishSwitch({
             : { type: "spring", stiffness: 520, damping: 28, mass: 0.7 }
         }
         style={{ width: thumbSize, height: thumbSize }}
-        className={`block rounded-full shadow-xs ${checked ? "bg-primary-foreground" : "bg-card"}`}
+        className={`block rounded-full shadow-xs ${checked ? "bg-primary-foreground" : "bg-card dark:bg-foreground/90"}`}
       />
     </button>
   );
