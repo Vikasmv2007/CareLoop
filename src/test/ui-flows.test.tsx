@@ -962,6 +962,24 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(
       screen.getByText(/Verified clinical summary for outpatient visit./i),
     ).toBeInTheDocument();
+
+    // 6. Test tabs and newlines only
+    fireEvent.click(screen.getByRole("button", { name: /Edit brief/i }));
+    const editArea = document.getElementById("brief-edit-textarea") as HTMLTextAreaElement;
+    expect(editArea).toBeInTheDocument();
+    fireEvent.change(editArea, { target: { value: "\t\t\n\r\n  " } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Brief text cannot be empty/i);
+    expect(editArea).toHaveAttribute("aria-invalid", "true");
+    expect(document.activeElement).toBe(editArea);
+
+    // 7. Typing whitespace keeps error, typing valid characters removes error immediately
+    fireEvent.change(editArea, { target: { value: "     " } });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    fireEvent.change(editArea, { target: { value: "Updated follow-up clinical note." } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
+    expect(screen.getByText(/Updated follow-up clinical note./i)).toBeInTheDocument();
   });
 
   it("Priority 3: Localization immediately updates user-facing text across English, Kannada, and Hindi", async () => {
@@ -986,5 +1004,65 @@ describe("CareLoop UI end-to-end audit flows", () => {
     // Switch back to English
     fireEvent.click(screen.getByText("lang-en"));
     expect(screen.getByText("Good morning, Dr. Meera")).toBeInTheDocument();
+  });
+
+  it("Patient Intake validation, Consent Center toggling, and Reception workspace navigation isolation", async () => {
+    await renderWithRouter("patient", "intake");
+
+    // 1. Patient Intake validation
+    const submitBtn = screen.getByRole("button", { name: /Submit & get queue token/i });
+    expect(submitBtn).toBeInTheDocument();
+
+    // Clear required complaint input
+    const complaintInput = screen.getByLabelText(/1\. What brings you in today\?/i);
+    fireEvent.change(complaintInput, { target: { value: "" } });
+    fireEvent.click(submitBtn);
+
+    // Error summary is shown and links focus to the invalid field
+    const errorAlert = screen.getByRole("alert");
+    expect(errorAlert).toBeInTheDocument();
+    expect(errorAlert).toHaveTextContent(/Please fix the highlighted fields before submitting/i);
+
+    // Fill valid complaint and submit
+    fireEvent.change(complaintInput, { target: { value: "Headache and mild fatigue for 3 days" } });
+    const durationInput = screen.getByLabelText(/2\. How long have you felt this way\?/i);
+    fireEvent.change(durationInput, { target: { value: "3 days" } });
+    fireEvent.click(submitBtn);
+
+    // Token A-023 is active and success banner appears
+    expect(screen.getByText(/Pre-visit intake validated and saved/i)).toBeInTheDocument();
+
+    // 2. Consent Center independent toggling and save confirmation
+    fireEvent.click(screen.getByText("view-consent"));
+    const marketingSwitch = screen.getByRole("switch", {
+      name: /Marketing messages/i,
+    });
+    expect(marketingSwitch).toHaveAttribute("aria-checked", "false");
+
+    // Toggle ON
+    fireEvent.click(marketingSwitch);
+    expect(marketingSwitch).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(/Your consent preferences have been saved/i)).toBeInTheDocument();
+
+    // Toggle back OFF (reversibility)
+    fireEvent.click(marketingSwitch);
+    expect(marketingSwitch).toHaveAttribute("aria-checked", "false");
+
+    // 3. Reception workspace: Patient cannot access /workspace/audit directly
+    fireEvent.click(screen.getByText("view-audit"));
+    expect(screen.getByText(/This screen belongs to another workspace/i)).toBeInTheDocument();
+
+    // Switch to Reception role (admin): Reception views are accessible
+    fireEvent.click(screen.getByText("switch-admin"));
+    fireEvent.click(screen.getByText("view-audit"));
+    expect(screen.getByRole("heading", { name: /Audit trail/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("view-breaches"));
+    expect(screen.getByRole("heading", { name: /72-hour breach log/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("view-billing"));
+    expect(
+      screen.getByRole("heading", { name: /Outpatient billing verification/i }),
+    ).toBeInTheDocument();
   });
 });

@@ -282,10 +282,23 @@ export function BriefView() {
                     aria-describedby={briefError ? "brief-edit-error" : undefined}
                     value={text}
                     onChange={(e) => {
-                      setText(e.target.value);
-                      if (briefError) setBriefError("");
+                      const nextVal = e.target.value;
+                      setText(nextVal);
+                      if (briefError && nextVal.trim().length > 0) {
+                        setBriefError("");
+                      }
                     }}
                   />
+                  {briefError && (
+                    <p
+                      id="brief-edit-error"
+                      role="alert"
+                      aria-live="assertive"
+                      className="field-error mt-2"
+                    >
+                      {briefError}
+                    </p>
+                  )}
                 </Field>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -293,8 +306,13 @@ export function BriefView() {
                   {state.brief !== "pending" && <Status tone={statusTone}>{state.brief}</Status>}
                 </div>
               )}
-              {briefError && (
-                <p id="brief-edit-error" role="alert" className="field-error mt-2">
+              {briefError && !editing && (
+                <p
+                  id="brief-edit-error"
+                  role="alert"
+                  aria-live="assertive"
+                  className="field-error mt-2"
+                >
                   {briefError}
                 </p>
               )}

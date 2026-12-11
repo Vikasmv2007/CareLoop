@@ -10,11 +10,23 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ImplementationStatusRouteImport } from './routes/implementation-status'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as WorkspaceViewRouteImport } from './routes/workspace.$view'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImplementationStatusRoute = ImplementationStatusRouteImport.update({
+  id: '/implementation-status',
+  path: '/implementation-status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkspaceViewRoute = WorkspaceViewRouteImport.update({
@@ -25,27 +37,40 @@ const WorkspaceViewRoute = WorkspaceViewRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/implementation-status': typeof ImplementationStatusRoute
+  '/privacy': typeof PrivacyRoute
   '/workspace/$view': typeof WorkspaceViewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/implementation-status': typeof ImplementationStatusRoute
+  '/privacy': typeof PrivacyRoute
   '/workspace/$view': typeof WorkspaceViewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/implementation-status': typeof ImplementationStatusRoute
+  '/privacy': typeof PrivacyRoute
   '/workspace/$view': typeof WorkspaceViewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/workspace/$view'
+  fullPaths: '/' | '/implementation-status' | '/privacy' | '/workspace/$view'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/workspace/$view'
-  id: '__root__' | '/' | '/workspace/$view'
+  to: '/' | '/implementation-status' | '/privacy' | '/workspace/$view'
+  id:
+    | '__root__'
+    | '/'
+    | '/implementation-status'
+    | '/privacy'
+    | '/workspace/$view'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ImplementationStatusRoute: typeof ImplementationStatusRoute
+  PrivacyRoute: typeof PrivacyRoute
   WorkspaceViewRoute: typeof WorkspaceViewRoute
 }
 
@@ -56,6 +81,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/implementation-status': {
+      id: '/implementation-status'
+      path: '/implementation-status'
+      fullPath: '/implementation-status'
+      preLoaderRoute: typeof ImplementationStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspace/$view': {
@@ -70,6 +109,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ImplementationStatusRoute: ImplementationStatusRoute,
+  PrivacyRoute: PrivacyRoute,
   WorkspaceViewRoute: WorkspaceViewRoute,
 }
 export const routeTree = rootRouteImport

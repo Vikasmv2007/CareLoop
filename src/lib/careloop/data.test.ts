@@ -287,21 +287,39 @@ describe("CareLoop demo care rules", () => {
     });
     expect(attemptedPharmResult.medicines.length).toBe(pharmacist.medicines.length);
   });
-  it("rejects empty and whitespace-only doctor brief content", () => {
+  it("rejects empty, spaces-only, and tabs/newlines in doctor brief, while accepting valid and very long content", () => {
     const base = fresh();
     const doctor = careReducer(base, { type: "role", role: "doctor" });
 
-    // Empty text
+    // 1. Empty text rejected; preserves original brief
     const emptyBrief = careReducer(doctor, { type: "brief", status: "accepted", text: "" });
     expect(emptyBrief.brief).toBe(doctor.brief);
     expect(emptyBrief.briefText).toBe(doctor.briefText);
 
-    // Whitespace-only text
-    const wsBrief = careReducer(doctor, { type: "brief", status: "edited", text: "   \n\t  " });
-    expect(wsBrief.brief).toBe(doctor.brief);
-    expect(wsBrief.briefText).toBe(doctor.briefText);
+    // 2. Spaces-only text rejected
+    const spacesBrief = careReducer(doctor, { type: "brief", status: "edited", text: "     " });
+    expect(spacesBrief.brief).toBe(doctor.brief);
+    expect(spacesBrief.briefText).toBe(doctor.briefText);
 
-    // Valid edited content succeeds
+    // 3. Tabs and newlines only rejected
+    const tabsNewlinesBrief = careReducer(doctor, {
+      type: "brief",
+      status: "edited",
+      text: "\t\t\n\r\n   \t\n",
+    });
+    expect(tabsNewlinesBrief.brief).toBe(doctor.brief);
+    expect(tabsNewlinesBrief.briefText).toBe(doctor.briefText);
+
+    // 4. Non-doctor role rejected
+    const patientRole = careReducer(base, { type: "role", role: "patient" });
+    const patientAttempt = careReducer(patientRole, {
+      type: "brief",
+      status: "accepted",
+      text: "Patient attempt",
+    });
+    expect(patientAttempt.brief).toBe(patientRole.brief);
+
+    // 5. Valid edited content succeeds
     const validBrief = careReducer(doctor, {
       type: "brief",
       status: "edited",
@@ -309,6 +327,63 @@ describe("CareLoop demo care rules", () => {
     });
     expect(validBrief.brief).toBe("edited");
     expect(validBrief.briefText).toBe("Clinically verified patient complaints and vitals.");
+
+    // 6. Very long valid content (5,000+ characters) succeeds
+    const longContent = "Outpatient review note: Patient recovering well. ".repeat(120);
+    expect(longContent.length).toBeGreaterThan(5000);
+    const longBrief = careReducer(doctor, {
+      type: "brief",
+      status: "edited",
+      text: longContent,
+    });
+    expect(longBrief.brief).toBe("edited");
+    expect(longBrief.briefText).toBe(longContent);
+  });
+  it("supports independent and reversible toggles across all six consent switches", () => {
+    let state = fresh();
+    const allConsentKeys = [
+      "reminders",
+      "recording",
+      "careTeam",
+      "pharmacy",
+      "family",
+      "marketing",
+    ] as const;
+
+    // Toggle each switch to true then back to false independently
+    for (const key of allConsentKeys) {
+      const toggledOn = careReducer(state, { type: "consent", key, value: true });
+      expect(toggledOn.consent[key]).toBe(true);
+      // Other keys remain unchanged
+      for (const otherKey of allConsentKeys) {
+        if (otherKey !== key) {
+          expect(toggledOn.consent[otherKey]).toBe(state.consent[otherKey]);
+        }
+      }
+      const toggledOff = careReducer(toggledOn, { type: "consent", key, value: false });
+      expect(toggledOff.consent[key]).toBe(false);
+      state = toggledOff;
+    }
+  });
+  it("allows taking doses, recording misses, and undoing dose actions back to pending", () => {
+    let state = fresh();
+    const medId = "metformin";
+
+    // Mark taken
+    state = careReducer(state, { type: "dose", id: medId, status: "taken" });
+    expect(state.medicines.find((m) => m.id === medId)?.status).toBe("taken");
+
+    // Undo taken dose back to pending
+    state = careReducer(state, { type: "dose", id: medId, status: "pending" });
+    expect(state.medicines.find((m) => m.id === medId)?.status).toBe("pending");
+
+    // Mark missed
+    state = careReducer(state, { type: "dose", id: medId, status: "missed" });
+    expect(state.medicines.find((m) => m.id === medId)?.misses).toBe(1);
+
+    // Undo missed dose back to pending
+    state = careReducer(state, { type: "dose", id: medId, status: "pending" });
+    expect(state.medicines.find((m) => m.id === medId)?.status).toBe("pending");
   });
   it("routes an unwell week-after-visit check-in to a nurse or doctor task", () => {
     const base = fresh();

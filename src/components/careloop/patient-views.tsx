@@ -495,6 +495,7 @@ export function IntakeView() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submittedNotice, setSubmittedNotice] = useState("");
   const [lastSignature, setLastSignature] = useState<string>("");
+  const [submitting, setSubmitting] = useState(false);
 
   const orderedFieldKeys: string[] = [
     ...intakeQuestions,
@@ -561,6 +562,7 @@ export function IntakeView() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setSubmittedNotice("");
     const errors = validateIntake();
     if (Object.keys(errors).length > 0) {
@@ -579,11 +581,13 @@ export function IntakeView() {
       return;
     }
 
+    setSubmitting(true);
     setFieldErrors({});
     dispatch({ type: "intake", answers, reports });
     setLastSignature(signature);
     setSubmittedNotice(t("intakeSuccessBanner"));
     toast.success(t("intakeSaved"));
+    setSubmitting(false);
   }
 
   const errorEntries = orderedFieldKeys
@@ -785,9 +789,9 @@ export function IntakeView() {
               </label>
             </div>
             <div className="form-actions">
-              <Button type="submit">
+              <Button type="submit" disabled={submitting}>
                 <ScanLine />
-                {t("submitIntake")}
+                {submitting ? t("bookingInProgress") : t("submitIntake")}
               </Button>
             </div>
           </form>
