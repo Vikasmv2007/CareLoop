@@ -185,7 +185,8 @@ export const en = {
   loginPillar2Desc: "Dose reminders, gentle two-miss escalation, and stock-verified refills.",
   loginPillar3Title: "03. Consent & DPDP Control",
   loginPillar3Desc: "Six independent consent switches, immutable audit trail, and FHIR export.",
-  loginInvalidCreds: "Enter a valid demo email and password (minimum 6 characters).",
+  loginInvalidCreds:
+    "Enter a valid email address and a strong password (12+ chars with uppercase, lowercase, number, and symbol).",
   enter: "Enter workspace",
   roleNote: "Fictional hospital records only · All clinical actions remain demo simulations.",
   close: "Close",
@@ -582,7 +583,8 @@ export const en = {
   safetyAiRule:
     "AI assists with summaries and reminders only. Doctors write and approve every prescription.",
   tryDemoBtn: "Try the Demo",
-  demoPasswordHint: "Demo password: CareLoop@2026 (Spring Boot seeded password: Password123!)",
+  demoPasswordHint:
+    "Fictional demo workspace only — enter any 6+ character passphrase to continue locally. No backend passwords are stored or exposed.",
   demoSimulationBadge: "Demo simulation",
   viewRealVsSimulated: "View real vs simulated",
   outcomeBookSpeed: "Book in under 2 minutes",
@@ -887,7 +889,8 @@ const kn: Record<TextKey, string> = {
   loginPillar2Desc: "ಡೋಸ್ ಜ್ಞಾಪನೆಗಳು, ಎರಡು ತಪ್ಪಿದ ಡೋಸ್‌ಗಳ ಎಚ್ಚರಿಕೆ ಮತ್ತು ಸ್ಟಾಕ್ ಪರಿಶೀಲಿಸಿದ ರೀಫಿಲ್.",
   loginPillar3Title: "03. ಸಮ್ಮತಿ ಮತ್ತು DPDP ನಿಯಂತ್ರಣ",
   loginPillar3Desc: "ಆರು ಪ್ರತ್ಯೇಕ ಸಮ್ಮತಿ ಸ್ವಿಚ್‌ಗಳು, ಆಡಿಟ್ ದಾಖಲೆ ಮತ್ತು FHIR ರಫ್ತು.",
-  loginInvalidCreds: "ಮಾನ್ಯವಾದ ಡೆಮೊ ಇಮೇಲ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ (ಕನಿಷ್ಠ 6 ಅಕ್ಷರಗಳು).",
+  loginInvalidCreds:
+    "ಮಾನ್ಯವಾದ ಇಮೇಲ್ ಮತ್ತು ಬಲವಾದ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ (ಕನಿಷ್ಠ 12 ಅಕ್ಷರಗಳು: ದೊಡ್ಡಕ್ಷರ, ಸಣ್ಣಕ್ಷರ, ಸಂಖ್ಯೆ ಮತ್ತು ಚಿಹ್ನೆ).",
   enter: "ಕಾರ್ಯಕ್ಷೇತ್ರ ಪ್ರವೇಶಿಸಿ",
   roleNote: "ಕಾಲ್ಪನಿಕ ಆಸ್ಪತ್ರೆ ದಾಖಲೆಗಳು ಮಾತ್ರ · ಎಲ್ಲಾ ವೈದ್ಯಕೀಯ ಕ್ರಿಯೆಗಳು ಡೆಮೊ ಸಿಮ್ಯುಲೇಶನ್ ಆಗಿವೆ.",
   close: "ಮುಚ್ಚಿ",
@@ -1276,7 +1279,8 @@ const kn: Record<TextKey, string> = {
   safetyAiRule:
     "AI ಸಾರಾಂಶ ಮತ್ತು ಜ್ಞಾಪನೆಗಳಿಗೆ ಮಾತ್ರ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ವೈದ್ಯರು ಪ್ರತಿ ಔಷಧ ಚೀಟಿಯನ್ನು ಬರೆಯುತ್ತಾರೆ ಮತ್ತು ಅನುಮೋದಿಸುತ್ತಾರೆ.",
   tryDemoBtn: "ಡೆಮೊ ಪ್ರಯತ್ನಿಸಿ",
-  demoPasswordHint: "ಡೆಮೊ ಪಾಸ್‌ವರ್ಡ್: CareLoop@2026 (Spring Boot ಬೀಜ ಪಾಸ್‌ವರ್ಡ್: Password123!)",
+  demoPasswordHint:
+    "ಕಾಲ್ಪನಿಕ ಡೆಮೊ ಕಾರ್ಯಕ್ಷೇತ್ರ ಮಾತ್ರ — ಮುಂದುವರಿಯಲು 6+ ಅಕ್ಷರಗಳ ಯಾವುದೇ ಪಾಸ್‌ಫ್ರೇಸ್ ನಮೂದಿಸಿ. ಯಾವುದೇ ಬ್ಯಾಕೆಂಡ್ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಬಹಿರಂಗಪಡಿಸಲಾಗುವುದಿಲ್ಲ.",
   demoSimulationBadge: "ಡೆಮೊ ಸಿಮ್ಯುಲೇಶನ್",
   viewRealVsSimulated: "ನೈಜ ಮತ್ತು ಸಿಮ್ಯುಲೇಟೆಡ್ ವಿವರ ನೋಡಿ",
   outcomeBookSpeed: "2 ನಿಮಿಷದೊಳಗೆ ಬುಕಿಂಗ್",
@@ -1577,7 +1581,8 @@ const hi: Record<TextKey, string> = {
   loginPillar2Desc: "खुराक रिमाइंडर, दो छूटी खुराक पर सहयोग और स्टॉक-सत्यापित रीफिल।",
   loginPillar3Title: "03. सहमति और DPDP नियंत्रण",
   loginPillar3Desc: "छह स्वतंत्र सहमति स्विच, ऑडिट लॉग और FHIR एक्सपोर्ट।",
-  loginInvalidCreds: "मान्य डेमो ईमेल और पासवर्ड दर्ज करें (न्यूनतम 6 अक्षर)।",
+  loginInvalidCreds:
+    "मान्य ईमेल पता और मज़बूत पासवर्ड दर्ज करें (कम से कम 12 अक्षर: बड़े/छोटे अक्षर, संख्या और विशेष चिह्न)।",
   enter: "कार्यक्षेत्र खोलें",
   roleNote: "केवल काल्पनिक अस्पताल रिकॉर्ड · सभी नैदानिक क्रियाएँ डेमो सिमुलेशन हैं।",
   close: "बंद करें",
@@ -1963,7 +1968,8 @@ const hi: Record<TextKey, string> = {
   emergencyTopBar: "आपातकालीन स्थिति? 112 पर कॉल करें · संजीवनी अस्पताल 24 घंटे आपातकालीन सेवा।",
   safetyAiRule: "AI केवल सारांश और रिमाइंडर में मदद करता है। डॉक्टर हर नुस्खा लिखते और स्वीकृत करते हैं।",
   tryDemoBtn: "डेमो आज़माएँ",
-  demoPasswordHint: "डेमो पासवर्ड: CareLoop@2026 (Spring Boot सीडेड पासवर्ड: Password123!)",
+  demoPasswordHint:
+    "केवल काल्पनिक डेमो कार्यक्षेत्र — स्थानीय रूप से जारी रखने के लिए कोई भी 6+ अक्षरों का पासफ़्रेज़ दर्ज करें। कोई बैकएंड पासवर्ड उजागर नहीं किया जाता है।",
   demoSimulationBadge: "डेमो सिम्युलेशन",
   viewRealVsSimulated: "वास्तविक बनाम सिम्युलेटेड देखें",
   outcomeBookSpeed: "2 मिनट से कम में बुकिंग",

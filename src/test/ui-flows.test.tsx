@@ -86,6 +86,7 @@ async function renderWithRouter(
               "reminders",
               "audit",
               "breaches",
+              "billing",
               "implementation-status",
               "dispensing",
               "register",
@@ -433,10 +434,15 @@ describe("CareLoop UI end-to-end audit flows", () => {
       fireEvent.keyDown(screen.getByRole("button", { name: "हिन्दी" }), { key: "ArrowRight" });
       expect(window.localStorage.getItem("careloop_lang")).toBe("en");
 
-      // Credentials tab displays demo disclaimer and demo password hint
+      // Credentials tab removes fictional demo account hints & prefilled emails and enforces strong credentials
       fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
-      expect(screen.getByText(/Demo credentials only/i)).toBeInTheDocument();
-      expect(screen.getByText(/Demo password: CareLoop@2026/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Demo credentials only/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No backend passwords are stored/i)).not.toBeInTheDocument();
+      expect(screen.queryByDisplayValue(/ananya\.sharma@careloop\.demo/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Password123!/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/CareLoop@2026/i)).not.toBeInTheDocument();
+      const emailField = screen.getByPlaceholderText(/Enter your email ID/i) as HTMLInputElement;
+      expect(emailField.value).toBe("");
 
       // Sign in via LoginScreen CTA then test Flow 5 & 6: Consent 6 switches, Recording consent & Doctor brief
       fireEvent.click(screen.getByRole("button", { name: /Enter Patient Portal/i }));
@@ -575,7 +581,7 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByText(/Feature Matrix \(12 shown\)/i)).toBeInTheDocument();
   });
 
-  it("Avoids unconfigured /actuator/health proxy probes on startup, ignores HTML fallback, and offers 1-click demo fallback", async () => {
+  it("Avoids unconfigured /actuator/health proxy probes on startup, ignores HTML fallback, and hides offline backend clutter", async () => {
     const originalFetch = globalThis.fetch;
     const calls: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -604,13 +610,59 @@ describe("CareLoop UI end-to-end audit flows", () => {
       expect(jsonRes).toEqual({ reachable: false, status: "OFFLINE" });
 
       fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
-      fireEvent.click(screen.getByRole("button", { name: /Live Spring Boot API/i }));
-      expect(screen.getByText(/No Spring Boot server detected here\./i)).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole("button", { name: /Use Demo Session & Sign in as/i }));
       expect(
-        screen.getByRole("heading", { level: 1, name: /Good morning, Ananya/i }),
-      ).toBeInTheDocument();
+        screen.queryByRole("button", { name: /Live Spring Boot API/i }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/Backend offline/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No Spring Boot server detected here\./i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Demo credentials only/i)).not.toBeInTheDocument();
+      expect(screen.queryByDisplayValue(/ananya\.sharma@careloop\.demo/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Password123!/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Seed pw:/i)).not.toBeInTheDocument();
+
+      // Patient & Walk-in expect Email ID; Doctor, Reception & Pharmacist expect Hospital ID
+      expect(screen.getByPlaceholderText(/Enter your email ID/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Doctor$/i }));
+      expect(screen.getByPlaceholderText(/Enter your hospital ID/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Reception$/i }));
+      expect(screen.getByPlaceholderText(/Enter your hospital ID/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Pharmacist$/i }));
+      expect(screen.getByPlaceholderText(/Enter your hospital ID/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Walk-in$/i }));
+      expect(screen.getByPlaceholderText(/Enter your email ID/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Patient$/i }));
+      const emailInput = screen.getByPlaceholderText(/Enter your email ID/i) as HTMLInputElement;
+      const pwInput = screen.getByPlaceholderText(/Strong password/i) as HTMLInputElement;
+      const signInBtn = screen.getByRole("button", { name: /Sign in to workspace/i });
+
+      // Reject invalid email, weak password, repeated runs, and common passwords
+      fireEvent.change(emailInput, { target: { value: "invalid-email" } });
+      fireEvent.change(pwInput, { target: { value: "123456" } });
+      fireEvent.click(signInBtn);
+      expect(screen.getByRole("alert")).toHaveTextContent(/valid email ID/i);
+
+      fireEvent.change(emailInput, { target: { value: "patient.care@example.com" } });
+      fireEvent.change(pwInput, { target: { value: "CareLoop@2026" } });
+      fireEvent.click(signInBtn);
+      expect(screen.getByRole("alert")).toHaveTextContent(/unique strong password/i);
+
+      fireEvent.change(pwInput, { target: { value: "AAAbbb111!!!" } });
+      fireEvent.click(signInBtn);
+      expect(screen.getByRole("alert")).toHaveTextContent(/repeated characters/i);
+
+      // Valid strong credential signs in cleanly
+      fireEvent.change(pwInput, { target: { value: "Kaveri!Health#92" } });
+      fireEvent.click(signInBtn);
+      await waitFor(() => {
+        expect(
+          screen.getByRole("heading", { level: 1, name: /Good morning, Ananya/i }),
+        ).toBeInTheDocument();
+      });
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -1055,14 +1107,12 @@ describe("CareLoop UI end-to-end audit flows", () => {
     // Switch to Reception role (admin): Reception views are accessible
     fireEvent.click(screen.getByText("switch-admin"));
     fireEvent.click(screen.getByText("view-audit"));
-    expect(screen.getByRole("heading", { name: /Audit trail/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /Audit log/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("view-breaches"));
-    expect(screen.getByRole("heading", { name: /72-hour breach log/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /Breach log/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("view-billing"));
-    expect(
-      screen.getByRole("heading", { name: /Outpatient billing verification/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /Billing check/i })).toBeInTheDocument();
   });
 });

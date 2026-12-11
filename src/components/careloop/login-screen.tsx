@@ -15,7 +15,6 @@ import {
   Lock,
   Moon,
   Pill,
-  RefreshCw,
   ShieldCheck,
   Stethoscope,
   Sun,
@@ -24,6 +23,7 @@ import {
 import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { hasConfiguredBackendBase } from "@/lib/careloop/api";
 import { useCare } from "@/lib/careloop/store";
 import { useTheme } from "@/lib/careloop/theme";
 import {
@@ -31,6 +31,7 @@ import {
   attackTestVectors,
   unseenAttackVectors,
   harmlessMessages,
+  containsUnsafeMarkup,
   type ConsentKey,
   type Role,
 } from "@/lib/careloop/data";
@@ -78,33 +79,91 @@ const roleIcons: Record<Role, typeof Activity> = {
   walkin: UserRoundCheck,
 };
 
-const rolePresets: Record<Role, { persona: string; email: string; backendEmail: string }> = {
-  patient: {
-    persona: "Ananya Sharma",
-    email: "ananya.sharma@careloop.demo",
-    backendEmail: "patient@careloop.local",
-  },
-  doctor: {
-    persona: "Dr. Meera Krishnan · Allopathy",
-    email: "meera.krishnan@careloop.demo",
-    backendEmail: "doctor@careloop.local",
-  },
-  admin: {
-    persona: "Nisha Rao · Reception & Ops",
-    email: "nisha.rao@careloop.demo",
-    backendEmail: "admin@careloop.local",
-  },
-  pharmacist: {
-    persona: "Sanjay Desai · Pharmacy",
-    email: "sanjay.desai@careloop.demo",
-    backendEmail: "pharmacist@careloop.local",
-  },
-  walkin: {
-    persona: "Guest Check-in",
-    email: "walkin.guest@careloop.demo",
-    backendEmail: "walkin@careloop.local",
-  },
+const rolePresets: Record<Role, { persona: string }> = {
+  patient: { persona: "Ananya Sharma" },
+  doctor: { persona: "Dr. Meera Krishnan · Allopathy" },
+  admin: { persona: "Nisha Rao · Reception & Ops" },
+  pharmacist: { persona: "Sanjay Desai · Pharmacy" },
+  walkin: { persona: "Guest Check-in" },
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const HOSPITAL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{3,31}$/;
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
+}
+const WEAK_SUBSTRING_PATTERN = /(?:password|careloop|qwerty|welcome|123456|admin123|hospital)/i;
+const REPEATED_CHAR_PATTERN = /(.)\1{2,}/;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 30_000;
+
+function isEmailLoginRole(role: Role): boolean {
+  return role === "patient" || role === "walkin";
+}
+
+function getIdentifierMeta(role: Role): { label: string; placeholder: string; isEmail: boolean } {
+  if (isEmailLoginRole(role)) {
+    return {
+      label: "Email ID",
+      placeholder: "Enter your email ID",
+      isEmail: true,
+    };
+  }
+  return {
+    label: "Hospital ID",
+    placeholder: "Enter your hospital ID",
+    isEmail: false,
+  };
+}
+
+function evaluatePasswordPolicy(password: string, identifier: string) {
+  const localPart = identifier.trim().toLowerCase().split("@")[0] ?? "";
+  const minLength = password.length >= 12 && password.length <= 128;
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasDigit = /[0-9]/.test(password);
+  const hasSymbol = /[^A-Za-z0-9\s]/.test(password);
+  const noSpaces = !/\s/.test(password) && !hasControlChars(password);
+  const noRepeats = !REPEATED_CHAR_PATTERN.test(password);
+  const notCommon =
+    !WEAK_SUBSTRING_PATTERN.test(password) &&
+    (localPart.length < 4 || !password.toLowerCase().includes(localPart));
+  const metCount = [minLength, hasUpper, hasLower, hasDigit, hasSymbol, noSpaces, noRepeats].filter(
+    Boolean,
+  ).length;
+  const valid =
+    minLength &&
+    hasUpper &&
+    hasLower &&
+    hasDigit &&
+    hasSymbol &&
+    noSpaces &&
+    noRepeats &&
+    notCommon;
+  const strengthLabel = !password
+    ? ""
+    : valid
+      ? "Strong"
+      : metCount >= 5
+        ? "Fair — keep strengthening"
+        : "Weak";
+  return {
+    valid,
+    minLength,
+    hasUpper,
+    hasLower,
+    hasDigit,
+    hasSymbol,
+    noSpaces,
+    noRepeats,
+    notCommon,
+    strengthLabel,
+  };
+}
 
 const consentPreviewRows: { key: ConsentKey; labelKey: TextKey }[] = [
   { key: "reminders", labelKey: "remindersConsent" },
@@ -202,15 +261,18 @@ export function LoginScreen({
   const { isDark, toggleTheme } = useTheme();
   const router = useRouter();
   const [authMode, setAuthMode] = useState<"quick" | "credentials">("quick");
+  const liveBackendAvailable = hasConfiguredBackendBase || backendOnline === true;
   const [useBackendApi, setUseBackendApi] = useState<boolean>(false);
   const [backendAction, setBackendAction] = useState<"login" | "register">("login");
   const [selectedRole, setSelectedRole] = useState<Role>("patient");
-  const [email, setEmail] = useState(rolePresets.patient.email);
-  const [password, setPassword] = useState("CareLoop@2026");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState(0);
   const [activeStage, setActiveStage] = useState(journeyStages[0]!.id);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [docImgFailed, setDocImgFailed] = useState(false);
@@ -332,21 +394,40 @@ export function LoginScreen({
     return [...roleActions, ...sectionActions];
   }, [onSelectRole, router, t]);
 
-  function selectPreset(role: Role, backend = useBackendApi) {
+  const identifierMeta = getIdentifierMeta(selectedRole);
+  const passwordPolicy = evaluatePasswordPolicy(password, email);
+
+  function selectPreset(role: Role) {
+    if (isEmailLoginRole(role) !== isEmailLoginRole(selectedRole)) {
+      setEmail("");
+    }
     setSelectedRole(role);
-    setEmail(backend ? rolePresets[role].backendEmail : rolePresets[role].email);
-    setPassword(backend ? "Password123!" : "CareLoop@2026");
+    setPassword("");
+    setShowPassword(false);
     setError("");
   }
 
   function switchConnectionMode(backend: boolean) {
     setUseBackendApi(backend);
     setError("");
-    setEmail(backend ? rolePresets[selectedRole].backendEmail : rolePresets[selectedRole].email);
-    setPassword(backend ? "Password123!" : "CareLoop@2026");
+    setPassword("");
+    setShowPassword(false);
     if (backend) {
       void checkBackend();
     }
+  }
+
+  function recordFailedAttempt(message: string) {
+    setFailedAttempts((prev) => {
+      const next = prev + 1;
+      if (next >= MAX_FAILED_ATTEMPTS) {
+        setLockoutUntil(Date.now() + LOCKOUT_DURATION_MS);
+        setError("Too many failed sign-in attempts. Please wait 30 seconds before trying again.");
+      } else {
+        setError(message);
+      }
+      return next;
+    });
   }
 
   function jumpToDemoSignIn() {
@@ -371,18 +452,78 @@ export function LoginScreen({
 
   async function handleCredentialSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!email.trim() || password.trim().length < (useBackendApi ? 8 : 6)) {
-      setError(
-        useBackendApi
-          ? "Enter a valid email and password (minimum 8 characters for Spring Boot)."
-          : t("loginInvalidCreds"),
+    setShowPassword(false);
+
+    const now = Date.now();
+    if (now < lockoutUntil) {
+      const secs = Math.max(1, Math.ceil((lockoutUntil - now) / 1000));
+      setError(`Sign-in temporarily locked. Please retry in ${secs}s.`);
+      return;
+    }
+    if (lockoutUntil > 0 && now >= lockoutUntil) {
+      setLockoutUntil(0);
+      setFailedAttempts(0);
+    }
+
+    const trimmedIdentifier = email.trim();
+    const normalizedIdentifier = trimmedIdentifier.toLowerCase();
+    if (
+      !trimmedIdentifier ||
+      trimmedIdentifier.length > 254 ||
+      hasControlChars(trimmedIdentifier) ||
+      containsUnsafeMarkup(trimmedIdentifier)
+    ) {
+      recordFailedAttempt(
+        identifierMeta.isEmail
+          ? "Enter a valid email ID."
+          : "Enter a valid hospital ID (4–32 letters, numbers, or - _ .).",
+      );
+      return;
+    }
+
+    if (identifierMeta.isEmail) {
+      if (!EMAIL_PATTERN.test(normalizedIdentifier)) {
+        recordFailedAttempt("Enter a valid email ID (e.g. name@example.com).");
+        return;
+      }
+    } else if (
+      !HOSPITAL_ID_PATTERN.test(trimmedIdentifier) &&
+      !(useBackendApi && EMAIL_PATTERN.test(normalizedIdentifier))
+    ) {
+      recordFailedAttempt("Enter a valid hospital ID (4–32 letters, numbers, or - _ .).");
+      return;
+    }
+
+    const policy = evaluatePasswordPolicy(password, normalizedIdentifier);
+    if (!policy.valid) {
+      recordFailedAttempt(
+        !policy.notCommon
+          ? "Choose a unique strong password that avoids common words or your ID."
+          : !policy.noRepeats
+            ? "Password cannot contain 3 or more repeated characters in a row."
+            : t("loginInvalidCreds"),
       );
       return;
     }
 
     if (!useBackendApi) {
+      if (typeof globalThis.crypto?.subtle?.digest === "function") {
+        const bytes = new TextEncoder().encode(`${normalizedIdentifier}:${password}`);
+        await globalThis.crypto.subtle.digest("SHA-256", bytes);
+      }
+      setFailedAttempts(0);
+      setLockoutUntil(0);
+      setPassword("");
       setError("");
       onSelectRole(selectedRole);
+      return;
+    }
+
+    if (
+      backendAction === "register" &&
+      (!fullName.trim() || hasControlChars(fullName) || containsUnsafeMarkup(fullName.trim()))
+    ) {
+      recordFailedAttempt("Enter a valid full name without special markup characters.");
       return;
     }
 
@@ -392,28 +533,31 @@ export function LoginScreen({
       const reachable = await checkBackend();
       if (!reachable) {
         setError(
-          "Spring Boot API is not running on this host. Switch to Demo Session below to sign in right away, or start /backend locally.",
+          "Spring Boot API is unreachable on this host. Switch to Demo Session below to sign in right away, or connect a live backend server.",
         );
         return;
       }
       const authedRole =
         backendAction === "register"
           ? await registerWithBackend({
-              email,
+              email: normalizedIdentifier,
               password,
               role: selectedRole,
               name: fullName.trim() || "CareLoop Patient",
             })
-          : await signInWithBackend(email, password);
+          : await signInWithBackend(normalizedIdentifier, password);
+      setFailedAttempts(0);
+      setLockoutUntil(0);
       toast.success(`Authenticated with Spring Boot (${authedRole})`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Authentication failed";
-      setError(
+      recordFailedAttempt(
         backendOnline === false
-          ? `Spring Boot backend is unreachable (${backendStatus}). Switch to Demo Session or start PostgreSQL + mvn spring-boot:run.`
+          ? `Spring Boot backend is unreachable (${backendStatus}). Switch to Demo Session below or verify your backend server connection.`
           : msg,
       );
     } finally {
+      setPassword("");
       setSubmitting(false);
     }
   }
@@ -651,85 +795,77 @@ export function LoginScreen({
                       })}
                     </div>
                   ) : (
-                    <form onSubmit={(e) => void handleCredentialSubmit(e)} className="space-y-4">
-                      <div className="rounded-lg border border-border bg-secondary/30 p-3 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                            <Database size={14} className="text-primary" aria-hidden="true" />
-                            {useBackendApi
-                              ? "Spring Boot API · PostgreSQL (seeded test accounts)"
-                              : t("demoCredentialsNotice")}
-                          </span>
-                          {useBackendApi ? (
+                    <form
+                      onSubmit={(e) => void handleCredentialSubmit(e)}
+                      noValidate
+                      className="space-y-4"
+                    >
+                      {liveBackendAvailable && (
+                        <div className="rounded-lg border border-border bg-secondary/30 p-3 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                              <Database size={14} className="text-primary" aria-hidden="true" />
+                              {useBackendApi
+                                ? "Hospital Account · Spring Boot API"
+                                : "Standard Credential Sign-in"}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-muted">
                             <button
                               type="button"
-                              onClick={() => void checkBackend()}
-                              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                                backendOnline ? "text-success" : "text-warning hover:underline"
+                              onClick={() => switchConnectionMode(false)}
+                              className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer ${
+                                !useBackendApi
+                                  ? "bg-card text-foreground shadow-xs"
+                                  : "text-muted-foreground hover:text-foreground"
                               }`}
                             >
-                              <RefreshCw size={11} aria-hidden="true" />
-                              {backendOnline ? "Backend UP" : "Backend offline · Retry"}
+                              Standard Sign-in
                             </button>
-                          ) : (
-                            <span className="text-[11px] font-medium text-success">
-                              Ready (No server needed)
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => switchConnectionMode(true)}
+                              className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer ${
+                                useBackendApi
+                                  ? "bg-card text-foreground shadow-xs"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              Live Spring Boot API
+                            </button>
+                          </div>
+                          {useBackendApi && backendOnline === false && (
+                            <div className="rounded-md border border-warning/40 bg-warning-soft p-2.5 text-[11px] text-foreground space-y-2">
+                              <p className="leading-relaxed">
+                                The configured CareLoop backend server is temporarily unreachable.
+                                You can retry connecting or switch back to Standard Sign-in.
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void checkBackend()}
+                                  className="h-7 text-[11px] bg-card"
+                                >
+                                  Retry connection
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => switchConnectionMode(false)}
+                                  className="h-7 text-[11px] bg-card"
+                                >
+                                  Switch to Standard Sign-in
+                                </Button>
+                              </div>
+                            </div>
                           )}
                         </div>
-                        <p className="text-[11px] font-medium text-foreground bg-card border border-border rounded px-2.5 py-1.5">
-                          {t("demoPasswordHint")}
-                        </p>
-                        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-muted">
-                          <button
-                            type="button"
-                            onClick={() => switchConnectionMode(false)}
-                            className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                              !useBackendApi
-                                ? "bg-card text-foreground shadow-xs"
-                                : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            Demo Session (Ready Now)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => switchConnectionMode(true)}
-                            className={`py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                              useBackendApi
-                                ? "bg-card text-foreground shadow-xs"
-                                : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            Live Spring Boot API
-                          </button>
-                        </div>
-                        {useBackendApi && backendOnline === false && (
-                          <div className="rounded-md border border-warning/40 bg-warning-soft p-2.5 text-[11px] text-foreground space-y-2">
-                            <p className="leading-relaxed">
-                              <strong>No Spring Boot server detected here.</strong> Cloud preview
-                              and shared URLs host the frontend only; Spring Boot + PostgreSQL must
-                              be started locally (
-                              <code>cd backend &amp;&amp; mvn spring-boot:run</code>) or via{" "}
-                              <code>VITE_API_BASE_URL</code>.
-                            </p>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                switchConnectionMode(false);
-                                onSelectRole(selectedRole);
-                              }}
-                              className="h-7 text-[11px] bg-card"
-                            >
-                              Use Demo Session &amp; Sign in as {t(selectedRole)}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
+                      )}
 
-                      {useBackendApi && (
+                      {liveBackendAvailable && useBackendApi && (
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <div className="inline-flex gap-1 p-0.5 rounded-md bg-muted">
                             <button
@@ -755,16 +891,13 @@ export function LoginScreen({
                               Register account
                             </button>
                           </div>
-                          <span className="text-[11px] text-muted-foreground">
-                            Seed pw: Password123!
-                          </span>
                         </div>
                       )}
 
                       <div>
                         <span className="block text-xs font-medium text-muted-foreground mb-2">
                           {useBackendApi && backendAction === "login"
-                            ? "Fill seeded Spring Boot account"
+                            ? "Select account role"
                             : t("loginSubtitle")}
                         </span>
                         <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
@@ -772,7 +905,7 @@ export function LoginScreen({
                             <button
                               key={r}
                               type="button"
-                              onClick={() => selectPreset(r, useBackendApi)}
+                              onClick={() => selectPreset(r)}
                               className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate cursor-pointer ${
                                 selectedRole === r
                                   ? "bg-secondary border-primary text-primary font-semibold"
@@ -785,12 +918,13 @@ export function LoginScreen({
                         </div>
                       </div>
 
-                      {useBackendApi && backendAction === "register" && (
+                      {liveBackendAvailable && useBackendApi && backendAction === "register" && (
                         <label className="care-field">
                           <span>{t("patientName")}</span>
                           <input
                             type="text"
                             required
+                            maxLength={120}
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
                             placeholder={t("patientName")}
@@ -799,15 +933,21 @@ export function LoginScreen({
                       )}
 
                       <label className="care-field">
-                        <span>{t("loginEmailLabel")}</span>
+                        <span>{identifierMeta.label}</span>
                         <input
-                          type="text"
-                          autoComplete="username"
+                          type={identifierMeta.isEmail ? "email" : "text"}
+                          autoComplete={identifierMeta.isEmail ? "email" : "username"}
+                          spellCheck={false}
+                          autoCapitalize="none"
+                          maxLength={identifierMeta.isEmail ? 254 : 32}
+                          required
+                          aria-invalid={Boolean(error)}
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder={
-                            useBackendApi ? "patient@careloop.local" : "name@careloop.demo"
-                          }
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (error) setError("");
+                          }}
+                          placeholder={identifierMeta.placeholder}
                         />
                       </label>
 
@@ -816,9 +956,22 @@ export function LoginScreen({
                         <div className="relative">
                           <input
                             type={showPassword ? "text" : "password"}
-                            autoComplete="current-password"
+                            autoComplete={
+                              useBackendApi && backendAction === "register"
+                                ? "new-password"
+                                : "current-password"
+                            }
+                            minLength={12}
+                            maxLength={128}
+                            required
+                            aria-invalid={Boolean(error)}
+                            aria-describedby="password-policy-hint"
                             value={password}
-                            onChange={(e) => setPassword(e.target.value)}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              if (error) setError("");
+                            }}
+                            placeholder="Strong password (12+ chars, A-Z, a-z, 0-9 & symbol)"
                             className="pr-10"
                           />
                           <button
@@ -830,6 +983,31 @@ export function LoginScreen({
                             {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                           </button>
                         </div>
+                        <span
+                          id="password-policy-hint"
+                          className="block text-[11px] text-muted-foreground mt-1"
+                        >
+                          Must be strong: 12+ chars with uppercase, lowercase, number, and symbol
+                          (no spaces or repeated runs).
+                          {passwordPolicy.strengthLabel && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              <strong
+                                className={
+                                  passwordPolicy.valid
+                                    ? "text-success"
+                                    : "text-warning font-semibold"
+                                }
+                              >
+                                {passwordPolicy.strengthLabel}
+                              </strong>
+                            </>
+                          )}
+                          {failedAttempts > 0 && failedAttempts < MAX_FAILED_ATTEMPTS
+                            ? ` · ${MAX_FAILED_ATTEMPTS - failedAttempts} attempts remaining`
+                            : ""}
+                        </span>
                       </label>
 
                       {error && (
@@ -840,7 +1018,7 @@ export function LoginScreen({
 
                       <Button
                         type="submit"
-                        disabled={submitting}
+                        disabled={submitting || (lockoutUntil > 0 && Date.now() < lockoutUntil)}
                         className="w-full h-11 text-sm font-semibold"
                       >
                         <Lock size={15} aria-hidden="true" />
