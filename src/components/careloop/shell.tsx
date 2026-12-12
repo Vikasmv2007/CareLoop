@@ -57,6 +57,7 @@ const icons: Record<string, typeof Activity> = {
   medicines: Pill,
   followup: HeartHandshake,
   assistant: MessageCircle,
+  research: Globe2,
   family: Users,
   consent: ShieldCheck,
   profile: FileHeart,

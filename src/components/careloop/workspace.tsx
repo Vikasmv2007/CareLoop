@@ -39,6 +39,7 @@ import {
 import { RegisterView, TeleconsultView, ConsultView, HospitalsView } from "./walkin-views";
 import { EvaluationView } from "./evaluation-view";
 import { ImplementationStatusView } from "./implementation-status-view";
+import { WebResearchView } from "./web-research-view";
 export function WorkspaceView({ view }: { view: string }) {
   const { state, t } = useCare();
   if (!isValidWorkspaceView(view)) {
@@ -136,6 +137,8 @@ export function WorkspaceView({ view }: { view: string }) {
         return <ConsultView />;
       case "hospitals":
         return <HospitalsView />;
+      case "research":
+        return <WebResearchView />;
       case "implementation-status":
         return <ImplementationStatusView />;
       default:

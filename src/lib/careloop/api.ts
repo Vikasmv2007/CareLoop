@@ -783,4 +783,157 @@ export async function triageBackendWalkin(symptomText: string) {
   });
 }
 
+export interface BackendPrescriptionDocItem {
+  rawLine: string;
+  medicineName: string;
+  writtenDosage: string | null;
+  writtenFrequency: string | null;
+  duration: string | null;
+  instructions: string | null;
+  uncertain: boolean;
+  missingFields: string[];
+}
+
+export interface BackendPrescriptionDocumentDto {
+  id: string;
+  documentId: string;
+  patientId: string;
+  originalFilename: string;
+  contentType: string;
+  fileSizeBytes: number;
+  aiProcessingConsent: boolean;
+  processingStatus: "UPLOADED" | "PROCESSED" | "UNREADABLE" | "REJECTED_INJECTION" | "FAILED";
+  needsReupload: boolean;
+  unreadableReason: string | null;
+  extractedRawText: string;
+  extractedItems: BackendPrescriptionDocItem[];
+  uncertainFields: string[];
+  safetyFlags: string[];
+  explanationEn: string;
+  explanationKn: string;
+  explanationHi: string;
+  activeLanguage: string;
+  activeExplanation: string;
+  clinicianVerificationNotice: string;
+  createdAt: string;
+}
+
+export interface BackendTtsAudioResponse {
+  available: boolean;
+  provider: string;
+  language: string;
+  mimeType: string | null;
+  audioBase64: string | null;
+  fallbackTextOnly: boolean;
+  message: string;
+}
+
+export async function uploadPrescriptionDocumentBackend(
+  file: File,
+  aiProcessingConsent: boolean,
+  language: string,
+) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("aiProcessingConsent", String(aiProcessingConsent));
+  formData.append("language", language.toUpperCase());
+  return apiFetch<BackendPrescriptionDocumentDto>("/api/v1/prescriptions/documents/upload", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function listPrescriptionDocumentsBackend(language: string) {
+  return apiFetch<BackendPrescriptionDocumentDto[]>(
+    `/api/v1/prescriptions/documents?language=${encodeURIComponent(language.toUpperCase())}`,
+  );
+}
+
+export async function explainPrescriptionDocumentBackend(
+  id: string,
+  language: string,
+  aiProcessingConsent: boolean,
+) {
+  return apiFetch<BackendPrescriptionDocumentDto>(
+    `/api/v1/prescriptions/documents/${encodeURIComponent(id)}/explain`,
+    {
+      method: "POST",
+      body: JSON.stringify({ language: language.toUpperCase(), aiProcessingConsent }),
+    },
+  );
+}
+
+export async function synthesizePrescriptionTtsBackend(id: string, language: string) {
+  return apiFetch<BackendTtsAudioResponse>(
+    `/api/v1/prescriptions/documents/${encodeURIComponent(id)}/tts?language=${encodeURIComponent(language.toUpperCase())}`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export interface BackendApprovedSource {
+  id: string;
+  organization: string;
+  domain: string;
+  seedUrl: string;
+  category: string;
+  description: string;
+}
+
+export interface BackendCrawledCitation {
+  url: string;
+  domain: string;
+  title: string;
+  publishedDate: string | null;
+  missingPublicationDate: boolean;
+  staleSource: boolean;
+  retrievedAt: string;
+  excerpt: string;
+  contentHash: string;
+}
+
+export interface BackendTopicFinding {
+  topic: string;
+  sourceStatements: string[];
+  aiSummary: string;
+  citationUrls: string[];
+}
+
+export interface BackendResearchWarning {
+  code: string;
+  message: string;
+  url: string | null;
+}
+
+export interface BackendWebResearchResponse {
+  id: string;
+  query: string;
+  status: "COMPLETED" | "NO_RESULTS" | "REJECTED" | "ERROR";
+  topicGroups: BackendTopicFinding[];
+  citations: BackendCrawledCitation[];
+  warnings: BackendResearchWarning[];
+  disclaimer: string;
+  retrievedAt: string;
+}
+
+export async function listApprovedResearchSourcesBackend() {
+  return apiFetch<BackendApprovedSource[]>("/api/v1/research/sources");
+}
+
+export async function runWebResearchBackend(query: string, targetUrls?: string[], language = "en") {
+  return apiFetch<BackendWebResearchResponse>("/api/v1/research/query", {
+    method: "POST",
+    body: JSON.stringify({
+      query,
+      targetUrls: targetUrls && targetUrls.length > 0 ? targetUrls : undefined,
+      language: language.toUpperCase(),
+    }),
+  });
+}
+
+export async function getWebResearchHistoryBackend() {
+  return apiFetch<BackendWebResearchResponse[]>("/api/v1/research/history");
+}
+
 export type { Doctor };

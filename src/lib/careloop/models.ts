@@ -499,16 +499,29 @@ export type UploadRejectReasonCode = "type" | "size" | "empty" | "corrupted";
 
 export function validateUploadFile(
   file: { name: string; type?: string; size: number },
-  mode: "report" | "photo" = "report",
+  mode: "report" | "photo" | "prescription" = "report",
 ): { valid: true } | { valid: false; code: UploadRejectReasonCode; reason: string } {
   const cleanName = file.name.trim().toLowerCase();
   const allowedExt =
-    mode === "photo" ? /\.(jpe?g)$/i.test(cleanName) : /\.(pdf|jpe?g)$/i.test(cleanName);
+    mode === "photo"
+      ? /\.(jpe?g)$/i.test(cleanName)
+      : mode === "prescription"
+        ? /\.(pdf|jpe?g|png)$/i.test(cleanName)
+        : /\.(pdf|jpe?g)$/i.test(cleanName);
   const mime = (file.type ?? "").toLowerCase();
   const allowedMime =
     mode === "photo"
       ? mime === "" || mime === "image/jpeg" || mime === "image/jpg"
-      : mime === "" || mime === "application/pdf" || mime === "image/jpeg" || mime === "image/jpg";
+      : mode === "prescription"
+        ? mime === "" ||
+          mime === "application/pdf" ||
+          mime === "image/jpeg" ||
+          mime === "image/jpg" ||
+          mime === "image/png"
+        : mime === "" ||
+          mime === "application/pdf" ||
+          mime === "image/jpeg" ||
+          mime === "image/jpg";
 
   if (!allowedExt || !allowedMime) {
     return {
@@ -517,7 +530,9 @@ export function validateUploadFile(
       reason:
         mode === "photo"
           ? `"${file.name}" rejected: only JPG/JPEG prescription photos are accepted.`
-          : `"${file.name}" rejected: only PDF or JPG/JPEG files are accepted.`,
+          : mode === "prescription"
+            ? `"${file.name}" rejected: only PDF, JPG/JPEG, or PNG prescription documents are accepted.`
+            : `"${file.name}" rejected: only PDF or JPG/JPEG files are accepted.`,
     };
   }
 
@@ -562,7 +577,7 @@ async function readHeaderBytes(file: Blob, byteLength = 16): Promise<Uint8Array>
 
 export async function validateUploadFileContent(
   file: File,
-  mode: "report" | "photo" = "report",
+  mode: "report" | "photo" | "prescription" = "report",
 ): Promise<{ valid: true } | { valid: false; code: UploadRejectReasonCode; reason: string }> {
   const baseCheck = validateUploadFile(file, mode);
   if (!baseCheck.valid) return baseCheck;
@@ -578,9 +593,19 @@ export async function validateUploadFileContent(
       };
     }
 
-    // Reject spoofed Windows/ELF executables, PNGs, ZIPs, or HTML/script payloads
+    // Reject spoofed Windows/ELF executables, HTML/SVG/script payloads, and unrequested PNGs in report/photo modes
     const isExe = bytes[0] === 0x4d && bytes[1] === 0x5a; // MZ
-    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const isPng =
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a;
+    const isPngPrefix =
+      bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
     const asciiPrefix = new TextDecoder("utf-8", { fatal: false }).decode(bytes).toLowerCase();
     const looksLikeScriptOrHtml =
       asciiPrefix.includes("<script") ||
@@ -588,11 +613,14 @@ export async function validateUploadFileContent(
       asciiPrefix.includes("<html") ||
       asciiPrefix.includes("<svg");
 
-    if (isExe || isPng || looksLikeScriptOrHtml) {
+    if (isExe || looksLikeScriptOrHtml || (mode !== "prescription" && isPngPrefix)) {
       return {
         valid: false,
         code: "type",
-        reason: `"${file.name}" rejected: file signature does not match an allowed PDF or JPG document.`,
+        reason:
+          mode === "prescription"
+            ? `"${file.name}" rejected: file signature does not match an allowed PDF, JPG, or PNG document.`
+            : `"${file.name}" rejected: file signature does not match an allowed PDF or JPG document.`,
       };
     }
 
@@ -608,6 +636,14 @@ export async function validateUploadFileContent(
           valid: false,
           code: "corrupted",
           reason: `"${file.name}" rejected: corrupted or invalid PDF signature.`,
+        };
+      }
+    } else if (cleanName.endsWith(".png")) {
+      if (!isPng) {
+        return {
+          valid: false,
+          code: "corrupted",
+          reason: `"${file.name}" rejected: corrupted or invalid PNG signature.`,
         };
       }
     } else {

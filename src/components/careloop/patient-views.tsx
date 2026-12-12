@@ -29,6 +29,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { PrescriptionExplainerPanel } from "./prescription-explainer-panel";
 import { useCare } from "@/lib/careloop/store";
 import {
   doctors,
@@ -41,6 +42,7 @@ import {
   buildFhirBundle,
   scoreMissedVisitRisk,
   runRagAssistant,
+  canAccess,
   SYMPTOM_ROUTING_DOC,
   validateUploadFileContent,
   containsUnsafeMarkup,
@@ -965,10 +967,6 @@ export function PrescriptionsView() {
   const [explain, setExplain] = useState(false);
   const [refill, setRefill] = useState("");
   const [preferredPharmacy, setPreferredPharmacy] = useState(t("pharmacy1"));
-  const [photo, setPhoto] = useState("");
-  const [photoError, setPhotoError] = useState("");
-  const [extracted, setExtracted] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
   const meds = state.medicines.filter((m) => m.active);
   const eligible = eligibleRefills(state.medicines);
   const pending = state.refills.some(
@@ -1086,121 +1084,7 @@ export function PrescriptionsView() {
                 </div>
               ))}
           </Section>
-          <Section title={t("photoReader")}>
-            <p className="muted-copy mb-4">{t("photoSub")}</p>
-            <Field label={t("photoChoose")}>
-              <input
-                type="file"
-                accept=".jpg,.jpeg,image/jpeg"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  setExtracted(false);
-                  setConfirmed(false);
-                  if (!file) {
-                    setPhoto("");
-                    setPhotoError("");
-                    return;
-                  }
-                  const check = await validateUploadFileContent(file, "photo");
-                  if (!check.valid) {
-                    const msg =
-                      check.code === "size"
-                        ? t("fileTooLargeToast")
-                        : check.code === "empty"
-                          ? t("fileEmptyError")
-                          : check.code === "corrupted"
-                            ? t("fileCorruptedError")
-                            : t("invalidFileTypeToast");
-                    setPhoto("");
-                    setPhotoError(msg);
-                    toast.error(msg);
-                    return;
-                  }
-                  setPhotoError("");
-                  setPhoto(file.name);
-                }}
-              />
-            </Field>
-            <p className="small-copy mt-3">{t("uploadLocalNote")} (JPG/JPEG only, max 5 MB)</p>
-            {photoError && (
-              <p role="alert" className="field-error mt-2">
-                {photoError}
-              </p>
-            )}
-            {photo && (
-              <div className="report-list">
-                <span className="report-chip">
-                  <FileText size={12} aria-hidden="true" />
-                  <span>{photo}</span>
-                  <button
-                    type="button"
-                    className="report-chip-remove"
-                    aria-label={`${t("removeFileLabel")} ${photo}`}
-                    onClick={() => {
-                      setPhoto("");
-                      setExtracted(false);
-                      setConfirmed(false);
-                      setPhotoError("");
-                    }}
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </span>
-              </div>
-            )}
-            <Button
-              className="mt-4"
-              variant="outline"
-              disabled={!photo}
-              onClick={() => setExtracted(true)}
-            >
-              <Upload />
-              {t("extract")}
-            </Button>
-            {extracted && (
-              <>
-                <div className="data-table-wrap mt-4">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>{t("drug")}</th>
-                        <th>{t("dose")}</th>
-                        <th>{t("frequency")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>Metformin</td>
-                        <td>500 mg</td>
-                        <td>{t("twiceDaily")}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <Trust source={t("mockPhotoSource")} />
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={confirmed}
-                    onChange={(e) => setConfirmed(e.target.checked)}
-                  />
-                  {t("confirmTable")}
-                </label>
-                <Button
-                  disabled={!confirmed}
-                  onClick={() => {
-                    dispatch({ type: "photoConfirm" });
-                    toast.success(t("photoSaved"));
-                  }}
-                >
-                  <Check />
-                  {t("savePhoto")}
-                </Button>
-                {state.photoConfirmed && <Note>{t("photoSaved")}</Note>}
-              </>
-            )}
-          </Section>
+          <PrescriptionExplainerPanel />
         </div>
       </div>
     </>
@@ -1819,6 +1703,11 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
       <PageHeading
         title={t(symptom ? "symptoms" : "assistant")}
         subtitle={t(symptom ? "symptomSub" : "assistantSub")}
+        action={
+          !symptom && canAccess(state.role, "research") ? (
+            <Go view="research">{t("research")}</Go>
+          ) : undefined
+        }
       />
       <Section title={t("hospital")} action={<Status>{t("automatedLabel")}</Status>}>
         <Note>

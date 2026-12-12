@@ -1,0 +1,620 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  FileText,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  Square,
+  Upload,
+  Volume2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { useCare } from "@/lib/careloop/store";
+import {
+  synthesizePrescriptionTtsBackend,
+  uploadPrescriptionDocumentBackend,
+  type BackendPrescriptionDocumentDto,
+} from "@/lib/careloop/api";
+import {
+  getBcp47Tag,
+  getSpeechSynthesisCapability,
+  pickVoiceForLanguage,
+  processPrescriptionFileClient,
+  type PrescriptionAnalysisResult,
+  type VoicePlaybackStatus,
+} from "@/lib/careloop/prescription-explainer";
+import type { Language } from "@/lib/careloop/translations";
+import { Field, Note, Section, Status } from "./shared";
+
+function mapBackendDtoToAnalysis(dto: BackendPrescriptionDocumentDto): PrescriptionAnalysisResult {
+  const splitSegments = (text: string) =>
+    text
+      .split(/\n+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  return {
+    id: dto.id,
+    ownerPatientId: dto.patientId,
+    originalFilename: dto.originalFilename,
+    contentType: dto.contentType,
+    fileSizeBytes: dto.fileSizeBytes,
+    aiProcessingConsent: dto.aiProcessingConsent,
+    processingStatus:
+      dto.processingStatus === "REJECTED_INJECTION"
+        ? "REJECTED_INJECTION"
+        : dto.processingStatus === "UNREADABLE"
+          ? "UNREADABLE"
+          : "PROCESSED",
+    needsReupload: dto.needsReupload,
+    unreadableReason: dto.unreadableReason,
+    extractedRawText: dto.extractedRawText,
+    extractedItems: dto.extractedItems,
+    uncertainFields: dto.uncertainFields,
+    safetyFlags: dto.safetyFlags,
+    explanations: {
+      en: dto.explanationEn,
+      kn: dto.explanationKn,
+      hi: dto.explanationHi,
+    },
+    explanationSegments: {
+      en: splitSegments(dto.explanationEn),
+      kn: splitSegments(dto.explanationKn),
+      hi: splitSegments(dto.explanationHi),
+    },
+    clinicianVerificationNotice: dto.clinicianVerificationNotice,
+    createdAt: dto.createdAt,
+  };
+}
+
+export function PrescriptionExplainerPanel() {
+  const { state, dispatch, language, sessionMode, t } = useCare();
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [aiConsent, setAiConsent] = useState(true);
+  const [explainLang, setExplainLang] = useState<Language>(language);
+  const [fileError, setFileError] = useState("");
+  const [processing, setProcessing] = useState(false);
+  const [analysis, setAnalysis] = useState<PrescriptionAnalysisResult | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+
+  const [playbackStatus, setPlaybackStatus] = useState<VoicePlaybackStatus>("idle");
+  const [playbackError, setPlaybackError] = useState("");
+  const [activeSegmentIndex, setActiveSegmentIndex] = useState<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    setExplainLang(language);
+  }, [language]);
+
+  function stopPlayback() {
+    cancelledRef.current = true;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore browser cleanup errors
+      }
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setActiveSegmentIndex(null);
+    setPlaybackStatus("idle");
+  }
+
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+    };
+  }, []);
+
+  async function handleAnalyze() {
+    if (!selectedFile) {
+      setFileError(t("rxSelectFileFirst"));
+      return;
+    }
+    if (!aiConsent) {
+      setFileError(t("rxConsentRequired"));
+      toast.error(t("rxConsentRequired"));
+      return;
+    }
+
+    stopPlayback();
+    setFileError("");
+    setPlaybackError("");
+    setConfirmed(false);
+    setProcessing(true);
+
+    try {
+      if (sessionMode === "backend") {
+        const remote = await uploadPrescriptionDocumentBackend(
+          selectedFile,
+          aiConsent,
+          explainLang,
+        );
+        setAnalysis(mapBackendDtoToAnalysis(remote));
+        dispatch({
+          type: "log",
+          message: `Uploaded prescription document ${selectedFile.name} to Spring Boot (${remote.processingStatus})`,
+        });
+        toast.success(remote.needsReupload ? t("rxUnreadableToast") : t("rxExtractedSuccess"));
+      } else {
+        const res = await processPrescriptionFileClient(selectedFile, {
+          ownerPatientId: state.patient.name || "patient-demo-1",
+          aiProcessingConsent: aiConsent,
+        });
+        if (!res.ok) {
+          setFileError(res.reason);
+          toast.error(res.reason);
+          return;
+        }
+        setAnalysis(res.analysis);
+        dispatch({
+          type: "log",
+          message: `Analyzed prescription ${selectedFile.name} (${res.analysis.processingStatus})`,
+        });
+        if (res.analysis.needsReupload) {
+          toast.warning(t("rxUnreadableToast"));
+        } else {
+          toast.success(t("rxExtractedSuccess"));
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t("rxProcessFailed");
+      setFileError(msg);
+      toast.error(msg);
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function handlePlay() {
+    if (!analysis) return;
+    const segments = analysis.explanationSegments[explainLang];
+    if (!segments || segments.length === 0) return;
+
+    setPlaybackError("");
+    cancelledRef.current = false;
+
+    if (sessionMode === "backend") {
+      try {
+        const tts = await synthesizePrescriptionTtsBackend(analysis.id, explainLang);
+        if (tts.available && tts.audioBase64) {
+          const audio = new Audio(`data:${tts.mimeType || "audio/wav"};base64,${tts.audioBase64}`);
+          audioRef.current = audio;
+          setPlaybackStatus("playing");
+          setActiveSegmentIndex(0);
+          audio.onended = () => {
+            setPlaybackStatus("completed");
+            setActiveSegmentIndex(null);
+          };
+          audio.onerror = () => {
+            setPlaybackStatus("error");
+            setActiveSegmentIndex(null);
+            setPlaybackError(t("rxVoiceErrorFallback"));
+          };
+          await audio.play();
+          return;
+        }
+      } catch {
+        // Fall through cleanly to browser Web Speech API or honest text-only fallback
+      }
+    }
+
+    const cap = getSpeechSynthesisCapability();
+    if (!cap.supported) {
+      setPlaybackStatus("unsupported");
+      setPlaybackError(cap.reason || t("rxVoiceUnsupported"));
+      return;
+    }
+
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const voices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
+      const chosenVoice = pickVoiceForLanguage(voices, explainLang);
+      const bcp47 = getBcp47Tag(explainLang);
+
+      setPlaybackStatus("playing");
+
+      const speakIndex = (idx: number) => {
+        if (cancelledRef.current || idx >= segments.length) {
+          if (!cancelledRef.current) {
+            setPlaybackStatus("completed");
+            setActiveSegmentIndex(null);
+          }
+          return;
+        }
+        setActiveSegmentIndex(idx);
+        const utter = new SpeechSynthesisUtterance(segments[idx]);
+        utter.lang = bcp47;
+        utter.rate = 0.94;
+        if (chosenVoice) {
+          utter.voice = chosenVoice;
+        }
+        utter.onend = () => speakIndex(idx + 1);
+        utter.onerror = () => {
+          setPlaybackStatus("error");
+          setActiveSegmentIndex(null);
+          setPlaybackError(t("rxVoiceErrorFallback"));
+        };
+        synth.speak(utter);
+      };
+
+      speakIndex(0);
+    } catch {
+      setPlaybackStatus("error");
+      setActiveSegmentIndex(null);
+      setPlaybackError(t("rxVoiceErrorFallback"));
+    }
+  }
+
+  function handlePause() {
+    if (audioRef.current && playbackStatus === "playing") {
+      audioRef.current.pause();
+      setPlaybackStatus("paused");
+      return;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.pause();
+        setPlaybackStatus("paused");
+      } catch {
+        setPlaybackStatus("error");
+        setPlaybackError(t("rxVoiceErrorFallback"));
+      }
+    }
+  }
+
+  function handleResume() {
+    if (audioRef.current && playbackStatus === "paused") {
+      void audioRef.current.play();
+      setPlaybackStatus("playing");
+      return;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.resume();
+        setPlaybackStatus("playing");
+      } catch {
+        setPlaybackStatus("error");
+        setPlaybackError(t("rxVoiceErrorFallback"));
+      }
+    }
+  }
+
+  const activeSegments = analysis?.explanationSegments[explainLang] ?? [];
+
+  return (
+    <Section
+      title={t("rxExplainerTitle")}
+      action={
+        <Status tone={analysis?.needsReupload ? "amber" : "blue"}>{t("rxExplainerBadge")}</Status>
+      }
+    >
+      <p className="muted-copy mb-4">{t("rxExplainerSub")}</p>
+
+      <Field label={t("rxUploadLabel")}>
+        <input
+          type="file"
+          aria-label={t("rxUploadLabel")}
+          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+          onChange={(e) => {
+            const file = e.target.files?.[0] ?? null;
+            e.target.value = "";
+            stopPlayback();
+            setAnalysis(null);
+            setConfirmed(false);
+            setPlaybackError("");
+            if (!file) {
+              setSelectedFile(null);
+              setFileError("");
+              return;
+            }
+            const extOk = /\.(pdf|jpe?g|png)$/i.test(file.name.trim());
+            const mime = (file.type || "").toLowerCase();
+            const mimeOk =
+              mime === "" ||
+              mime === "application/pdf" ||
+              mime === "image/jpeg" ||
+              mime === "image/jpg" ||
+              mime === "image/png";
+            if (!extOk || !mimeOk) {
+              setSelectedFile(null);
+              const msg = t("rxInvalidFileType");
+              setFileError(msg);
+              toast.error(msg);
+              return;
+            }
+            if (file.size <= 0) {
+              setSelectedFile(null);
+              setFileError(t("fileEmptyError"));
+              toast.error(t("fileEmptyError"));
+              return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+              setSelectedFile(null);
+              setFileError(t("rxFileTooLarge"));
+              toast.error(t("rxFileTooLarge"));
+              return;
+            }
+            setFileError("");
+            setSelectedFile(file);
+          }}
+        />
+      </Field>
+      <p className="small-copy mt-2">{t("rxAcceptedFormatsNote")}</p>
+
+      {fileError && (
+        <p role="alert" className="field-error mt-2">
+          {fileError}
+        </p>
+      )}
+
+      {selectedFile && (
+        <div className="report-list mt-2">
+          <span className="report-chip">
+            <FileText size={12} aria-hidden="true" />
+            <span>{selectedFile.name}</span>
+            <button
+              type="button"
+              className="report-chip-remove"
+              aria-label={`${t("removeFileLabel")} ${selectedFile.name}`}
+              onClick={() => {
+                stopPlayback();
+                setSelectedFile(null);
+                setAnalysis(null);
+                setConfirmed(false);
+                setFileError("");
+                setPlaybackError("");
+              }}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          </span>
+        </div>
+      )}
+
+      <label className="checkbox-row mt-4">
+        <input
+          type="checkbox"
+          checked={aiConsent}
+          onChange={(e) => setAiConsent(e.target.checked)}
+        />
+        <span>{t("rxConsentLabel")}</span>
+      </label>
+
+      <div className="row-actions mt-4">
+        <Button
+          variant="outline"
+          disabled={!selectedFile || processing}
+          onClick={() => void handleAnalyze()}
+        >
+          <Upload size={15} aria-hidden="true" />
+          {processing ? t("rxProcessingLabel") : t("rxAnalyzeButton")}
+        </Button>
+      </div>
+
+      {analysis && (
+        <div className="mt-5 space-y-4">
+          {analysis.safetyFlags.length > 0 && (
+            <div role="alert" className="error-summary">
+              <div className="flex items-center gap-2 font-semibold">
+                <ShieldAlert size={16} aria-hidden="true" />
+                <span>{t("rxSafetyFlagHeading")}</span>
+              </div>
+              <ul className="mt-1 list-disc pl-5 text-xs">
+                {analysis.safetyFlags.map((flag, i) => (
+                  <li key={i}>{flag}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {analysis.needsReupload ? (
+            <Note warning>
+              <strong>{t("rxUnreadableHeading")}</strong>
+              <p className="mt-1">{analysis.unreadableReason}</p>
+            </Note>
+          ) : (
+            <>
+              <div>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">{t("rxExtractedSectionTitle")}</h3>
+                  <Status tone={analysis.uncertainFields.length > 0 ? "amber" : "green"}>
+                    {analysis.uncertainFields.length > 0
+                      ? t("rxUncertainBadge")
+                      : t("rxExtractedBadge")}
+                  </Status>
+                </div>
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{t("drug")}</th>
+                        <th>{t("dose")}</th>
+                        <th>{t("frequency")}</th>
+                        <th>{t("durationLabel")}</th>
+                        <th>{t("instructions")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analysis.extractedItems.map((item, idx) => (
+                        <tr key={idx}>
+                          <td>
+                            <strong>{item.medicineName}</strong>
+                            {item.uncertain && (
+                              <span className="mt-1 block text-xs text-amber-600 dark:text-amber-400">
+                                {t("rxCheckWithClinician")}
+                              </span>
+                            )}
+                          </td>
+                          <td>{item.writtenDosage ?? t("rxNotSpecified")}</td>
+                          <td>{item.writtenFrequency ?? t("rxNotSpecified")}</td>
+                          <td>{item.duration ?? t("rxNotSpecified")}</td>
+                          <td>{item.instructions ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {analysis.uncertainFields.length > 0 && (
+                  <Note warning>
+                    <strong>{t("rxMissingUncertainLabel")}</strong>
+                    <ul className="mt-1 list-disc pl-5 text-xs">
+                      {analysis.uncertainFields.map((field, idx) => (
+                        <li key={idx}>{field}</li>
+                      ))}
+                    </ul>
+                  </Note>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-border bg-secondary/20 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Volume2 size={16} aria-hidden="true" />
+                    <h3 className="text-sm font-semibold">{t("rxVoicePlayerTitle")}</h3>
+                  </div>
+                  <div className="segmented" role="group" aria-label={t("rxLanguageLabel")}>
+                    {(
+                      [
+                        { code: "en", label: "English" },
+                        { code: "kn", label: "ಕನ್ನಡ" },
+                        { code: "hi", label: "हिन्दी" },
+                      ] as const
+                    ).map((item) => (
+                      <Button
+                        key={item.code}
+                        size="sm"
+                        variant={explainLang === item.code ? "default" : "ghost"}
+                        onClick={() => {
+                          stopPlayback();
+                          setExplainLang(item.code);
+                        }}
+                      >
+                        {item.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => void handlePlay()}
+                    disabled={playbackStatus === "playing"}
+                    aria-label={t("rxPlayVoice")}
+                  >
+                    <Play size={14} aria-hidden="true" />
+                    {t("rxPlayVoice")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handlePause}
+                    disabled={playbackStatus !== "playing"}
+                    aria-label={t("rxPauseVoice")}
+                  >
+                    <Pause size={14} aria-hidden="true" />
+                    {t("rxPauseVoice")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleResume}
+                    disabled={playbackStatus !== "paused"}
+                    aria-label={t("rxResumeVoice")}
+                  >
+                    <RotateCcw size={14} aria-hidden="true" />
+                    {t("rxResumeVoice")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={stopPlayback}
+                    disabled={playbackStatus !== "playing" && playbackStatus !== "paused"}
+                    aria-label={t("rxStopVoice")}
+                  >
+                    <Square size={14} aria-hidden="true" />
+                    {t("rxStopVoice")}
+                  </Button>
+                  <Status
+                    tone={
+                      playbackStatus === "playing"
+                        ? "green"
+                        : playbackStatus === "error" || playbackStatus === "unsupported"
+                          ? "amber"
+                          : "neutral"
+                    }
+                  >
+                    {playbackStatus === "playing"
+                      ? t("rxVoicePlaying")
+                      : playbackStatus === "paused"
+                        ? t("rxVoicePaused")
+                        : playbackStatus === "completed"
+                          ? t("rxVoiceCompleted")
+                          : playbackStatus === "unsupported" || playbackStatus === "error"
+                            ? t("rxTextFallbackBadge")
+                            : t("rxVoiceReady")}
+                  </Status>
+                </div>
+
+                {playbackError && (
+                  <p role="alert" className="field-error">
+                    {playbackError}
+                  </p>
+                )}
+
+                <div
+                  className="space-y-2 rounded-md border border-border bg-card p-3 text-sm"
+                  aria-live="polite"
+                >
+                  {activeSegments.map((seg, idx) => (
+                    <p
+                      key={idx}
+                      className={
+                        activeSegmentIndex === idx
+                          ? "rounded bg-primary/15 px-2 py-1 font-medium text-foreground"
+                          : "px-2 py-0.5 text-muted-foreground"
+                      }
+                    >
+                      {seg}
+                    </p>
+                  ))}
+                </div>
+              </div>
+
+              <Note>{analysis.clinicianVerificationNotice}</Note>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                {t("confirmTable")}
+              </label>
+              <Button
+                disabled={!confirmed}
+                onClick={() => {
+                  dispatch({ type: "photoConfirm" });
+                  toast.success(t("photoSaved"));
+                }}
+              >
+                {t("savePhoto")}
+              </Button>
+              {state.photoConfirmed && <Note>{t("photoSaved")}</Note>}
+            </>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}

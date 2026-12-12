@@ -14,6 +14,16 @@ careloop:
   security:
     cookie-secure: ${CARELOOP_COOKIE_SECURE:false}
     allowed-origins: ${CARELOOP_ALLOWED_ORIGINS:http://localhost:3000,https://ais-dev-4bmedv4fuwvsupjaduee34-910897620017.asia-east1.run.app}
+  ai:
+    enabled: ${CARELOOP_AI_ENABLED:true}
+    gemini-api-key: ${GEMINI_API_KEY:}
+    model: ${CARELOOP_AI_MODEL:gemini-2.5-flash}
+    tts-model: ${CARELOOP_TTS_MODEL:gemini-2.5-flash-preview-tts}
+  research:
+    allowed-domains: ${CARELOOP_RESEARCH_ALLOWED_DOMAINS:who.int,www.who.int,cdc.gov,www.cdc.gov,nhs.uk,www.nhs.uk,nih.gov,medlineplus.gov,ncbi.nlm.nih.gov,mohfw.gov.in,www.mohfw.gov.in,icmr.gov.in,www.icmr.gov.in,nhp.gov.in}
+    timeout-ms: ${CARELOOP_RESEARCH_TIMEOUT_MS:6000}
+    max-pages: ${CARELOOP_RESEARCH_MAX_PAGES:5}
+    max-depth: ${CARELOOP_RESEARCH_MAX_DEPTH:1}
 
 management:
   endpoints:
