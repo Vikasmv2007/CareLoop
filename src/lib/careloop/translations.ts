@@ -787,6 +787,10 @@ export const en = {
     "Voice playback is unavailable in this browser. Read the highlighted plain-language text below instead.",
   rxVoiceErrorFallback:
     "Audio synthesis failed or was interrupted. Showing the plain-language explanation text instead.",
+  rxSummarySectionTitle: "Document / receipt summary",
+  rxSummaryBadge: "Summary only · No dosages found",
+  rxNoMedsInSummaryNote:
+    "Readable text was extracted from your file, but no explicit medicine dosage/frequency lines were found. Review the extracted summary below and listen using the voice controls.",
 } as const;
 export type TextKey = keyof typeof en;
 const kn: Record<TextKey, string> = {
@@ -1560,6 +1564,10 @@ const kn: Record<TextKey, string> = {
   rxVoiceUnsupported: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಪ್ಲೇಬ್ಯಾಕ್ ಲಭ್ಯವಿಲ್ಲ. ಕೆಳಗಿನ ಸರಳ ಭಾಷೆಯ ಪಠ್ಯ ವಿವರಣೆಯನ್ನು ಓದಿ.",
   rxVoiceErrorFallback:
     "ಧ್ವನಿ ಪ್ಲೇಬ್ಯಾಕ್ ವಿಫಲವಾಗಿದೆ ಅಥವಾ ತಡೆಹಿಡಿಯಲ್ಪಟ್ಟಿದೆ. ಬದಲಿಗೆ ಸರಳ ಭಾಷೆಯ ಪಠ್ಯ ವಿವರಣೆಯನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.",
+  rxSummarySectionTitle: "ದಾಖಲೆ / ರಸೀದಿ ಸಾರಾಂಶ",
+  rxSummaryBadge: "ಸಾರಾಂಶ ಮಾತ್ರ · ಔಷಧಿ ಪ್ರಮಾಣ ಕಂಡುಬಂದಿಲ್ಲ",
+  rxNoMedsInSummaryNote:
+    "ನಿಮ್ಮ ಫೈಲ್‌ನಿಂದ ಸ್ಪಷ್ಟ ಪಠ್ಯವನ್ನು ಪಡೆಯಲಾಗಿದೆ, ಆದರೆ ಔಷಧಿ ಪ್ರಮಾಣ/ಸಮಯದ ಸಾಲುಗಳು ಕಂಡುಬಂದಿಲ್ಲ. ಕೆಳಗಿನ ಸಾರಾಂಶವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಧ್ವನಿ ನಿಯಂತ್ರಣಗಳಿಂದ ಕೇಳಿ.",
 };
 
 const hi: Record<TextKey, string> = {
@@ -2327,6 +2335,10 @@ const hi: Record<TextKey, string> = {
   rxVoiceReady: "तैयार",
   rxVoiceUnsupported: "इस ब्राउज़र में वॉयस प्लेबैक उपलब्ध नहीं है। इसके बजाय नीचे दिया गया सरल पाठ पढ़ें।",
   rxVoiceErrorFallback: "वॉयस प्लेबैक विफल रहा या बाधित हुआ। इसके बजाय सरल भाषा में पाठ दिखाया जा रहा है।",
+  rxSummarySectionTitle: "दस्तावेज़ / रसीद सारांश",
+  rxSummaryBadge: "केवल सारांश · खुराक नहीं मिली",
+  rxNoMedsInSummaryNote:
+    "आपकी फ़ाइल से पठनीय पाठ निकाला गया है, लेकिन दवा की स्पष्ट खुराक/समय की पंक्तियाँ नहीं मिलीं। नीचे दिया सारांश देखें और सुनने के लिए वॉयस प्लेयर का उपयोग करें।",
 };
 
 export const translations: Record<Language, Record<TextKey, string>> = {

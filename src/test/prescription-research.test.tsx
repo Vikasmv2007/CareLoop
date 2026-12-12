@@ -147,6 +147,75 @@ describe("Feature 1: Voice-Based Prescription Explainer (12 core safety & QA cas
     expect(res.analysis.extractedItems[0]?.instructions).toMatch(/after meals/i);
   });
 
+  it("1b. Real compressed FlateDecode PDF extracts clean prescription lines without binary gibberish", async () => {
+    const zlib = await import("node:zlib");
+    const stream = zlib.deflateSync(
+      Buffer.from("BT /F1 12 Tf 72 720 Td (Metformin 500 mg twice daily after meals) Tj ET"),
+    );
+    const header =
+      "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> endobj\n4 0 obj << /Length " +
+      stream.length +
+      " /Filter /FlateDecode >>\nstream\n";
+    const footer =
+      "\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f \ntrailer << /Size 5 /Root 1 0 R >>\nstartxref\n9\n%%EOF";
+    const pdfBytes = Buffer.concat([Buffer.from(header), stream, Buffer.from(footer)]);
+    const file = new File([pdfBytes], "compressed-rx.pdf", { type: "application/pdf" });
+
+    const res = await processPrescriptionFileClient(file, {
+      ownerPatientId: "patient-1",
+      aiProcessingConsent: true,
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.analysis.processingStatus).toBe("PROCESSED");
+    expect(res.analysis.documentKind).toBe("prescription");
+    expect(res.analysis.extractedItems[0]?.medicineName).toMatch(/Metformin/i);
+    expect(res.analysis.extractedItems[0]?.writtenDosage).toBe("500 mg");
+  });
+
+  it("1c. Compressed receipt or general PDF without dosages renders readable summary and never binary garbage", async () => {
+    const zlib = await import("node:zlib");
+    const stream = zlib.deflateSync(
+      Buffer.from(
+        "BT /F1 12 Tf 72 720 Td (Sanjeevani Hospital Pharmacy Receipt) Tj 0 -18 Td (Consultation & Lab Receipt Total Rs 450) Tj ET",
+      ),
+    );
+    const header =
+      "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> endobj\n4 0 obj << /Length " +
+      stream.length +
+      " /Filter /FlateDecode >>\nstream\n";
+    const footer =
+      "\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f \ntrailer << /Size 5 /Root 1 0 R >>\nstartxref\n9\n%%EOF";
+    const pdfBytes = Buffer.concat([Buffer.from(header), stream, Buffer.from(footer)]);
+    const file = new File([pdfBytes], "CareLoop Receipt.pdf", { type: "application/pdf" });
+
+    const res = await processPrescriptionFileClient(file, {
+      ownerPatientId: "patient-1",
+      aiProcessingConsent: true,
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.analysis.processingStatus).toBe("PROCESSED");
+    expect(res.analysis.documentKind).toBe("summary");
+    expect(res.analysis.needsReupload).toBe(false);
+    expect(res.analysis.extractedItems).toHaveLength(0);
+    expect(res.analysis.documentSummaryPoints?.join(" ")).toMatch(/Sanjeevani Hospital/i);
+    expect(res.analysis.explanations.en).not.toContain("\uFFFD");
+
+    // Raw binary/corrupted lines with replacement characters must be rejected cleanly
+    const corruptAnalysis = analyzePrescriptionText("\uFFFD$RC\uFFFD5g ) Tj\n2\u0000bl30y", {
+      ownerPatientId: "patient-1",
+      originalFilename: "corrupt.pdf",
+      contentType: "application/pdf",
+      fileSizeBytes: 512,
+      aiProcessingConsent: true,
+    });
+    expect(corruptAnalysis.processingStatus).toBe("UNREADABLE");
+    expect(corruptAnalysis.extractedItems).toHaveLength(0);
+  });
+
   it("2. Valid JPG and PNG image uploads perform OCR extraction when readable", async () => {
     const pngFile = createPngFileWithOcr("Paracetamol 650 mg thrice daily for 3 days after food");
     const jpgFile = createJpgFileWithOcr("Cetirizine 10 mg at bedtime for 5 days");

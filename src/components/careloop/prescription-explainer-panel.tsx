@@ -424,57 +424,74 @@ export function PrescriptionExplainerPanel() {
             </Note>
           ) : (
             <>
-              <div>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">{t("rxExtractedSectionTitle")}</h3>
-                  <Status tone={analysis.uncertainFields.length > 0 ? "amber" : "green"}>
-                    {analysis.uncertainFields.length > 0
-                      ? t("rxUncertainBadge")
-                      : t("rxExtractedBadge")}
-                  </Status>
-                </div>
-                <div className="data-table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>{t("drug")}</th>
-                        <th>{t("dose")}</th>
-                        <th>{t("frequency")}</th>
-                        <th>{t("durationLabel")}</th>
-                        <th>{t("instructions")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {analysis.extractedItems.map((item, idx) => (
-                        <tr key={idx}>
-                          <td>
-                            <strong>{item.medicineName}</strong>
-                            {item.uncertain && (
-                              <span className="mt-1 block text-xs text-amber-600 dark:text-amber-400">
-                                {t("rxCheckWithClinician")}
-                              </span>
-                            )}
-                          </td>
-                          <td>{item.writtenDosage ?? t("rxNotSpecified")}</td>
-                          <td>{item.writtenFrequency ?? t("rxNotSpecified")}</td>
-                          <td>{item.duration ?? t("rxNotSpecified")}</td>
-                          <td>{item.instructions ?? "—"}</td>
+              {analysis.extractedItems.length > 0 ? (
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{t("rxExtractedSectionTitle")}</h3>
+                    <Status tone={analysis.uncertainFields.length > 0 ? "amber" : "green"}>
+                      {analysis.uncertainFields.length > 0
+                        ? t("rxUncertainBadge")
+                        : t("rxExtractedBadge")}
+                    </Status>
+                  </div>
+                  <div className="data-table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>{t("drug")}</th>
+                          <th>{t("dose")}</th>
+                          <th>{t("frequency")}</th>
+                          <th>{t("durationLabel")}</th>
+                          <th>{t("instructions")}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {analysis.extractedItems.map((item, idx) => (
+                          <tr key={idx}>
+                            <td>
+                              <strong>{item.medicineName}</strong>
+                              {item.uncertain && (
+                                <span className="mt-1 block text-xs text-amber-600 dark:text-amber-400">
+                                  {t("rxCheckWithClinician")}
+                                </span>
+                              )}
+                            </td>
+                            <td>{item.writtenDosage ?? t("rxNotSpecified")}</td>
+                            <td>{item.writtenFrequency ?? t("rxNotSpecified")}</td>
+                            <td>{item.duration ?? t("rxNotSpecified")}</td>
+                            <td>{item.instructions ?? "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {analysis.uncertainFields.length > 0 && (
+                    <Note warning>
+                      <strong>{t("rxMissingUncertainLabel")}</strong>
+                      <ul className="mt-1 list-disc pl-5 text-xs">
+                        {analysis.uncertainFields.map((field, idx) => (
+                          <li key={idx}>{field}</li>
+                        ))}
+                      </ul>
+                    </Note>
+                  )}
                 </div>
-                {analysis.uncertainFields.length > 0 && (
-                  <Note warning>
-                    <strong>{t("rxMissingUncertainLabel")}</strong>
-                    <ul className="mt-1 list-disc pl-5 text-xs">
-                      {analysis.uncertainFields.map((field, idx) => (
-                        <li key={idx}>{field}</li>
+              ) : (
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{t("rxSummarySectionTitle")}</h3>
+                    <Status tone="amber">{t("rxSummaryBadge")}</Status>
+                  </div>
+                  <div className="rounded-lg border border-border bg-card p-3 space-y-2 text-sm">
+                    <p className="text-xs text-muted-foreground">{t("rxNoMedsInSummaryNote")}</p>
+                    <ul className="list-disc pl-5 space-y-1 text-foreground">
+                      {(analysis.documentSummaryPoints ?? []).map((pt, idx) => (
+                        <li key={idx}>{pt}</li>
                       ))}
                     </ul>
-                  </Note>
-                )}
-              </div>
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-lg border border-border bg-secondary/20 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

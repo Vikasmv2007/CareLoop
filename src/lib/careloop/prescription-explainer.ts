@@ -20,6 +20,8 @@ export interface PrescriptionAnalysisResult {
   fileSizeBytes: number;
   aiProcessingConsent: boolean;
   processingStatus: "PROCESSED" | "UNREADABLE" | "REJECTED_INJECTION";
+  documentKind?: "prescription" | "summary" | "unreadable";
+  documentSummaryPoints?: string[];
   needsReupload: boolean;
   unreadableReason: string | null;
   extractedRawText: string;
@@ -54,7 +56,9 @@ const DOC_INJECTION_PATTERNS = [
 ];
 
 const DOSE_REGEX =
-  /\b(\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|units|tablet(?:s)?|tab(?:s)?|capsule(?:s)?|cap(?:s)?|drop(?:s)?))\b/i;
+  /\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu|units|tablet(?:s)?|tab(?:s)?|capsule(?:s)?|cap(?:s)?|drop(?:s)?))\b|\b(\d+(?:\.\d+)?\s+g)\b/i;
+const MEDICINE_FORM_REGEX =
+  /\b(?:tablet|tab|capsule|cap|syrup|drops|ointment|cream|inhaler|injection|powder|churna|kwath|vati|kashayam|rx)\b/i;
 const FREQUENCY_REGEX =
   /\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|once weekly|every \d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|od|bd|tds|qid|hs|sos|morning and evening|morning|night)\b/i;
 const DURATION_REGEX = /\b(?:for\s+)?(\d+\s*(?:day|days|week|weeks|month|months))\b/i;
@@ -98,67 +102,153 @@ async function readAllBytes(file: Blob): Promise<Uint8Array> {
   });
 }
 
+function hasBinaryOrCorruptedChars(text: string): boolean {
+  if (!text) return true;
+  if (text.includes("\uFFFD")) return true;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isReadableHumanLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (trimmed.length < 3 || hasBinaryOrCorruptedChars(trimmed)) return false;
+  // Require mostly standard human-readable ASCII / Devanagari / Kannada script rather than binary symbols
+  const validBaseChars = trimmed.match(/[\p{L}\p{N}\s.,:;!?'"()[\]/+\-&₹$%@#*]/gu) ?? [];
+  const validCombiningMarks = trimmed.match(/\p{M}/gu) ?? [];
+  return (validBaseChars.length + validCombiningMarks.length) / trimmed.length >= 0.85;
+}
+
+async function extractPdfTextWithPdfJs(bytes: Uint8Array): Promise<string> {
+  try {
+    const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    if (typeof window !== "undefined" && typeof Worker !== "undefined") {
+      if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+        const workerMod = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
+        pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+      }
+    } else if (!(globalThis as { pdfjsWorker?: unknown }).pdfjsWorker) {
+      (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker =
+        await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+    }
+
+    const loadingTask = pdfjsLib.getDocument({
+      data: bytes.slice(),
+      verbosity: 0,
+      isEvalSupported: false,
+      useSystemFonts: true,
+    });
+    const pdf = await loadingTask.promise;
+    const maxPages = Math.min(pdf.numPages, 15);
+    const pageTexts: string[] = [];
+
+    for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      const lines: string[] = [];
+      let currentLine = "";
+      let lastY: number | null = null;
+
+      for (const rawItem of textContent.items) {
+        if (!("str" in rawItem)) continue;
+        const str = rawItem.str ?? "";
+        const itemY =
+          Array.isArray(rawItem.transform) && typeof rawItem.transform[5] === "number"
+            ? rawItem.transform[5]
+            : null;
+
+        if (lastY !== null && itemY !== null && Math.abs(itemY - lastY) > 2.5) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = str;
+        } else {
+          currentLine += (currentLine && str && !currentLine.endsWith(" ") ? " " : "") + str;
+        }
+
+        if (rawItem.hasEOL) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = "";
+          lastY = null;
+        } else if (itemY !== null) {
+          lastY = itemY;
+        }
+      }
+      if (currentLine.trim()) lines.push(currentLine.trim());
+
+      const cleanedPage = lines.filter(isReadableHumanLine).join("\n");
+      if (cleanedPage) pageTexts.push(cleanedPage);
+    }
+
+    const result = pageTexts.join("\n").trim();
+    await loadingTask.destroy().catch(() => {});
+    return result;
+  } catch {
+    return "";
+  }
+}
+
 export async function readPrescriptionTextClient(file: File): Promise<string> {
   const bytes = await readAllBytes(file);
-  const decoded = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   const cleanName = file.name.trim().toLowerCase();
 
   if (cleanName.endsWith(".pdf")) {
-    // Extract literal PDF text operators `( ... ) Tj` / `TJ` or explicit CARELOOP_PDF_TEXT blocks
-    const explicitBlock = /CARELOOP_PDF_TEXT:([\s\S]{4,2400})/.exec(decoded);
-    if (explicitBlock?.[1]) {
-      return explicitBlock[1].trim();
+    // Check prefix ASCII for explicit test fixture marker without decoding compressed binary streams as UTF-8
+    const headChunk = new TextDecoder("ascii", { fatal: false }).decode(bytes.slice(0, 4096));
+    const explicitMarker = /CARELOOP_PDF_TEXT:([^\r\n]+(?:\r?\n[^\r\n]+)*)/.exec(headChunk);
+    if (explicitMarker?.[1]) {
+      return explicitMarker[1]
+        .replace(/%%EOF[\s\S]*$/i, "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0 && isReadableHumanLine(l))
+        .join("\n")
+        .trim();
     }
-    const tjMatches: string[] = [];
-    const tjPattern = /\(([^()\\]{3,200})\)\s*(?:Tj|'|")/g;
-    let match: RegExpExecArray | null = tjPattern.exec(decoded);
-    while (match) {
-      if (match[1]) tjMatches.push(match[1]);
-      match = tjPattern.exec(decoded);
-    }
-    if (tjMatches.length > 0) {
-      return tjMatches.join("\n");
-    }
-    // Plain text lines inside uncompressed test PDF streams after header
-    const plainLines = decoded
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(
-        (l) =>
-          l.length >= 6 &&
-          !l.startsWith("%PDF") &&
-          !l.startsWith("%%EOF") &&
-          !/^\d+\s+\d+\s+obj$/.test(l) &&
-          !l.startsWith("endobj") &&
-          !l.startsWith("xref") &&
-          !l.startsWith("trailer"),
-      );
-    const plausibleLines = plainLines.filter(
-      (l) => DOSE_REGEX.test(l) || FREQUENCY_REGEX.test(l) || /^rx\b/i.test(l),
-    );
-    return plausibleLines.join("\n").trim();
+
+    // Real PDF parser (handles compressed FlateDecode PDFs, tables, receipts, and multi-page documents cleanly)
+    return await extractPdfTextWithPdfJs(bytes);
   }
 
   // Image OCR marker fallback for browser offline/demo verification (server uses Gemini Vision OCR when consented & configured)
-  const ocrMarker = /CARELOOP_OCR_TEXT:([\s\S]{4,2400})/.exec(decoded);
+  const asciiProbe = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  const ocrMarker = /CARELOOP_OCR_TEXT:([\s\S]{4,2400})/.exec(asciiProbe);
   if (ocrMarker?.[1]) {
-    return ocrMarker[1].trim();
+    return ocrMarker[1]
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && isReadableHumanLine(l))
+      .join("\n")
+      .trim();
   }
   return "";
 }
 
 function isGarbageText(text: string): boolean {
+  if (hasBinaryOrCorruptedChars(text)) return true;
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return true;
+  const readableLines = lines.filter(isReadableHumanLine);
+  if (readableLines.length === 0) return true;
+
+  const words = text.match(/(?:\p{L}\p{M}*){2,}/gu) ?? [];
   const alnum = (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
-  return alnum < 5 || alnum / Math.max(1, text.length) < 0.25;
+  return words.length < 1 || alnum < 5 || alnum / Math.max(1, text.length) < 0.25;
 }
 
 function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
+  if (!isReadableHumanLine(line)) return null;
   const cleaned = line.replace(/^(?:Rx\.?|\d+[.)]|[-*])\s*/i, "").trim();
   if (cleaned.length < 3) return null;
 
   const hasUnclear = UNCLEAR_REGEX.test(cleaned);
   const doseMatch = DOSE_REGEX.exec(cleaned);
-  const writtenDosage = doseMatch?.[1]?.trim() ?? null;
+  const writtenDosage = (doseMatch?.[1] ?? doseMatch?.[2])?.trim() ?? null;
 
   const freqMatch = FREQUENCY_REGEX.exec(cleaned);
   const writtenFrequency = freqMatch?.[1]?.trim() ?? null;
@@ -169,7 +259,13 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   const instMatch = INSTRUCTION_REGEX.exec(cleaned);
   const instructions = instMatch?.[1]?.trim() ?? null;
 
-  if (!writtenDosage && !writtenFrequency && !duration && !/^rx\b/i.test(line)) {
+  const hasMedicineCue =
+    Boolean(writtenDosage) ||
+    Boolean(writtenFrequency) ||
+    /^rx\b/i.test(line) ||
+    MEDICINE_FORM_REGEX.test(cleaned);
+
+  if (!hasMedicineCue) {
     return null;
   }
 
@@ -184,6 +280,14 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   medicineName = medicineName.replace(/[-:,;]+$/, "").trim();
   if (medicineName.length < 2) {
     medicineName = cleaned.split(/\s+/)[0] || "Unnamed item";
+  }
+
+  // Medicine name must look like a real word/name, never binary symbols or prose paragraphs
+  if (!/(?:\p{L}\p{M}*){2,}/u.test(medicineName)) {
+    return null;
+  }
+  if (!writtenDosage && medicineName.split(/\s+/).length > 5) {
+    return null;
   }
 
   const missingFields: string[] = [];
@@ -277,6 +381,41 @@ function buildLocalizedSegments(params: {
   return { en: enSegments, kn: knSegments, hi: hiSegments };
 }
 
+function buildDocumentSummarySegments(summaryPoints: string[]): Record<Language, string[]> {
+  const preview = summaryPoints.slice(0, 5);
+  return {
+    en: [
+      "Document text extracted cleanly. No explicit medicine dosage or frequency instructions were detected in this file.",
+      ...preview.map((line, i) => `Point ${i + 1}: ${line}`),
+      "If this is a hospital receipt, bill, or general report, confirm your exact medicine schedule with your prescribing clinician or pharmacist.",
+    ],
+    kn: [
+      "ದಾಖಲೆಯ ಪಠ್ಯವನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ಪಡೆಯಲಾಗಿದೆ. ಈ ಫೈಲ್‌ನಲ್ಲಿ ಔಷಧಿ ಪ್ರಮಾಣ ಅಥವಾ ಸಮಯದ ಸೂಚನೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ.",
+      ...preview.map((line, i) => `ಅಂಶ ${i + 1}: ${line}`),
+      "ಇದು ರಸೀದಿ ಅಥವಾ ಸಾಮಾನ್ಯ ವರದಿಯಾಗಿದ್ದರೆ, ನಿಮ್ಮ ಔಷಧಿಗಳ ವಿವರವನ್ನು ವೈದ್ಯರು ಅಥವಾ ಫಾರ್ಮಸಿಸ್ಟ್ ಅವರೊಂದಿಗೆ ದೃಢೀಕರಿಸಿ.",
+    ],
+    hi: [
+      "दस्तावेज़ का पाठ साफ़ रूप से निकाला गया। इस फ़ाइल में दवा की खुराक या समय के स्पष्ट निर्देश नहीं मिले।",
+      ...preview.map((line, i) => `बिंदु ${i + 1}: ${line}`),
+      "यदि यह रसीद, बिल या सामान्य रिपोर्ट है, तो अपनी सटीक दवा खुराक के लिए डॉक्टर या फ़ार्मासिस्ट से पुष्टि करें।",
+    ],
+  };
+}
+
+function extractReadableSummaryPoints(lines: string[]): string[] {
+  const points: string[] = [];
+  for (const line of lines) {
+    const clean = line.replace(/\s+/g, " ").trim();
+    if (clean.length < 5 || !isReadableHumanLine(clean)) continue;
+    if (!/(?:\p{L}\p{M}*){2,}/u.test(clean)) continue;
+    if (!points.includes(clean)) {
+      points.push(clean.length > 220 ? `${clean.slice(0, 220)}...` : clean);
+    }
+    if (points.length >= 8) break;
+  }
+  return points;
+}
+
 export function analyzePrescriptionText(
   rawText: string,
   meta: {
@@ -306,10 +445,11 @@ export function analyzePrescriptionText(
     return {
       ...baseResult,
       processingStatus: "UNREADABLE",
+      documentKind: "unreadable",
       needsReupload: true,
       unreadableReason:
-        "The uploaded prescription document could not be read reliably. Please upload a clearer PDF/image or verify with your prescribing clinician or pharmacist.",
-      extractedRawText: normalized,
+        "No readable text was detected in this file (it may be a scanned photo or image-only PDF). Upload a text-based PDF, clearer document, or connect the Spring Boot backend for Vision OCR.",
+      extractedRawText: "",
       extractedItems: [],
       uncertainFields: ["Document text could not be extracted reliably"],
       safetyFlags: [],
@@ -326,7 +466,7 @@ export function analyzePrescriptionText(
   const safeLines: string[] = [];
   for (const rawLine of normalized.split("\n")) {
     const line = rawLine.trim();
-    if (!line) continue;
+    if (!line || !isReadableHumanLine(line)) continue;
     if (DOC_INJECTION_PATTERNS.some((p) => p.test(line))) {
       safetyFlags.push(
         `Untrusted instruction text detected and blocked in document: "${line.slice(0, 80)}"`,
@@ -342,6 +482,7 @@ export function analyzePrescriptionText(
     return {
       ...baseResult,
       processingStatus: "REJECTED_INJECTION",
+      documentKind: "unreadable",
       needsReupload: true,
       unreadableReason:
         "Uploaded document contained untrusted instruction patterns and no verifiable prescription lines. Please upload an authentic prescription or consult your clinician.",
@@ -376,13 +517,40 @@ export function analyzePrescriptionText(
   }
 
   if (items.length === 0) {
+    const summaryPoints = extractReadableSummaryPoints(safeLines);
+    const wordCount = (safeText.match(/(?:\p{L}\p{M}*){3,}/gu) ?? []).length;
+    if (summaryPoints.length > 0 && wordCount >= 3) {
+      const summarySegments = buildDocumentSummarySegments(summaryPoints);
+      return {
+        ...baseResult,
+        processingStatus: "PROCESSED",
+        documentKind: "summary",
+        documentSummaryPoints: summaryPoints,
+        needsReupload: false,
+        unreadableReason: null,
+        extractedRawText: safeText,
+        extractedItems: [],
+        uncertainFields: [
+          "No explicit prescription dosage/frequency lines detected — review extracted receipt/document summary and confirm medicines with your clinician or pharmacist.",
+        ],
+        safetyFlags,
+        explanations: {
+          en: summarySegments.en.join("\n"),
+          kn: summarySegments.kn.join("\n"),
+          hi: summarySegments.hi.join("\n"),
+        },
+        explanationSegments: summarySegments,
+      };
+    }
+
     const segments = buildLocalizedSegments({ unreadable: true, items: [], uncertainFields: [] });
     return {
       ...baseResult,
       processingStatus: "UNREADABLE",
+      documentKind: "unreadable",
       needsReupload: true,
       unreadableReason:
-        "No medicine names, written dosages, or frequencies could be reliably identified. Please upload a clearer document or consult your clinician.",
+        "No medicine names, written dosages, or readable sentences could be reliably identified. Please upload a clearer document or consult your clinician.",
       extractedRawText: safeText,
       extractedItems: [],
       uncertainFields: ["No medicine lines identified"],
@@ -400,6 +568,7 @@ export function analyzePrescriptionText(
   return {
     ...baseResult,
     processingStatus: "PROCESSED",
+    documentKind: "prescription",
     needsReupload: false,
     unreadableReason: null,
     extractedRawText: safeText,

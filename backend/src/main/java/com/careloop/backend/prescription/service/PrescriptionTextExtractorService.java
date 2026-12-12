@@ -35,7 +35,10 @@ public class PrescriptionTextExtractorService {
     );
 
     private static final Pattern DOSE_PATTERN = Pattern.compile(
-            "\\b(\\d+(?:\\.\\d+)?\\s*(?:mg|mcg|g|ml|iu|units|tablet(?:s)?|tab(?:s)?|capsule(?:s)?|cap(?:s)?|drop(?:s)?))\\b",
+            "\\b(\\d+(?:\\.\\d+)?\\s*(?:mg|mcg|ml|iu|units|tablet(?:s)?|tab(?:s)?|capsule(?:s)?|cap(?:s)?|drop(?:s)?))\\b|\\b(\\d+(?:\\.\\d+)?\\s+g)\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MEDICINE_FORM_PATTERN = Pattern.compile(
+            "\\b(?:tablet|tab|capsule|cap|syrup|drops|ointment|cream|inhaler|injection|powder|churna|kwath|vati|kashayam|rx)\\b",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern FREQUENCY_PATTERN = Pattern.compile(
             "\\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|every \\d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|od|bd|tds|qid|hs|sos|morning and evening|morning|night)\\b",
@@ -239,12 +242,16 @@ public class PrescriptionTextExtractorService {
     }
 
     private ExtractedMedicineItem parseMedicineLine(String line) {
+        if (!isReadableHumanLine(line)) return null;
         String cleaned = line.replaceFirst("^(?:Rx\\.?|\\d+[.)]|[-*])\\s*", "").trim();
         if (cleaned.length() < 3) return null;
 
         boolean hasUnclearMarker = UNCLEAR_MARKER.matcher(cleaned).find();
         Matcher doseMatcher = DOSE_PATTERN.matcher(cleaned);
-        String dosage = doseMatcher.find() ? doseMatcher.group(1).trim() : null;
+        String dosage = null;
+        if (doseMatcher.find()) {
+            dosage = (doseMatcher.group(1) != null ? doseMatcher.group(1) : doseMatcher.group(2)).trim();
+        }
 
         Matcher freqMatcher = FREQUENCY_PATTERN.matcher(cleaned);
         String frequency = freqMatcher.find() ? freqMatcher.group(1).trim() : null;
@@ -254,6 +261,13 @@ public class PrescriptionTextExtractorService {
 
         Matcher instMatcher = INSTRUCTION_PATTERN.matcher(cleaned);
         String instructions = instMatcher.find() ? instMatcher.group(1).trim() : null;
+
+        boolean hasMedicineCue = dosage != null || frequency != null
+                || line.toLowerCase(Locale.ROOT).startsWith("rx")
+                || MEDICINE_FORM_PATTERN.matcher(cleaned).find();
+        if (!hasMedicineCue) {
+            return null;
+        }
 
         String nameCandidate = cleaned;
         if (dosage != null) {
@@ -267,9 +281,10 @@ public class PrescriptionTextExtractorService {
         if (nameCandidate.length() < 2) {
             nameCandidate = cleaned.split("\\s+")[0];
         }
-
-        // Only treat line as a medicine entry if it looks like a medicine line or has a clear dosage/frequency/Rx token
-        if (dosage == null && frequency == null && duration == null && !line.toLowerCase(Locale.ROOT).startsWith("rx")) {
+        if (!Pattern.compile("[a-zA-Z\\u0900-\\u097F\\u0C80-\\u0CFF]{2,}").matcher(nameCandidate).find()) {
+            return null;
+        }
+        if (dosage == null && nameCandidate.split("\\s+").length > 5) {
             return null;
         }
 
@@ -304,7 +319,25 @@ public class PrescriptionTextExtractorService {
                 || lower.equals("rx");
     }
 
+    private boolean isReadableHumanLine(String line) {
+        if (line == null) return false;
+        String trimmed = line.trim();
+        if (trimmed.length() < 3 || trimmed.indexOf('\uFFFD') >= 0) return false;
+        int valid = 0;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if ((c < 32 && c != '\t' && c != '\n' && c != '\r') || c == 127) {
+                return false;
+            }
+            if (Character.isLetterOrDigit(c) || Character.isWhitespace(c) || ".,:;!?'\"()[]/+-&₹$%@#*".indexOf(c) >= 0) {
+                valid++;
+            }
+        }
+        return (double) valid / trimmed.length() >= 0.85;
+    }
+
     private boolean isGarbageText(String text) {
+        if (text == null || text.indexOf('\uFFFD') >= 0) return true;
         long alnumCount = text.chars().filter(Character::isLetterOrDigit).count();
         return alnumCount < 5 || (double) alnumCount / Math.max(1, text.length()) < 0.25;
     }
