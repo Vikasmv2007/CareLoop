@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Download,
   FileText,
   Pause,
   Play,
@@ -23,6 +24,7 @@ import {
   extractReadableSummaryPoints,
   getBcp47Tag,
   getSpeechSynthesisCapability,
+  loadSpeechVoices,
   pickVoiceForLanguage,
   processPrescriptionFileClient,
   type PrescriptionAnalysisResult,
@@ -97,11 +99,22 @@ export function PrescriptionExplainerPanel() {
   const [playbackError, setPlaybackError] = useState("");
   const [activeSegmentIndex, setActiveSegmentIndex] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const cancelledRef = useRef(false);
 
   useEffect(() => {
     setExplainLang(language);
   }, [language]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.getVoices?.();
+      } catch {
+        // ignore browser preload errors
+      }
+    }
+  }, []);
 
   function stopPlayback() {
     cancelledRef.current = true;
@@ -117,6 +130,7 @@ export function PrescriptionExplainerPanel() {
       audioRef.current.currentTime = 0;
       audioRef.current = null;
     }
+    utteranceRef.current = null;
     setActiveSegmentIndex(null);
     setPlaybackStatus("idle");
   }
@@ -236,38 +250,65 @@ export function PrescriptionExplainerPanel() {
     try {
       const synth = window.speechSynthesis;
       synth.cancel();
-      const voices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
-      const chosenVoice = pickVoiceForLanguage(voices, explainLang);
       const bcp47 = getBcp47Tag(explainLang);
 
-      setPlaybackStatus("playing");
+      const startSpeaking = (voices: SpeechSynthesisVoice[]) => {
+        if (cancelledRef.current) return;
 
-      const speakIndex = (idx: number) => {
-        if (cancelledRef.current || idx >= segments.length) {
-          if (!cancelledRef.current) {
-            setPlaybackStatus("completed");
-            setActiveSegmentIndex(null);
-          }
+        const chosenVoice = pickVoiceForLanguage(voices, explainLang);
+
+        // Never silently read Kannada or Hindi text using an unrelated English voice.
+        if (!chosenVoice && (explainLang === "kn" || explainLang === "hi")) {
+          setPlaybackStatus("unsupported");
+          setActiveSegmentIndex(null);
+          setPlaybackError(
+            explainLang === "kn" ? t("rxVoiceLanguageMissingKn") : t("rxVoiceLanguageMissingHi"),
+          );
           return;
         }
-        setActiveSegmentIndex(idx);
-        const utter = new SpeechSynthesisUtterance(segments[idx]);
-        utter.lang = bcp47;
-        utter.rate = 0.94;
-        if (chosenVoice) {
-          utter.voice = chosenVoice;
-        }
-        utter.onend = () => speakIndex(idx + 1);
-        utter.onerror = () => {
-          setPlaybackStatus("error");
-          setActiveSegmentIndex(null);
-          setPlaybackError(t("rxVoiceErrorFallback"));
+
+        setPlaybackStatus("playing");
+
+        const speakIndex = (idx: number) => {
+          if (cancelledRef.current || idx >= segments.length) {
+            if (!cancelledRef.current) {
+              utteranceRef.current = null;
+              setPlaybackStatus("completed");
+              setActiveSegmentIndex(null);
+            }
+            return;
+          }
+          setActiveSegmentIndex(idx);
+          const utter = new SpeechSynthesisUtterance(segments[idx]);
+          utter.lang = chosenVoice?.lang || bcp47;
+          utter.rate = 0.94;
+          if (chosenVoice) {
+            utter.voice = chosenVoice;
+          }
+          utteranceRef.current = utter;
+          utter.onend = () => speakIndex(idx + 1);
+          utter.onerror = () => {
+            if (cancelledRef.current) return;
+            utteranceRef.current = null;
+            setPlaybackStatus("error");
+            setActiveSegmentIndex(null);
+            setPlaybackError(t("rxVoiceErrorFallback"));
+          };
+          synth.speak(utter);
         };
-        synth.speak(utter);
+
+        speakIndex(0);
       };
 
-      speakIndex(0);
+      const immediateVoices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
+      if (immediateVoices.length > 0) {
+        startSpeaking(immediateVoices);
+      } else {
+        const loadedVoices = await loadSpeechVoices(synth);
+        startSpeaking(loadedVoices);
+      }
     } catch {
+      utteranceRef.current = null;
       setPlaybackStatus("error");
       setActiveSegmentIndex(null);
       setPlaybackError(t("rxVoiceErrorFallback"));
@@ -417,6 +458,12 @@ export function PrescriptionExplainerPanel() {
         >
           <Upload size={15} aria-hidden="true" />
           {processing ? t("rxProcessingLabel") : t("rxAnalyzeButton")}
+        </Button>
+        <Button variant="ghost" asChild>
+          <a href="/careloop-demo-prescription.pdf" download="careloop-demo-prescription.pdf">
+            <Download size={15} aria-hidden="true" />
+            {t("rxDownloadSamplePdf")}
+          </a>
         </Button>
       </div>
 

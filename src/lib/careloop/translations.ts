@@ -759,6 +759,7 @@ export const en = {
     "Consent must be enabled before extracting or explaining your uploaded prescription.",
   rxProcessingLabel: "Analyzing prescription…",
   rxAnalyzeButton: "Extract & explain prescription",
+  rxDownloadSamplePdf: "Download demo PDF",
   rxExtractedSuccess: "Prescription extracted and plain-language voice explanation ready.",
   rxUnreadableToast:
     "Document could not be read reliably. Please upload a clearer file or consult your clinician.",
@@ -787,6 +788,10 @@ export const en = {
     "Voice playback is unavailable in this browser. Read the highlighted plain-language text below instead.",
   rxVoiceErrorFallback:
     "Audio synthesis failed or was interrupted. Showing the plain-language explanation text instead.",
+  rxVoiceLanguageMissingKn:
+    "No Kannada (kn-IN) voice is installed in this browser or device, so it cannot read Kannada aloud. Install a Kannada voice pack in your device/browser settings (or use Edge/Android Chrome), or read the Kannada explanation below.",
+  rxVoiceLanguageMissingHi:
+    "No Hindi (hi-IN) voice is installed in this browser or device, so it cannot read Hindi aloud. Install a Hindi voice pack in your device/browser settings (or use Edge/Android Chrome), or read the Hindi explanation below.",
   rxSummarySectionTitle: "Document / receipt summary",
   rxSummaryBadge: "Summary only · No dosages found",
   rxNoMedsInSummaryNote:
@@ -1538,6 +1543,7 @@ const kn: Record<TextKey, string> = {
   rxConsentRequired: "ನಿಮ್ಮ ಔಷಧ ಚೀಟಿಯನ್ನು ವಿಶ್ಲೇಷಿಸುವ ಮೊದಲು ಸಮ್ಮತಿಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಬೇಕು.",
   rxProcessingLabel: "ಔಷಧ ಚೀಟಿ ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ…",
   rxAnalyzeButton: "ಪಠ್ಯ ತೆಗೆದು ವಿವರಿಸಿ",
+  rxDownloadSamplePdf: "ಡೆಮೊ PDF ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
   rxExtractedSuccess: "ಔಷಧ ಚೀಟಿ ಮಾಹಿತಿ ತೆಗೆದು ಸರಳ ಧ್ವನಿ ವಿವರಣೆ ಸಿದ್ಧವಾಗಿದೆ.",
   rxUnreadableToast:
     "ದಾಖಲೆಯನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ಪಷ್ಟವಾದ ಫೈಲ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಅಥವಾ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
@@ -1564,6 +1570,10 @@ const kn: Record<TextKey, string> = {
   rxVoiceUnsupported: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಪ್ಲೇಬ್ಯಾಕ್ ಲಭ್ಯವಿಲ್ಲ. ಕೆಳಗಿನ ಸರಳ ಭಾಷೆಯ ಪಠ್ಯ ವಿವರಣೆಯನ್ನು ಓದಿ.",
   rxVoiceErrorFallback:
     "ಧ್ವನಿ ಪ್ಲೇಬ್ಯಾಕ್ ವಿಫಲವಾಗಿದೆ ಅಥವಾ ತಡೆಹಿಡಿಯಲ್ಪಟ್ಟಿದೆ. ಬದಲಿಗೆ ಸರಳ ಭಾಷೆಯ ಪಠ್ಯ ವಿವರಣೆಯನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.",
+  rxVoiceLanguageMissingKn:
+    "ಈ ಬ್ರೌಸರ್ ಅಥವಾ ಸಾಧನದಲ್ಲಿ ಕನ್ನಡ (kn-IN) ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ಆದ್ದರಿಂದ ಕನ್ನಡದಲ್ಲಿ ಓದಲು ಸಾಧ್ಯವಾಗುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸಾಧನ/ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಕನ್ನಡ ವಾಯ್ಸ್ ಪ್ಯಾಕ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ, ಅಥವಾ ಕೆಳಗಿನ ಕನ್ನಡ ವಿವರಣೆಯನ್ನು ಓದಿ.",
+  rxVoiceLanguageMissingHi:
+    "ಈ ಬ್ರೌಸರ್ ಅಥವಾ ಸಾಧನದಲ್ಲಿ ಹಿಂದಿ (hi-IN) ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ಆದ್ದರಿಂದ ಹಿಂದಿಯಲ್ಲಿ ಓದಲು ಸಾಧ್ಯವಾಗುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸಾಧನ/ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಹಿಂದಿ ವಾಯ್ಸ್ ಪ್ಯಾಕ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ, ಅಥವಾ ಕೆಳಗಿನ ವಿವರಣೆಯನ್ನು ಓದಿ.",
   rxSummarySectionTitle: "ದಾಖಲೆ / ರಸೀದಿ ಸಾರಾಂಶ",
   rxSummaryBadge: "ಸಾರಾಂಶ ಮಾತ್ರ · ಔಷಧಿ ಪ್ರಮಾಣ ಕಂಡುಬಂದಿಲ್ಲ",
   rxNoMedsInSummaryNote:
@@ -2311,6 +2321,7 @@ const hi: Record<TextKey, string> = {
   rxConsentRequired: "अपने अपलोड किए गए नुस्खे की व्याख्या से पहले सहमति चालू करना आवश्यक है।",
   rxProcessingLabel: "नुस्खे का विश्लेषण हो रहा है…",
   rxAnalyzeButton: "जानकारी निकालें और समझाएँ",
+  rxDownloadSamplePdf: "डेमो PDF डाउनलोड करें",
   rxExtractedSuccess: "नुस्खा जानकारी निकाली गई और सरल वॉयस व्याख्या तैयार है।",
   rxUnreadableToast: "दस्तावेज़ स्पष्ट रूप से पढ़ा नहीं जा सका। कृपया साफ़ फ़ाइल अपलोड करें या अपने डॉक्टर से पूछें।",
   rxProcessFailed: "इस नुस्खा फ़ाइल का विश्लेषण नहीं हो सका। कृपया पुनः प्रयास करें।",
@@ -2335,6 +2346,10 @@ const hi: Record<TextKey, string> = {
   rxVoiceReady: "तैयार",
   rxVoiceUnsupported: "इस ब्राउज़र में वॉयस प्लेबैक उपलब्ध नहीं है। इसके बजाय नीचे दिया गया सरल पाठ पढ़ें।",
   rxVoiceErrorFallback: "वॉयस प्लेबैक विफल रहा या बाधित हुआ। इसके बजाय सरल भाषा में पाठ दिखाया जा रहा है।",
+  rxVoiceLanguageMissingKn:
+    "इस ब्राउज़र या डिवाइस में कन्नड़ (kn-IN) आवाज़ इंस्टॉल नहीं है, इसलिए यह कन्नड़ में नहीं पढ़ सकता। कृपया डिवाइस/ब्राउज़र सेटिंग्स में कन्नड़ वॉइस पैक इंस्टॉल करें, या नीचे लिखा पाठ पढ़ें।",
+  rxVoiceLanguageMissingHi:
+    "इस ब्राउज़र या डिवाइस में हिन्दी (hi-IN) आवाज़ इंस्टॉल नहीं है, इसलिए यह हिन्दी में नहीं पढ़ सकता। कृपया डिवाइस/ब्राउज़र सेटिंग्स में हिन्दी वॉइस पैक इंस्टॉल करें, या नीचे लिखा पाठ पढ़ें।",
   rxSummarySectionTitle: "दस्तावेज़ / रसीद सारांश",
   rxSummaryBadge: "केवल सारांश · खुराक नहीं मिली",
   rxNoMedsInSummaryNote:

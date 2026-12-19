@@ -1,0 +1,92 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 4401 >>
+stream
+1 1 1 rg 0 0 595 842 re f
+0.04 0.42 0.38 rg 0 742 595 100 re f
+BT /F2 22 Tf 1 1 1 rg 1 0 0 1 42 800 Tm (Sanjeevani Hospital - Bengaluru) Tj ET
+BT /F1 10.5 Tf 0.85 0.96 0.94 rg 1 0 0 1 42 781 Tm (Outpatient Department  |  CareLoop Demo Clinic) Tj ET
+BT /F1 9.5 Tf 0.85 0.96 0.94 rg 1 0 0 1 42 765 Tm (14 Indiranagar Main Road, Bengaluru 560038  |  Tel: +91 80 0000 0000 \(Demo\)) Tj ET
+1 0.96 0.86 rg 42 710 511 22 re f
+0.8 w 0.85 0.62 0.14 RG 42 710 511 22 re S
+BT /F2 9.5 Tf 0.55 0.34 0.04 rg 1 0 0 1 54 718 Tm (FICTIONAL DEMO PRESCRIPTION - FOR SOFTWARE TESTING ONLY \(NOT A REAL MEDICAL ORDER\)) Tj ET
+0.96 0.98 0.97 rg 42 608 511 88 re f
+0.75 w 0.8 0.86 0.84 RG 42 608 511 88 re S
+BT /F2 9.5 Tf 0.15 0.25 0.24 rg 1 0 0 1 54 678 Tm (PATIENT DETAILS) Tj ET
+BT /F1 10.5 Tf 0.1 0.15 0.15 rg 1 0 0 1 54 661 Tm (Patient Name: Ananya Sharma \(Fictional Demo\)) Tj ET
+BT /F1 10 Tf 0.2 0.28 0.27 rg 1 0 0 1 54 644 Tm (Age / Sex: 34 years / Female) Tj ET
+BT /F1 10 Tf 0.2 0.28 0.27 rg 1 0 0 1 54 627 Tm (Patient ID: CL-DEMO-2026-0142) Tj ET
+0.75 w 0.8 0.86 0.84 RG 310 616 m 310 688 l S
+BT /F2 9.5 Tf 0.15 0.25 0.24 rg 1 0 0 1 322 678 Tm (PRESCRIBING CLINICIAN) Tj ET
+BT /F1 10.5 Tf 0.1 0.15 0.15 rg 1 0 0 1 322 661 Tm (Doctor: Dr. Ramesh Rao, MD \(Demo\)) Tj ET
+BT /F1 10 Tf 0.2 0.28 0.27 rg 1 0 0 1 322 644 Tm (Department: General Medicine) Tj ET
+BT /F1 10 Tf 0.2 0.28 0.27 rg 1 0 0 1 322 627 Tm (Date: 19 December 2026  |  Visit: OPD-408) Tj ET
+0.99 0.94 0.94 rg 42 578 511 20 re f
+0.7 w 0.84 0.56 0.56 RG 42 578 511 20 re S
+BT /F2 9.5 Tf 0.65 0.12 0.12 rg 1 0 0 1 54 585 Tm (Known Allergies: Penicillin \(documented in demo record\)) Tj ET
+BT /F2 18 Tf 0.04 0.42 0.38 rg 1 0 0 1 42 542 Tm (Rx) Tj ET
+BT /F2 12 Tf 0.1 0.15 0.15 rg 1 0 0 1 74 538 Tm (Prescribed Medicines) Tj ET
+1.2 w 0.04 0.42 0.38 RG 42 528 m 553 528 l S
+0.99 0.99 0.99 rg 42 476 511 44 re f
+0.6 w 0.85 0.89 0.88 RG 42 476 511 44 re S
+BT /F2 11.5 Tf 0.08 0.12 0.12 rg 1 0 0 1 54 502 Tm (1. Metformin 500 mg twice daily for 30 days after meals) Tj ET
+BT /F1 8.8 Tf 0.36 0.43 0.42 rg 1 0 0 1 66 486 Tm (Complete entry: dose, schedule, length, and meal timing included.) Tj ET
+0.96 0.98 0.97 rg 42 420 511 44 re f
+0.6 w 0.85 0.89 0.88 RG 42 420 511 44 re S
+BT /F2 11.5 Tf 0.08 0.12 0.12 rg 1 0 0 1 54 446 Tm (2. Amlodipine 5 mg once daily for 30 days with water) Tj ET
+BT /F1 8.8 Tf 0.36 0.43 0.42 rg 1 0 0 1 66 430 Tm (Complete entry: daily schedule, length, and instruction included.) Tj ET
+0.99 0.99 0.99 rg 42 364 511 44 re f
+0.6 w 0.85 0.89 0.88 RG 42 364 511 44 re S
+BT /F2 11.5 Tf 0.08 0.12 0.12 rg 1 0 0 1 54 390 Tm (3. Pantoprazole 40 mg once daily for 14 days before food) Tj ET
+BT /F1 8.8 Tf 0.36 0.43 0.42 rg 1 0 0 1 66 374 Tm (Complete entry: before-food instruction included.) Tj ET
+0.96 0.98 0.97 rg 42 308 511 44 re f
+0.6 w 0.85 0.89 0.88 RG 42 308 511 44 re S
+BT /F2 11.5 Tf 0.08 0.12 0.12 rg 1 0 0 1 54 334 Tm (4. Vitamin D3 60000 IU once weekly for 8 weeks after meals) Tj ET
+BT /F1 8.8 Tf 0.36 0.43 0.42 rg 1 0 0 1 66 318 Tm (Complete entry: weekly schedule with IU strength unit.) Tj ET
+0.99 0.99 0.99 rg 42 252 511 44 re f
+0.6 w 0.85 0.89 0.88 RG 42 252 511 44 re S
+BT /F2 11.5 Tf 0.08 0.12 0.12 rg 1 0 0 1 54 278 Tm (5. Cetirizine 10 mg as directed) Tj ET
+BT /F1 8.8 Tf 0.36 0.43 0.42 rg 1 0 0 1 66 262 Tm (Sample gap: schedule and length intentionally omitted to test safety flags.) Tj ET
+BT /F2 11 Tf 0.1 0.15 0.15 rg 1 0 0 1 42 208 Tm (Follow-up and General Advice) Tj ET
+0.75 w 0.78 0.84 0.82 RG 42 202 m 553 202 l S
+BT /F1 9.8 Tf 0.2 0.25 0.25 rg 1 0 0 1 50 184 Tm (- Follow up in General Medicine OPD after 4 weeks.) Tj ET
+BT /F1 9.8 Tf 0.2 0.25 0.25 rg 1 0 0 1 50 168 Tm (- Carry this sheet during pharmacy review and confirm any unclear details.) Tj ET
+BT /F1 9.8 Tf 0.2 0.25 0.25 rg 1 0 0 1 50 152 Tm (- For any severe reaction or emergency, call 112 immediately.) Tj ET
+0.8 w 0.35 0.42 0.41 RG 385 128 m 548 128 l S
+BT /F2 10 Tf 0.12 0.18 0.18 rg 1 0 0 1 385 114 Tm (Dr. Ramesh Rao, MD) Tj ET
+BT /F1 9 Tf 0.35 0.42 0.41 rg 1 0 0 1 385 100 Tm (Reg No: DEMO-KMC-00000) Tj ET
+0.75 w 0.8 0.86 0.84 RG 42 68 m 553 68 l S
+BT /F1 8.5 Tf 0.4 0.46 0.45 rg 1 0 0 1 42 52 Tm (CareLoop Sample Document  |  Synthetic data generated solely for testing PDF text extraction and voice playback.) Tj ET
+BT /F1 8.5 Tf 0.4 0.46 0.45 rg 1 0 0 1 42 39 Tm (Do not use for clinical care, dispensing, or treatment decisions.) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+4909
+%%EOF

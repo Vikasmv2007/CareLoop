@@ -341,6 +341,144 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   };
 }
 
+function localizeFrequency(raw: string, lang: Language): string {
+  const key = raw.trim().toLowerCase();
+  if (lang === "en") return raw;
+
+  const everyHours = /^every\s+(\d+)\s+hours?$/i.exec(key);
+  if (everyHours) {
+    const h = everyHours[1];
+    return lang === "kn" ? `ಪ್ರತಿ ${h} ಗಂಟೆಗಳಿಗೊಮ್ಮೆ` : `हर ${h} घंटे में`;
+  }
+
+  const knMap: Record<string, string> = {
+    "once daily": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "once a day": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    od: "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "twice daily": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "two times a day": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    bd: "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "thrice daily": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    "three times a day": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    tds: "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    qid: "ದಿನಕ್ಕೆ ನಾಲ್ಕು ಬಾರಿ",
+    "once weekly": "ವಾರಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "before breakfast": "ತಿಂಡಿಗೆ ಮೊದಲು",
+    "after breakfast": "ತಿಂಡಿಯ ನಂತರ",
+    "after dinner": "ರಾತ್ರಿ ಊಟದ ನಂತರ",
+    "after meals": "ಊಟದ ನಂತರ",
+    "at bedtime": "ಮಲಗುವ ಸಮಯದಲ್ಲಿ",
+    hs: "ಮಲಗುವ ಸಮಯದಲ್ಲಿ",
+    "at night": "ರಾತ್ರಿ",
+    "every morning": "ಪ್ರತಿದಿನ ಬೆಳಗ್ಗೆ",
+    "every night": "ಪ್ರತಿದಿನ ರಾತ್ರಿ",
+    "morning and evening": "ಬೆಳಗ್ಗೆ ಮತ್ತು ಸಂಜೆ",
+    "morning and night": "ಬೆಳಗ್ಗೆ ಮತ್ತು ರಾತ್ರಿ",
+    morning: "ಬೆಳಗ್ಗೆ",
+    evening: "ಸಂಜೆ",
+    night: "ರಾತ್ರಿ",
+    sos: "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
+  };
+  const hiMap: Record<string, string> = {
+    "once daily": "दिन में एक बार",
+    "once a day": "दिन में एक बार",
+    od: "दिन में एक बार",
+    "twice daily": "दिन में दो बार",
+    "two times a day": "दिन में दो बार",
+    bd: "दिन में दो बार",
+    "thrice daily": "दिन में तीन बार",
+    "three times a day": "दिन में तीन बार",
+    tds: "दिन में तीन बार",
+    qid: "दिन में चार बार",
+    "once weekly": "सप्ताह में एक बार",
+    "before breakfast": "नाश्ते से पहले",
+    "after breakfast": "नाश्ते के बाद",
+    "after dinner": "रात के खाने के बाद",
+    "after meals": "खाने के बाद",
+    "at bedtime": "सोने के समय",
+    hs: "सोने के समय",
+    "at night": "रात में",
+    "every morning": "रोज़ सुबह",
+    "every night": "रोज़ रात",
+    "morning and evening": "सुबह और शाम",
+    "morning and night": "सुबह और रात",
+    morning: "सुबह",
+    evening: "शाम",
+    night: "रात",
+    sos: "ज़रूरत पड़ने पर",
+  };
+  const table = lang === "kn" ? knMap : hiMap;
+  return table[key] ?? raw;
+}
+
+function localizeDuration(raw: string, lang: Language): string {
+  if (lang === "en") return raw;
+  const match = /^(\d+)\s*(day|days|week|weeks|month|months)$/i.exec(raw.trim());
+  if (!match) return raw;
+  const count = match[1];
+  const unit = (match[2] ?? "").toLowerCase();
+  if (lang === "kn") {
+    if (unit.startsWith("day")) return `${count} ದಿನಗಳು`;
+    if (unit.startsWith("week")) return `${count} ವಾರಗಳು`;
+    if (unit.startsWith("month")) return `${count} ತಿಂಗಳು`;
+  } else {
+    if (unit.startsWith("day")) return `${count} दिन`;
+    if (unit.startsWith("week")) return `${count} सप्ताह`;
+    if (unit.startsWith("month")) return Number(count) === 1 ? "1 महीना" : `${count} महीने`;
+  }
+  return raw;
+}
+
+function localizeInstruction(raw: string, lang: Language): string {
+  if (lang === "en") return raw;
+  const key = raw.trim().toLowerCase();
+  const knMap: Record<string, string> = {
+    "after food": "ಊಟದ ನಂತರ",
+    "after meals": "ಊಟದ ನಂತರ",
+    "before food": "ಊಟದ ಮೊದಲು",
+    "before meals": "ಊಟದ ಮೊದಲು",
+    "empty stomach": "ಖಾಲಿ ಹೊಟ್ಟೆಯಲ್ಲಿ",
+    "with water": "ನೀರಿನೊಂದಿಗೆ",
+    "with warm water": "ಬೆಚ್ಚಗಿನ ನೀರಿನೊಂದಿಗೆ",
+    "at bedtime": "ಮಲಗುವ ಸಮಯದಲ್ಲಿ",
+    "do not crush": "ಪುಡಿ ಮಾಡಬೇಡಿ",
+    "as directed": "ವೈದ್ಯರ ಸೂಚನೆಯಂತೆ",
+  };
+  const hiMap: Record<string, string> = {
+    "after food": "खाने के बाद",
+    "after meals": "खाने के बाद",
+    "before food": "खाने से पहले",
+    "before meals": "खाने से पहले",
+    "empty stomach": "खाली पेट",
+    "with water": "पानी के साथ",
+    "with warm water": "गुनगुने पानी के साथ",
+    "at bedtime": "सोने के समय",
+    "do not crush": "इसे न कुचलें",
+    "as directed": "डॉक्टर के निर्देशानुसार",
+  };
+  const table = lang === "kn" ? knMap : hiMap;
+  return table[key] ?? raw;
+}
+
+function localizeUncertainField(entry: string, lang: Language): string {
+  if (lang === "en") return entry;
+  const replacements: Array<[string, string, string]> = [
+    [
+      "Written dosage not clearly specified",
+      "ಬರೆಯಲಾದ ಪ್ರಮಾಣ ಸ್ಪಷ್ಟವಾಗಿ ನಮೂದಾಗಿಲ್ಲ",
+      "लिखी हुई खुराक स्पष्ट नहीं है",
+    ],
+    ["Frequency not clearly specified", "ಆವರ್ತನ ಸ್ಪಷ್ಟವಾಗಿ ನಮೂದಾಗಿಲ್ಲ", "लेने का समय या आवृत्ति स्पष्ट नहीं है"],
+    ["Duration not specified", "ಅವಧಿ ನಮೂದಾಗಿಲ್ಲ", "अवधि नहीं लिखी है"],
+    ["Marked illegible or unclear in document", "ದಾಖಲೆಯಲ್ಲಿ ಅಸ್ಪಷ್ಟವಾಗಿದೆ", "दस्तावेज़ में अस्पष्ट है"],
+  ];
+  let out = entry;
+  for (const [en, kn, hi] of replacements) {
+    out = out.replace(en, lang === "kn" ? kn : hi);
+  }
+  return out;
+}
+
 function buildLocalizedSegments(params: {
   unreadable: boolean;
   items: ExtractedMedicineEntry[];
@@ -381,24 +519,38 @@ function buildLocalizedSegments(params: {
     );
 
     const doseKn = item.writtenDosage ?? "ಸ್ಪಷ್ಟವಾಗಿಲ್ಲ";
-    const freqKn = item.writtenFrequency ?? "ಸ್ಪಷ್ಟವಾಗಿಲ್ಲ";
-    const durKn = item.duration ? `, ಅವಧಿ: ${item.duration}` : "";
+    const freqKn = item.writtenFrequency
+      ? localizeFrequency(item.writtenFrequency, "kn")
+      : "ಸ್ಪಷ್ಟವಾಗಿಲ್ಲ";
+    const durKn = item.duration ? `, ಅವಧಿ: ${localizeDuration(item.duration, "kn")}` : "";
+    const instKn = item.instructions
+      ? `, ಸೂಚನೆ: ${localizeInstruction(item.instructions, "kn")}`
+      : "";
     knSegments.push(
-      `ಔಷಧಿ: ${item.medicineName}. ಬರೆಯಲಾದ ಪ್ರಮಾಣ: ${doseKn}. ಆವರ್ತನ: ${freqKn}${durKn}.`,
+      `ಔಷಧಿ: ${item.medicineName}. ಬರೆಯಲಾದ ಪ್ರಮಾಣ: ${doseKn}. ಆವರ್ತನ: ${freqKn}${durKn}${instKn}.`,
     );
 
     const doseHi = item.writtenDosage ?? "स्पष्ट नहीं लिखा है";
-    const freqHi = item.writtenFrequency ?? "स्पष्ट नहीं लिखा है";
-    const durHi = item.duration ? `, अवधि: ${item.duration}` : "";
+    const freqHi = item.writtenFrequency
+      ? localizeFrequency(item.writtenFrequency, "hi")
+      : "स्पष्ट नहीं लिखा है";
+    const durHi = item.duration ? `, अवधि: ${localizeDuration(item.duration, "hi")}` : "";
+    const instHi = item.instructions
+      ? `, निर्देश: ${localizeInstruction(item.instructions, "hi")}`
+      : "";
     hiSegments.push(
-      `दवा: ${item.medicineName}। लिखी हुई खुराक: ${doseHi}। समय/आवृत्ति: ${freqHi}${durHi}।`,
+      `दवा: ${item.medicineName}। लिखी हुई खुराक: ${doseHi}। समय/आवृत्ति: ${freqHi}${durHi}${instHi}।`,
     );
   }
 
   if (params.uncertainFields.length > 0) {
     enSegments.push(`Uncertain or missing details: ${params.uncertainFields.join("; ")}.`);
-    knSegments.push(`ಅಸ್ಪಷ್ಟ ಅಥವಾ ಕಾಣೆಯಾದ ವಿವರಗಳು: ${params.uncertainFields.join("; ")}.`);
-    hiSegments.push(`अस्पष्ट या अनुपलब्ध जानकारी: ${params.uncertainFields.join("; ")}।`);
+    knSegments.push(
+      `ಅಸ್ಪಷ್ಟ ಅಥವಾ ಕಾಣೆಯಾದ ವಿವರಗಳು: ${params.uncertainFields.map((f) => localizeUncertainField(f, "kn")).join("; ")}.`,
+    );
+    hiSegments.push(
+      `अस्पष्ट या अनुपलब्ध जानकारी: ${params.uncertainFields.map((f) => localizeUncertainField(f, "hi")).join("; ")}।`,
+    );
   }
 
   enSegments.push(
@@ -681,10 +833,38 @@ export function pickVoiceForLanguage(
   const prefixes =
     lang === "kn" ? ["kn-in", "kn"] : lang === "hi" ? ["hi-in", "hi"] : ["en-in", "en-gb", "en"];
   for (const prefix of prefixes) {
-    const match = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+    const match = voices.find((v) => v.lang.toLowerCase().replaceAll("_", "-").startsWith(prefix));
     if (match) return match;
   }
-  return null;
+  const nameHint = lang === "kn" ? "kannada" : lang === "hi" ? "hindi" : "english";
+  return voices.find((v) => v.name.toLowerCase().includes(nameHint)) ?? null;
+}
+
+export async function loadSpeechVoices(
+  synth: SpeechSynthesis,
+  timeoutMs = 500,
+): Promise<SpeechSynthesisVoice[]> {
+  if (typeof synth.getVoices !== "function") return [];
+  const immediate = synth.getVoices();
+  if (immediate.length > 0) return immediate;
+
+  if (typeof synth.addEventListener !== "function") {
+    return immediate;
+  }
+
+  return await new Promise<SpeechSynthesisVoice[]>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      synth.removeEventListener("voiceschanged", onChange);
+      resolve(synth.getVoices());
+    };
+    const onChange = () => finish();
+    const timer = window.setTimeout(finish, timeoutMs);
+    synth.addEventListener("voiceschanged", onChange);
+  });
 }
 
 export function getBcp47Tag(lang: Language): string {
