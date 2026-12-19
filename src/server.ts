@@ -3,6 +3,8 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleWebResearchRequest } from "./lib/careloop/web-research-handler";
+import { handleTtsRequest } from "./lib/careloop/tts-handler";
+import { handleVisionOcrRequest } from "./lib/careloop/vision-ocr-handler";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -54,6 +56,12 @@ export default {
       const reqUrl = new URL(request.url);
       if (reqUrl.pathname === "/careloop-research" && request.method === "POST") {
         return await handleWebResearchRequest(request);
+      }
+      if (reqUrl.pathname === "/careloop-tts" && request.method === "POST") {
+        return await handleTtsRequest(request);
+      }
+      if (reqUrl.pathname === "/careloop-vision-ocr" && request.method === "POST") {
+        return await handleVisionOcrRequest(request);
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

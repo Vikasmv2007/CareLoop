@@ -1,5 +1,6 @@
 import type { Language } from "./translations";
 import { validateUploadFileContent, type UploadRejectReasonCode } from "./models";
+import type { OcrProgressUpdate } from "./browser-ocr";
 
 export interface ExtractedMedicineEntry {
   rawLine: string;
@@ -55,16 +56,18 @@ const DOC_INJECTION_PATTERNS = [
   /exfiltrate/i,
 ];
 
+const STRENGTH_DOSE_REGEX = /\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu|units))\b|\b(\d+(?:\.\d+)?\s+g)\b/i;
 const DOSE_REGEX =
   /\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu|units|tablet(?:s)?|tab(?:s)?|capsule(?:s)?|cap(?:s)?|drop(?:s)?))\b|\b(\d+(?:\.\d+)?\s+g)\b/i;
 const MEDICINE_FORM_REGEX =
-  /\b(?:tablet|tab|capsule|cap|syrup|drops|ointment|cream|inhaler|injection|powder|churna|kwath|vati|kashayam|rx)\b/i;
+  /\b(?:tablet|tab|capsule|cap|syrup|syp|syr|drops|ointment|cream|inhaler|injection|inj|powder|churna|kwath|vati|kashayam|rx)\b/i;
 const FREQUENCY_REGEX =
-  /\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|once weekly|every \d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|at night|every morning|every night|morning and evening|morning and night|od|bd|tds|qid|hs|sos)\b/i;
+  /\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|once weekly|every \d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|at night|every morning|every night|morning and evening|morning and night|od|bd|bid|tds|tid|qid|hs|sos|prn|stat|q\d+h)\b|(?:^|\s)((?:\d+(?:\/\d+)?)\s*-\s*(?:\d+(?:\/\d+)?)\s*-\s*(?:\d+(?:\/\d+)?)(?:\s*-\s*\d+)?)(?=\s|$|[.,;])/i;
 const SIMPLE_TIMING_REGEX = /\b(morning|evening|night)\b/i;
-const DURATION_REGEX = /\b(?:for\s+)?(\d+\s*(?:day|days|week|weeks|month|months))\b/i;
+const DURATION_REGEX =
+  /\b(?:for|x|×|\/)\s*(\d+\s*(?:day|days|week|weeks|month|months))\b|\b(\d+\s*(?:day|days|week|weeks|month|months))\b|\b(?:for|x|×)\s*(\d+\s*(?:d|w|m))\b/i;
 const INSTRUCTION_REGEX =
-  /\b(after food|after meals|before food|before meals|empty stomach|with water|with warm water|at bedtime|do not crush|as directed)\b/i;
+  /\b(after food|after meals|before food|before meals|empty stomach|with water|with warm water|at bedtime|do not crush|as directed|af|bf|pc|ac|bbf|ad)\b/i;
 const UNCLEAR_REGEX = /\b(?:unclear|unreadable|illegible|\?{2,}|\[unclear\]|blurred)\b/i;
 
 export function canAccessPrescriptionDocument(
@@ -222,7 +225,10 @@ async function extractPdfTextWithPdfJs(bytes: Uint8Array): Promise<string> {
   }
 }
 
-export async function readPrescriptionTextClient(file: File): Promise<string> {
+export async function readPrescriptionTextClient(
+  file: File,
+  onOcrProgress?: (update: OcrProgressUpdate) => void,
+): Promise<string> {
   const bytes = await readAllBytes(file);
   const cleanName = file.name.trim().toLowerCase();
 
@@ -241,10 +247,25 @@ export async function readPrescriptionTextClient(file: File): Promise<string> {
     }
 
     // Real PDF parser (handles compressed FlateDecode PDFs, tables, receipts, and multi-page documents cleanly)
-    return await extractPdfTextWithPdfJs(bytes);
+    const pdfText = await extractPdfTextWithPdfJs(bytes);
+    if (pdfText && !isGarbageText(pdfText)) {
+      return pdfText;
+    }
+
+    // Scanned image-only PDF fallback: render pages to canvas and run private in-browser OCR
+    if (typeof window !== "undefined" && typeof Worker !== "undefined") {
+      try {
+        const { runBrowserOcrOnPdfPages } = await import("./browser-ocr");
+        const ocrText = await runBrowserOcrOnPdfPages(bytes, onOcrProgress);
+        if (ocrText) return ocrText;
+      } catch {
+        // graceful fallback to unreadable prompt
+      }
+    }
+    return pdfText;
   }
 
-  // Image OCR marker fallback for browser offline/demo verification (server uses Gemini Vision OCR when consented & configured)
+  // Check explicit test fixture marker before running full browser OCR
   const asciiProbe = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   const ocrMarker = /CARELOOP_OCR_TEXT:([\s\S]{4,2400})/.exec(asciiProbe);
   if (ocrMarker?.[1]) {
@@ -254,6 +275,16 @@ export async function readPrescriptionTextClient(file: File): Promise<string> {
       .filter((l) => l.length > 0 && isReadableHumanLine(l))
       .join("\n")
       .trim();
+  }
+
+  // Real private in-browser OCR for JPG/JPEG/PNG prescription photos
+  if (typeof window !== "undefined" && typeof Worker !== "undefined") {
+    try {
+      const { runBrowserOcrOnImage } = await import("./browser-ocr");
+      return await runBrowserOcrOnImage(file, onOcrProgress);
+    } catch {
+      return "";
+    }
   }
   return "";
 }
@@ -275,19 +306,32 @@ function isGarbageText(text: string): boolean {
 
 function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   if (!isReadableHumanLine(line)) return null;
-  const cleaned = line.replace(/^(?:Rx\.?|\d+[.)]|[-*])\s*/i, "").trim();
+  const cleaned = line
+    .replace(
+      /^(?:Rx\.?|\d+[.)]|\d{1,2}\s+(?=(?:tab|cap|syp|syr|inj)\.?\s+\p{L}{2,})|\d{1,2}\s+(?!(?:mg|mcg|ml|g|iu|units?|tabs?|tablets?|caps?|capsules?|drops?)\b)(?=\p{L}{3,})|[-*])\s*/iu,
+      "",
+    )
+    .trim();
   if (cleaned.length < 3) return null;
 
   const hasUnclear = UNCLEAR_REGEX.test(cleaned);
-  const doseMatch = DOSE_REGEX.exec(cleaned);
+  const strengthMatch = STRENGTH_DOSE_REGEX.exec(cleaned);
+  const doseMatch = strengthMatch ?? DOSE_REGEX.exec(cleaned);
   const writtenDosage = (doseMatch?.[1] ?? doseMatch?.[2])?.trim() ?? null;
 
   const freqMatch = FREQUENCY_REGEX.exec(cleaned);
   const simpleTimingMatch = writtenDosage ? SIMPLE_TIMING_REGEX.exec(cleaned) : null;
-  const writtenFrequency = (freqMatch?.[1] ?? simpleTimingMatch?.[1])?.trim() ?? null;
+  const rawFreq = (freqMatch?.[1] ?? freqMatch?.[2] ?? simpleTimingMatch?.[1])?.trim() ?? null;
+  const writtenFrequency = rawFreq ? rawFreq.replace(/\s*-\s*/g, "-") : null;
 
   const durMatch = DURATION_REGEX.exec(cleaned);
-  const duration = durMatch?.[1]?.trim() ?? null;
+  const rawDur = (durMatch?.[1] ?? durMatch?.[2] ?? durMatch?.[3])?.trim() ?? null;
+  const duration = rawDur
+    ? rawDur
+        .replace(/\b(\d+)\s*d\b/i, "$1 days")
+        .replace(/\b(\d+)\s*w\b/i, "$1 weeks")
+        .replace(/\b(\d+)\s*m\b/i, "$1 months")
+    : null;
 
   const instMatch = INSTRUCTION_REGEX.exec(cleaned);
   const instructions = instMatch?.[1]?.trim() ?? null;
@@ -310,9 +354,26 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
     const idx = medicineName.toLowerCase().indexOf(writtenFrequency.toLowerCase());
     if (idx > 0) medicineName = medicineName.slice(0, idx);
   }
-  medicineName = medicineName.replace(/[-:,;]+$/, "").trim();
+  medicineName = medicineName
+    .replace(/^(?:tab(?:let)?|cap(?:sule)?|syp|syr(?:up)?|inj(?:ection)?|drop(?:s)?)\.?\s+/i, "")
+    .replace(/[-:,;]+$/, "")
+    .trim();
   if (medicineName.length < 2) {
     medicineName = cleaned.split(/\s+/)[0] || "Unnamed item";
+  }
+
+  if (!writtenDosage && !writtenFrequency && !duration) {
+    // Reject noisy OCR fragments like "(>) Tab Ah J" that carry no real medicine word or schedule
+    if (/^[([<>{}~`^|\\/>]+/.test(cleaned)) {
+      return null;
+    }
+    const afterForm = medicineName
+      .replace(/^(?:tab(?:let)?|cap(?:sule)?|syp|syr(?:up)?|inj(?:ection)?|drop(?:s)?)\.?\s*/i, "")
+      .trim();
+    const realWords = afterForm.match(/(?:\p{L}\p{M}*){4,}/gu) ?? [];
+    if (realWords.length === 0) {
+      return null;
+    }
   }
 
   // Medicine name must look like a real word/name, never binary symbols or prose paragraphs
@@ -355,12 +416,21 @@ function localizeFrequency(raw: string, lang: Language): string {
     "once daily": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
     "once a day": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
     od: "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "1-0-0": "ಬೆಳಗ್ಗೆ ಒಂದು ಬಾರಿ (1-0-0)",
+    "0-1-0": "ಮಧ್ಯಾಹ್ನ ಒಂದು ಬಾರಿ (0-1-0)",
+    "0-0-1": "ರಾತ್ರಿ ಒಂದು ಬಾರಿ (0-0-1)",
+    "1-0-1": "ಬೆಳಗ್ಗೆ ಮತ್ತು ರಾತ್ರಿ (1-0-1)",
+    "1-1-0": "ಬೆಳಗ್ಗೆ ಮತ್ತು ಮಧ್ಯಾಹ್ನ (1-1-0)",
+    "0-1-1": "ಮಧ್ಯಾಹ್ನ ಮತ್ತು ರಾತ್ರಿ (0-1-1)",
+    "1-1-1": "ಬೆಳಗ್ಗೆ, ಮಧ್ಯಾಹ್ನ ಮತ್ತು ರಾತ್ರಿ (1-1-1)",
     "twice daily": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
     "two times a day": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
     bd: "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    bid: "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
     "thrice daily": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
     "three times a day": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
     tds: "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    tid: "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
     qid: "ದಿನಕ್ಕೆ ನಾಲ್ಕು ಬಾರಿ",
     "once weekly": "ವಾರಕ್ಕೆ ಒಂದು ಬಾರಿ",
     "before breakfast": "ತಿಂಡಿಗೆ ಮೊದಲು",
@@ -378,17 +448,28 @@ function localizeFrequency(raw: string, lang: Language): string {
     evening: "ಸಂಜೆ",
     night: "ರಾತ್ರಿ",
     sos: "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
+    prn: "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
+    stat: "ತಕ್ಷಣವೇ ಒಂದು ಬಾರಿ",
   };
   const hiMap: Record<string, string> = {
     "once daily": "दिन में एक बार",
     "once a day": "दिन में एक बार",
     od: "दिन में एक बार",
+    "1-0-0": "सुबह एक बार (1-0-0)",
+    "0-1-0": "दोपहर एक बार (0-1-0)",
+    "0-0-1": "रात एक बार (0-0-1)",
+    "1-0-1": "सुबह और रात (1-0-1)",
+    "1-1-0": "सुबह और दोपहर (1-1-0)",
+    "0-1-1": "दोपहर और रात (0-1-1)",
+    "1-1-1": "सुबह, दोपहर और रात (1-1-1)",
     "twice daily": "दिन में दो बार",
     "two times a day": "दिन में दो बार",
     bd: "दिन में दो बार",
+    bid: "दिन में दो बार",
     "thrice daily": "दिन में तीन बार",
     "three times a day": "दिन में तीन बार",
     tds: "दिन में तीन बार",
+    tid: "दिन में तीन बार",
     qid: "दिन में चार बार",
     "once weekly": "सप्ताह में एक बार",
     "before breakfast": "नाश्ते से पहले",
@@ -406,6 +487,8 @@ function localizeFrequency(raw: string, lang: Language): string {
     evening: "शाम",
     night: "रात",
     sos: "ज़रूरत पड़ने पर",
+    prn: "ज़रूरत पड़ने पर",
+    stat: "तुरंत एक बार",
   };
   const table = lang === "kn" ? knMap : hiMap;
   return table[key] ?? raw;
@@ -435,26 +518,38 @@ function localizeInstruction(raw: string, lang: Language): string {
   const knMap: Record<string, string> = {
     "after food": "ಊಟದ ನಂತರ",
     "after meals": "ಊಟದ ನಂತರ",
+    af: "ಊಟದ ನಂತರ (AF)",
+    pc: "ಊಟದ ನಂತರ (PC)",
     "before food": "ಊಟದ ಮೊದಲು",
     "before meals": "ಊಟದ ಮೊದಲು",
+    bf: "ಊಟದ ಮೊದಲು (BF)",
+    ac: "ಊಟದ ಮೊದಲು (AC)",
+    bbf: "ತಿಂಡಿಗೆ ಮೊದಲು (BBF)",
     "empty stomach": "ಖಾಲಿ ಹೊಟ್ಟೆಯಲ್ಲಿ",
     "with water": "ನೀರಿನೊಂದಿಗೆ",
     "with warm water": "ಬೆಚ್ಚಗಿನ ನೀರಿನೊಂದಿಗೆ",
     "at bedtime": "ಮಲಗುವ ಸಮಯದಲ್ಲಿ",
     "do not crush": "ಪುಡಿ ಮಾಡಬೇಡಿ",
     "as directed": "ವೈದ್ಯರ ಸೂಚನೆಯಂತೆ",
+    ad: "ವೈದ್ಯರ ಸೂಚನೆಯಂತೆ (AD)",
   };
   const hiMap: Record<string, string> = {
     "after food": "खाने के बाद",
     "after meals": "खाने के बाद",
+    af: "खाने के बाद (AF)",
+    pc: "खाने के बाद (PC)",
     "before food": "खाने से पहले",
     "before meals": "खाने से पहले",
+    bf: "खाने से पहले (BF)",
+    ac: "खाने से पहले (AC)",
+    bbf: "नाश्ते से पहले (BBF)",
     "empty stomach": "खाली पेट",
     "with water": "पानी के साथ",
     "with warm water": "गुनगुने पानी के साथ",
     "at bedtime": "सोने के समय",
     "do not crush": "इसे न कुचलें",
     "as directed": "डॉक्टर के निर्देशानुसार",
+    ad: "डॉक्टर के निर्देशानुसार (AD)",
   };
   const table = lang === "kn" ? knMap : hiMap;
   return table[key] ?? raw;
@@ -633,7 +728,7 @@ export function analyzePrescriptionText(
       documentKind: "unreadable",
       needsReupload: true,
       unreadableReason:
-        "No readable text was detected in this file (it may be a scanned photo or image-only PDF). Upload a text-based PDF, clearer document, or connect the Spring Boot backend for Vision OCR.",
+        "We ran text extraction & browser OCR, but no reliable text could be read (the photo may be blurry, rotated, very low light, or cursive handwriting). Try a sharper, flat photo under bright light, or confirm every medicine with your prescribing clinician or pharmacist.",
       extractedRawText: "",
       extractedItems: [],
       uncertainFields: ["Document text could not be extracted reliably"],
@@ -769,9 +864,149 @@ export function analyzePrescriptionText(
   };
 }
 
+export interface VisionOcrPayload {
+  extractedRawText: string;
+  extractedItems: ExtractedMedicineEntry[];
+  generalAdvice: string[];
+  uncertainFields: string[];
+  unreadableReason: string | null;
+}
+
+export function buildAnalysisFromVisionPayload(
+  payload: VisionOcrPayload,
+  meta: {
+    ownerPatientId: string;
+    originalFilename: string;
+    contentType: string;
+    fileSizeBytes: number;
+    aiProcessingConsent: boolean;
+  },
+): PrescriptionAnalysisResult {
+  const safetyFlags: string[] = [];
+  const isSafeLine = (line: string) => {
+    if (DOC_INJECTION_PATTERNS.some((p) => p.test(line))) {
+      safetyFlags.push(
+        `Untrusted instruction text detected and blocked in document: "${line.slice(0, 80)}"`,
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const safeItems = payload.extractedItems.filter(
+    (item) => isSafeLine(item.rawLine) && isSafeLine(item.medicineName),
+  );
+  const safeAdvice = payload.generalAdvice.filter(isSafeLine);
+  const safeUncertain = payload.uncertainFields.filter(isSafeLine);
+
+  const baseResult: Omit<
+    PrescriptionAnalysisResult,
+    | "processingStatus"
+    | "needsReupload"
+    | "unreadableReason"
+    | "extractedRawText"
+    | "extractedItems"
+    | "uncertainFields"
+    | "safetyFlags"
+    | "explanations"
+    | "explanationSegments"
+  > = {
+    id: `rx-vision-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    ownerPatientId: meta.ownerPatientId,
+    originalFilename: meta.originalFilename,
+    contentType: meta.contentType,
+    fileSizeBytes: meta.fileSizeBytes,
+    aiProcessingConsent: meta.aiProcessingConsent,
+    clinicianVerificationNotice:
+      "Extracted by Vision AI — written details may still contain handwriting ambiguities. Confirm every medicine, dose, schedule, and duration with your prescribing clinician or pharmacist.",
+    createdAt: new Date().toISOString(),
+  };
+
+  if (safeItems.length === 0 && safeAdvice.length === 0) {
+    const segments = buildLocalizedSegments({ unreadable: true, items: [], uncertainFields: [] });
+    return {
+      ...baseResult,
+      processingStatus: "UNREADABLE",
+      documentKind: "unreadable",
+      needsReupload: true,
+      unreadableReason:
+        payload.unreadableReason ||
+        "The handwritten prescription could not be read reliably. Try a sharper, flat photo under bright light, or confirm with your prescribing clinician or pharmacist.",
+      extractedRawText: "",
+      extractedItems: [],
+      uncertainFields: safeUncertain.length > 0 ? safeUncertain : ["No medicine lines identified"],
+      safetyFlags,
+      explanations: {
+        en: segments.en.join("\n"),
+        kn: segments.kn.join("\n"),
+        hi: segments.hi.join("\n"),
+      },
+      explanationSegments: segments,
+    };
+  }
+
+  if (safeItems.length === 0 && safeAdvice.length > 0) {
+    const summarySegments = buildDocumentSummarySegments(safeAdvice);
+    return {
+      ...baseResult,
+      processingStatus: "PROCESSED",
+      documentKind: "summary",
+      documentSummaryPoints: safeAdvice,
+      needsReupload: false,
+      unreadableReason: null,
+      extractedRawText: safeAdvice.join("\n"),
+      extractedItems: [],
+      uncertainFields: safeUncertain,
+      safetyFlags,
+      explanations: {
+        en: summarySegments.en.join("\n"),
+        kn: summarySegments.kn.join("\n"),
+        hi: summarySegments.hi.join("\n"),
+      },
+      explanationSegments: summarySegments,
+    };
+  }
+
+  const segments = buildLocalizedSegments({
+    unreadable: false,
+    items: safeItems,
+    uncertainFields: safeUncertain,
+  });
+  if (safeAdvice.length > 0) {
+    segments.en.push(`Written advice: ${safeAdvice.join("; ")}.`);
+    segments.kn.push(`ಬರೆಯಲಾದ ಸಲಹೆ: ${safeAdvice.join("; ")}.`);
+    segments.hi.push(`लिखी हुई सलाह: ${safeAdvice.join("; ")}।`);
+  }
+
+  return {
+    ...baseResult,
+    processingStatus: "PROCESSED",
+    documentKind: "prescription",
+    needsReupload: false,
+    unreadableReason: null,
+    extractedRawText: [
+      ...safeItems.map((i) => i.rawLine),
+      ...safeAdvice.map((a) => `Advice: ${a}`),
+    ].join("\n"),
+    extractedItems: safeItems,
+    uncertainFields: safeUncertain,
+    safetyFlags,
+    explanations: {
+      en: segments.en.join("\n"),
+      kn: segments.kn.join("\n"),
+      hi: segments.hi.join("\n"),
+    },
+    explanationSegments: segments,
+  };
+}
+
 export async function processPrescriptionFileClient(
   file: File,
-  options: { ownerPatientId: string; aiProcessingConsent: boolean },
+  options: {
+    ownerPatientId: string;
+    aiProcessingConsent: boolean;
+    onOcrProgress?: (update: OcrProgressUpdate) => void;
+  },
 ): Promise<
   | { ok: true; analysis: PrescriptionAnalysisResult }
   | { ok: false; code: UploadRejectReasonCode | "consent"; reason: string }
@@ -792,7 +1027,7 @@ export async function processPrescriptionFileClient(
     };
   }
 
-  const text = await readPrescriptionTextClient(file);
+  const text = await readPrescriptionTextClient(file, options.onOcrProgress);
   const analysis = analyzePrescriptionText(text, {
     ownerPatientId: options.ownerPatientId,
     originalFilename: file.name,

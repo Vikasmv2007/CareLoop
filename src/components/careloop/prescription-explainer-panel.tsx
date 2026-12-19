@@ -21,6 +21,7 @@ import {
 } from "@/lib/careloop/api";
 import { validateUploadFileContent } from "@/lib/careloop/models";
 import {
+  buildAnalysisFromVisionPayload,
   extractReadableSummaryPoints,
   getBcp47Tag,
   getSpeechSynthesisCapability,
@@ -28,10 +29,22 @@ import {
   pickVoiceForLanguage,
   processPrescriptionFileClient,
   type PrescriptionAnalysisResult,
+  type VisionOcrPayload,
   type VoicePlaybackStatus,
 } from "@/lib/careloop/prescription-explainer";
+import { splitTextForTts } from "@/lib/careloop/tts-handler";
 import type { Language } from "@/lib/careloop/translations";
 import { Field, Note, Section, Status } from "./shared";
+
+async function fileToBase64(file: Blob): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 
 function mapBackendDtoToAnalysis(dto: BackendPrescriptionDocumentDto): PrescriptionAnalysisResult {
   const splitSegments = (text: string) =>
@@ -92,6 +105,8 @@ export function PrescriptionExplainerPanel() {
   const [explainLang, setExplainLang] = useState<Language>(language);
   const [fileError, setFileError] = useState("");
   const [processing, setProcessing] = useState(false);
+  const [ocrProgressLabel, setOcrProgressLabel] = useState("");
+  const [ocrModeNote, setOcrModeNote] = useState("");
   const [analysis, setAnalysis] = useState<PrescriptionAnalysisResult | null>(null);
   const [confirmed, setConfirmed] = useState(false);
 
@@ -156,6 +171,8 @@ export function PrescriptionExplainerPanel() {
     setFileError("");
     setPlaybackError("");
     setConfirmed(false);
+    setOcrProgressLabel("");
+    setOcrModeNote("");
     setProcessing(true);
 
     try {
@@ -178,9 +195,84 @@ export function PrescriptionExplainerPanel() {
         });
         toast.success(remote.needsReupload ? t("rxUnreadableToast") : t("rxExtractedSuccess"));
       } else {
+        const isImageUpload = /\.(jpe?g|png)$/i.test(selectedFile.name.trim());
+        const preCheck = await validateUploadFileContent(selectedFile, "prescription");
+        if (!preCheck.valid) {
+          setFileError(preCheck.reason);
+          toast.error(preCheck.reason);
+          return;
+        }
+
+        // For real handwritten/photo prescriptions, try server-side Gemini Vision OCR first.
+        if (isImageUpload) {
+          setOcrProgressLabel("Reading prescription with Vision AI…");
+          try {
+            const imageBase64 = await fileToBase64(selectedFile);
+            const visionResp = await fetch("/careloop-vision-ocr", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                imageBase64,
+                mimeType: selectedFile.type || "image/jpeg",
+                consent: aiConsent,
+              }),
+            });
+            const visionJson = (await visionResp.json()) as Partial<VisionOcrPayload> & {
+              ok?: boolean;
+              code?: string;
+              error?: string;
+            };
+
+            if (visionResp.ok && visionJson.ok) {
+              const built = buildAnalysisFromVisionPayload(
+                {
+                  extractedRawText: visionJson.extractedRawText ?? "",
+                  extractedItems: visionJson.extractedItems ?? [],
+                  generalAdvice: visionJson.generalAdvice ?? [],
+                  uncertainFields: visionJson.uncertainFields ?? [],
+                  unreadableReason: visionJson.unreadableReason ?? null,
+                },
+                {
+                  ownerPatientId: state.patient.name || "patient-demo-1",
+                  originalFilename: selectedFile.name,
+                  contentType: selectedFile.type || "image/jpeg",
+                  fileSizeBytes: selectedFile.size,
+                  aiProcessingConsent: aiConsent,
+                },
+              );
+              setAnalysis(built);
+              dispatch({
+                type: "log",
+                message: `Analyzed prescription photo ${selectedFile.name} with Vision AI (${built.processingStatus})`,
+              });
+              if (built.needsReupload) {
+                toast.warning(t("rxUnreadableToast"));
+              } else {
+                toast.success(t("rxExtractedSuccess"));
+              }
+              return;
+            }
+
+            if (visionJson.code === "NO_KEY") {
+              setOcrModeNote(
+                "Cursive doctor handwriting requires Vision AI on the server (GEMINI_API_KEY in Settings > Secrets). Running offline browser OCR instead, which works best on clear printed text.",
+              );
+            } else if (visionResp.status >= 400 && visionJson.error) {
+              setFileError(visionJson.error);
+              toast.error(visionJson.error);
+              return;
+            }
+          } catch {
+            // Network/route unavailable (e.g. offline/jsdom tests) -> fall back to browser OCR
+          }
+        }
+
         const res = await processPrescriptionFileClient(selectedFile, {
           ownerPatientId: state.patient.name || "patient-demo-1",
           aiProcessingConsent: aiConsent,
+          onOcrProgress: ({ stage, percent }) => {
+            setOcrProgressLabel(`${stage}… ${percent}%`);
+          },
         });
         if (!res.ok) {
           setFileError(res.reason);
@@ -203,6 +295,7 @@ export function PrescriptionExplainerPanel() {
       setFileError(msg);
       toast.error(msg);
     } finally {
+      setOcrProgressLabel("");
       setProcessing(false);
     }
   }
@@ -240,9 +333,81 @@ export function PrescriptionExplainerPanel() {
       }
     }
 
+    const playServerTtsSequence = async (targetSegments: string[], lang: Language) => {
+      try {
+        const queue: Array<{ segmentIdx: number; text: string }> = [];
+        targetSegments.forEach((seg, segIdx) => {
+          for (const chunk of splitTextForTts(seg, 170)) {
+            queue.push({ segmentIdx: segIdx, text: chunk });
+          }
+        });
+        if (queue.length === 0) return false;
+
+        setPlaybackStatus("playing");
+
+        for (let i = 0; i < queue.length; i++) {
+          if (cancelledRef.current) return true;
+          const item = queue[i]!;
+          setActiveSegmentIndex(item.segmentIdx);
+
+          const resp = await fetch("/careloop-tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: item.text, lang }),
+          });
+          if (cancelledRef.current) return true;
+          if (!resp.ok) {
+            return false;
+          }
+          const data = (await resp.json()) as {
+            ok?: boolean;
+            mimeType?: string;
+            audioBase64?: string;
+          };
+          if (!data.ok || !data.audioBase64) {
+            return false;
+          }
+          if (cancelledRef.current) return true;
+
+          await new Promise<void>((resolve, reject) => {
+            const audio = new Audio(
+              `data:${data.mimeType || "audio/mpeg"};base64,${data.audioBase64}`,
+            );
+            audioRef.current = audio;
+            audio.onended = () => {
+              audioRef.current = null;
+              resolve();
+            };
+            audio.onerror = () => {
+              audioRef.current = null;
+              reject(new Error("Audio playback failed"));
+            };
+            void audio.play().catch((err) => {
+              audioRef.current = null;
+              reject(err);
+            });
+          });
+        }
+
+        if (!cancelledRef.current) {
+          setPlaybackStatus("completed");
+          setActiveSegmentIndex(null);
+        }
+        return true;
+      } catch {
+        audioRef.current = null;
+        return false;
+      }
+    };
+
     const cap = getSpeechSynthesisCapability();
     if (!cap.supported) {
+      if (explainLang === "kn" || explainLang === "hi") {
+        const played = await playServerTtsSequence(segments, explainLang);
+        if (played) return;
+      }
       setPlaybackStatus("unsupported");
+      setActiveSegmentIndex(null);
       setPlaybackError(cap.reason || t("rxVoiceUnsupported"));
       return;
     }
@@ -257,13 +422,20 @@ export function PrescriptionExplainerPanel() {
 
         const chosenVoice = pickVoiceForLanguage(voices, explainLang);
 
-        // Never silently read Kannada or Hindi text using an unrelated English voice.
+        // When browser lacks Kannada/Hindi voice, stream real audio via /careloop-tts
+        // instead of silently reading Kannada/Hindi with an English voice.
         if (!chosenVoice && (explainLang === "kn" || explainLang === "hi")) {
-          setPlaybackStatus("unsupported");
-          setActiveSegmentIndex(null);
-          setPlaybackError(
-            explainLang === "kn" ? t("rxVoiceLanguageMissingKn") : t("rxVoiceLanguageMissingHi"),
-          );
+          void playServerTtsSequence(segments, explainLang).then((played) => {
+            if (!played && !cancelledRef.current) {
+              setPlaybackStatus("unsupported");
+              setActiveSegmentIndex(null);
+              setPlaybackError(
+                explainLang === "kn"
+                  ? t("rxVoiceLanguageMissingKn")
+                  : t("rxVoiceLanguageMissingHi"),
+              );
+            }
+          });
           return;
         }
 
@@ -457,7 +629,7 @@ export function PrescriptionExplainerPanel() {
           onClick={() => void handleAnalyze()}
         >
           <Upload size={15} aria-hidden="true" />
-          {processing ? t("rxProcessingLabel") : t("rxAnalyzeButton")}
+          {processing ? ocrProgressLabel || t("rxProcessingLabel") : t("rxAnalyzeButton")}
         </Button>
         <Button variant="ghost" asChild>
           <a href="/careloop-demo-prescription.pdf" download="careloop-demo-prescription.pdf">
@@ -469,6 +641,7 @@ export function PrescriptionExplainerPanel() {
 
       {analysis && (
         <div className="mt-5 space-y-4">
+          {ocrModeNote && <Note warning>{ocrModeNote}</Note>}
           {analysis.safetyFlags.length > 0 && (
             <div role="alert" className="error-summary">
               <div className="flex items-center gap-2 font-semibold">

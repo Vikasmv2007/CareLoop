@@ -117,6 +117,102 @@ function webResearchDevPlugin(): Plugin {
   };
 }
 
+function ttsDevPlugin(): Plugin {
+  return {
+    name: "careloop:tts-dev",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const reqUrl = (req.url ?? "").split("?")[0];
+        if (reqUrl !== "/careloop-tts" || req.method !== "POST") {
+          next();
+          return;
+        }
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          void (async () => {
+            try {
+              const mod = (await server.ssrLoadModule("/src/lib/careloop/tts-handler.ts")) as {
+                handleTtsRequest: (request: Request) => Promise<Response>;
+              };
+              const body = Buffer.concat(chunks).toString("utf-8");
+              const webReq = new Request("http://localhost:3000/careloop-tts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body,
+              });
+              const webRes = await mod.handleTtsRequest(webReq);
+              res.statusCode = webRes.status;
+              webRes.headers.forEach((value, key) => res.setHeader(key, value));
+              res.end(await webRes.text());
+            } catch (err) {
+              if (!res.headersSent && !res.writableEnded) {
+                res.statusCode = 500;
+                res.setHeader("Content-Type", "application/json");
+                res.end(
+                  JSON.stringify({
+                    ok: false,
+                    error: err instanceof Error ? err.message : "TTS handler failed.",
+                  }),
+                );
+              }
+            }
+          })();
+        });
+      });
+    },
+  };
+}
+
+function visionOcrDevPlugin(): Plugin {
+  return {
+    name: "careloop:vision-ocr-dev",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const reqUrl = (req.url ?? "").split("?")[0];
+        if (reqUrl !== "/careloop-vision-ocr" || req.method !== "POST") {
+          next();
+          return;
+        }
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          void (async () => {
+            try {
+              const mod = (await server.ssrLoadModule(
+                "/src/lib/careloop/vision-ocr-handler.ts",
+              )) as { handleVisionOcrRequest: (request: Request) => Promise<Response> };
+              const body = Buffer.concat(chunks).toString("utf-8");
+              const webReq = new Request("http://localhost:3000/careloop-vision-ocr", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body,
+              });
+              const webRes = await mod.handleVisionOcrRequest(webReq);
+              res.statusCode = webRes.status;
+              webRes.headers.forEach((value, key) => res.setHeader(key, value));
+              res.end(await webRes.text());
+            } catch (err) {
+              if (!res.headersSent && !res.writableEnded) {
+                res.statusCode = 500;
+                res.setHeader("Content-Type", "application/json");
+                res.end(
+                  JSON.stringify({
+                    ok: false,
+                    error: err instanceof Error ? err.message : "Vision OCR handler failed.",
+                  }),
+                );
+              }
+            }
+          })();
+        });
+      });
+    },
+  };
+}
+
 function spaFallback404Plugin() {
   let root = process.cwd();
   let clientOutDir = "dist";
@@ -176,7 +272,7 @@ export default defineConfig(
           // nitro/vite builds from this
           server: { entry: "server" },
         },
-        plugins: [webResearchDevPlugin()],
+        plugins: [webResearchDevPlugin(), ttsDevPlugin(), visionOcrDevPlugin()],
       }
     : {
         nitro: false,
@@ -191,6 +287,8 @@ export default defineConfig(
         },
         plugins: [
           webResearchDevPlugin(),
+          ttsDevPlugin(),
+          visionOcrDevPlugin(),
           offlineBackendProxyGuardPlugin(apiTarget),
           spaFallback404Plugin(),
         ],
