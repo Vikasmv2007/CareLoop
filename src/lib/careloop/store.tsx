@@ -228,24 +228,29 @@ function writeStoredAppointments(appointments: Appointment[]): void {
   window.localStorage.setItem(APPOINTMENTS_STORAGE_KEY, JSON.stringify(appointments));
 }
 
-function getInitialCareState(): CareState {
-  const base = structuredClone(initialState);
+function readStoredHydrationPatch(): Partial<CareState> | null {
   const storedRole = readStoredDemoRole();
   const storedConsent = readStoredConsent();
   const storedAppointments = readStoredAppointments();
 
+  if (!storedRole && !storedConsent && !storedAppointments) {
+    return null;
+  }
+
+  const patch: Partial<CareState> = {};
   if (storedRole) {
-    base.role = storedRole;
+    patch.role = storedRole;
   }
   if (storedAppointments) {
-    base.appointments = storedAppointments;
+    patch.appointments = storedAppointments;
   }
   if (storedConsent) {
-    base.consent = storedConsent.consent;
-    base.consentHistory = storedConsent.history;
+    patch.consent = storedConsent.consent;
+    patch.consentHistory = storedConsent.history;
     if (!storedConsent.consent.reminders) {
-      base.appointments = base.appointments.map((a) => {
-        if (a.patient !== base.patient.name || a.status !== "confirmed") return a;
+      const baseAppointments = patch.appointments ?? initialState.appointments;
+      patch.appointments = baseAppointments.map((a) => {
+        if (a.patient !== initialState.patient.name || a.status !== "confirmed") return a;
         const assessed = scoreMissedVisitRisk({
           priorMissedVisits: 0,
           remindersEnabled: false,
@@ -257,12 +262,14 @@ function getInitialCareState(): CareState {
       });
     }
   }
-  return base;
+  return patch;
 }
 
 export function CareProvider({ children }: { children: ReactNode }) {
-  const [state, rawDispatch] = useReducer(careReducer, undefined, getInitialCareState);
-  const [language, setLanguageState] = useState<Language>(readStoredLanguage);
+  const [state, rawDispatch] = useReducer(careReducer, undefined, () =>
+    structuredClone(initialState),
+  );
+  const [language, setLanguageState] = useState<Language>("en");
   const [sessionMode, setSessionMode] = useState<SessionMode>("demo");
   const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(
@@ -277,6 +284,17 @@ export function CareProvider({ children }: { children: ReactNode }) {
     primaryFollowupId: null,
     doseIdsByMedId: {},
   });
+
+  useEffect(() => {
+    const storedLang = readStoredLanguage();
+    if (storedLang !== "en") {
+      setLanguageState(storedLang);
+    }
+    const patch = readStoredHydrationPatch();
+    if (patch) {
+      rawDispatch({ type: "hydrate", state: patch });
+    }
+  }, []);
 
   const setLanguage = useCallback((nextLang: Language) => {
     setLanguageState(nextLang);

@@ -93,9 +93,30 @@ export function WebResearchView() {
           message: `Executed trusted web research query (${mapped.status}, ${mapped.citations.length} source(s))`,
         });
       } else {
-        // Explicit honest check: browser runtime cannot bypass CORS to live-crawl WHO/CDC/NHS directly without Spring Boot backend
-        setReport(null);
-        setErrorMsg(t("researchBackendRequiredError"));
+        const response = await fetch("/careloop-research", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: trimmedQuery,
+            targetUrls,
+            role: state.role,
+          }),
+        });
+        const data = (await response.json()) as
+          { ok: true; report: WebResearchReport } | { ok: false; error?: string };
+        if (!response.ok || !data.ok) {
+          const msg = !data.ok && data.error ? data.error : t("researchFailedError");
+          setReport(null);
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+        setReport(data.report);
+        setHistory((prev) => [data.report, ...prev].slice(0, 10));
+        dispatch({
+          type: "log",
+          message: `Executed trusted web research query (${data.report.status}, ${data.report.citations.length} source(s))`,
+        });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : t("researchFailedError");
@@ -191,6 +212,29 @@ export function WebResearchView() {
                 </div>
               </div>
             )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                "Metformin guidance",
+                "Diabetes prevention",
+                "Blood pressure monitoring",
+                "ICMR guidelines",
+              ].map((topic) => (
+                <Button
+                  key={topic}
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2.5 text-xs border border-border bg-secondary/40"
+                  onClick={() => {
+                    setQuery(topic);
+                    if (errorMsg) setErrorMsg("");
+                  }}
+                >
+                  {topic}
+                </Button>
+              ))}
+            </div>
 
             <div className="row-actions">
               <Button type="submit" disabled={loading}>

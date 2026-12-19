@@ -154,12 +154,12 @@ const HOSPITAL_JSON_LD = {
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
         <script type="application/ld+json">{JSON.stringify(HOSPITAL_JSON_LD)}</script>
       </head>
-      <body>
+      <body suppressHydrationWarning>
         {children}
         <Scripts />
       </body>

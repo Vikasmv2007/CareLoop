@@ -60,7 +60,8 @@ const DOSE_REGEX =
 const MEDICINE_FORM_REGEX =
   /\b(?:tablet|tab|capsule|cap|syrup|drops|ointment|cream|inhaler|injection|powder|churna|kwath|vati|kashayam|rx)\b/i;
 const FREQUENCY_REGEX =
-  /\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|once weekly|every \d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|od|bd|tds|qid|hs|sos|morning and evening|morning|night)\b/i;
+  /\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|once weekly|every \d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|at night|every morning|every night|morning and evening|morning and night|od|bd|tds|qid|hs|sos)\b/i;
+const SIMPLE_TIMING_REGEX = /\b(morning|evening|night)\b/i;
 const DURATION_REGEX = /\b(?:for\s+)?(\d+\s*(?:day|days|week|weeks|month|months))\b/i;
 const INSTRUCTION_REGEX =
   /\b(after food|after meals|before food|before meals|empty stomach|with water|with warm water|at bedtime|do not crush|as directed)\b/i;
@@ -117,31 +118,32 @@ function hasBinaryOrCorruptedChars(text: string): boolean {
 function isReadableHumanLine(line: string): boolean {
   const trimmed = line.trim();
   if (trimmed.length < 3 || hasBinaryOrCorruptedChars(trimmed)) return false;
-  // Require mostly standard human-readable ASCII / Devanagari / Kannada script rather than binary symbols
-  const validBaseChars = trimmed.match(/[\p{L}\p{N}\s.,:;!?'"()[\]/+\-&₹$%@#*]/gu) ?? [];
+  // Require mostly standard human-readable text, Indic ZWNJ/ZWJ, and common typographic punctuation rather than binary symbols
+  const validBaseChars =
+    trimmed.match(
+      /[\p{L}\p{N}\s\u00A0.,:;!?'"()[\]/+\-&₹$%@#*\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u00B7\u00B0\u00D7]/gu,
+    ) ?? [];
   const validCombiningMarks = trimmed.match(/\p{M}/gu) ?? [];
-  return (validBaseChars.length + validCombiningMarks.length) / trimmed.length >= 0.85;
+  const validIndicJoiners = Array.from(trimmed).filter(
+    (ch) => ch === "\u200C" || ch === "\u200D",
+  ).length;
+  return (
+    (validBaseChars.length + validCombiningMarks.length + validIndicJoiners) / trimmed.length >=
+    0.85
+  );
 }
 
-async function extractPdfTextWithPdfJs(bytes: Uint8Array): Promise<string> {
+async function runPdfJsExtraction(
+  pdfjsLib: typeof import("pdfjs-dist/legacy/build/pdf.mjs"),
+  bytes: Uint8Array,
+): Promise<string> {
+  const loadingTask = pdfjsLib.getDocument({
+    data: bytes.slice(),
+    verbosity: 0,
+    isEvalSupported: false,
+    useSystemFonts: true,
+  });
   try {
-    const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    if (typeof window !== "undefined" && typeof Worker !== "undefined") {
-      if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
-        const workerMod = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
-        pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
-      }
-    } else if (!(globalThis as { pdfjsWorker?: unknown }).pdfjsWorker) {
-      (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker =
-        await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
-    }
-
-    const loadingTask = pdfjsLib.getDocument({
-      data: bytes.slice(),
-      verbosity: 0,
-      isEvalSupported: false,
-      useSystemFonts: true,
-    });
     const pdf = await loadingTask.promise;
     const maxPages = Math.min(pdf.numPages, 15);
     const pageTexts: string[] = [];
@@ -164,8 +166,10 @@ async function extractPdfTextWithPdfJs(bytes: Uint8Array): Promise<string> {
         if (lastY !== null && itemY !== null && Math.abs(itemY - lastY) > 2.5) {
           if (currentLine.trim()) lines.push(currentLine.trim());
           currentLine = str;
-        } else {
-          currentLine += (currentLine && str && !currentLine.endsWith(" ") ? " " : "") + str;
+        } else if (str) {
+          const needsSpace =
+            currentLine.length > 0 && !/\s$/.test(currentLine) && !/^[\s,.;:!?)]/.test(str);
+          currentLine += (needsSpace ? " " : "") + str;
         }
 
         if (rawItem.hasEOL) {
@@ -177,14 +181,42 @@ async function extractPdfTextWithPdfJs(bytes: Uint8Array): Promise<string> {
         }
       }
       if (currentLine.trim()) lines.push(currentLine.trim());
+      if (typeof page.cleanup === "function") {
+        page.cleanup();
+      }
 
       const cleanedPage = lines.filter(isReadableHumanLine).join("\n");
       if (cleanedPage) pageTexts.push(cleanedPage);
     }
 
-    const result = pageTexts.join("\n").trim();
+    return pageTexts.join("\n").trim();
+  } finally {
     await loadingTask.destroy().catch(() => {});
-    return result;
+  }
+}
+
+async function extractPdfTextWithPdfJs(bytes: Uint8Array): Promise<string> {
+  try {
+    const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const hasWorker = typeof window !== "undefined" && typeof Worker !== "undefined";
+
+    if (hasWorker) {
+      try {
+        if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+          const workerMod = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
+          pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+        }
+        return await runPdfJsExtraction(pdfjsLib, bytes);
+      } catch {
+        // Fallback to in-process PDF.js worker if browser CSP/iframe blocks Web Worker spawning
+      }
+    }
+
+    if (!(globalThis as { pdfjsWorker?: unknown }).pdfjsWorker) {
+      (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker =
+        await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+    }
+    return await runPdfJsExtraction(pdfjsLib, bytes);
   } catch {
     return "";
   }
@@ -251,7 +283,8 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   const writtenDosage = (doseMatch?.[1] ?? doseMatch?.[2])?.trim() ?? null;
 
   const freqMatch = FREQUENCY_REGEX.exec(cleaned);
-  const writtenFrequency = freqMatch?.[1]?.trim() ?? null;
+  const simpleTimingMatch = writtenDosage ? SIMPLE_TIMING_REGEX.exec(cleaned) : null;
+  const writtenFrequency = (freqMatch?.[1] ?? simpleTimingMatch?.[1])?.trim() ?? null;
 
   const durMatch = DURATION_REGEX.exec(cleaned);
   const duration = durMatch?.[1]?.trim() ?? null;
@@ -402,7 +435,7 @@ function buildDocumentSummarySegments(summaryPoints: string[]): Record<Language,
   };
 }
 
-function extractReadableSummaryPoints(lines: string[]): string[] {
+export function extractReadableSummaryPoints(lines: string[]): string[] {
   const points: string[] = [];
   for (const line of lines) {
     const clean = line.replace(/\s+/g, " ").trim();

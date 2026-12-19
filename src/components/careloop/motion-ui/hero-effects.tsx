@@ -1,14 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+
+const emptySubscribe = () => () => {};
+function useIsHydrated() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 /**
  * React Bits Split Text: word-by-word spring reveal that preserves clean accessible heading copy.
  */
 export function SplitText({ text, className = "" }: { text: string; className?: string }) {
   const prefersReducedMotion = useReducedMotion();
+  const isHydrated = useIsHydrated();
   const words = text.split(" ");
 
-  if (prefersReducedMotion) {
+  if (isHydrated && prefersReducedMotion) {
     return (
       <h1 className={className} style={{ textWrap: "balance" }}>
         {text}
@@ -74,6 +84,7 @@ export function SoftAurora() {
  */
 export function StatusMark({ tone = "emergency" }: { tone?: "emergency" | "teal" }) {
   const prefersReducedMotion = useReducedMotion();
+  const isHydrated = useIsHydrated();
   const coreColor = tone === "emergency" ? "bg-rose-200" : "bg-primary";
   const ringColor = tone === "emergency" ? "bg-rose-200/70" : "bg-primary/60";
 
@@ -82,7 +93,7 @@ export function StatusMark({ tone = "emergency" }: { tone?: "emergency" | "teal"
       aria-hidden="true"
       className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center"
     >
-      {!prefersReducedMotion && (
+      {(!isHydrated || !prefersReducedMotion) && (
         <span className={`absolute inset-0 rounded-full careloop-status-ripple ${ringColor}`} />
       )}
       <span className={`relative inline-flex h-2 w-2 rounded-full ${coreColor}`} />

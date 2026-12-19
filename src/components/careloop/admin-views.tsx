@@ -981,6 +981,7 @@ export function AuditView() {
                         hour: "2-digit",
                         minute: "2-digit",
                         second: "2-digit",
+                        timeZone: "Asia/Kolkata",
                       })}
                     </td>
                     <td>
@@ -1095,8 +1096,9 @@ export function BillingView() {
 }
 export function BreachesView() {
   const { state, dispatch, t } = useCare();
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -1133,7 +1135,7 @@ export function BreachesView() {
           <Empty text={t("noBreach")} />
         ) : (
           state.breaches.map((b) => {
-            const remaining = breachRemaining(b.detected, now);
+            const remaining = now === null ? 0 : breachRemaining(b.detected, now);
             const h = Math.floor(remaining / 3600000);
             const m = Math.floor((remaining % 3600000) / 60000);
             const s = Math.floor((remaining % 60000) / 1000);
@@ -1141,11 +1143,16 @@ export function BreachesView() {
               <div className="list-row" key={b.id}>
                 <div>
                   <h3>{b.title}</h3>
-                  <p>{new Date(b.detected).toLocaleString("en-IN")}</p>
+                  <p>
+                    {new Date(b.detected).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                  </p>
                   <p>{t("reportingDeadline")}</p>
                   <div className="breach-timer">
-                    {h.toString().padStart(2, "0")}:{m.toString().padStart(2, "0")}:
-                    {s.toString().padStart(2, "0")}
+                    {now === null
+                      ? "--:--:--"
+                      : `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}:${s
+                          .toString()
+                          .padStart(2, "0")}`}
                   </div>
                 </div>
                 <Status tone={b.status === "reported" ? "green" : "amber"}>

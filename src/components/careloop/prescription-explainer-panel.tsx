@@ -18,7 +18,9 @@ import {
   uploadPrescriptionDocumentBackend,
   type BackendPrescriptionDocumentDto,
 } from "@/lib/careloop/api";
+import { validateUploadFileContent } from "@/lib/careloop/models";
 import {
+  extractReadableSummaryPoints,
   getBcp47Tag,
   getSpeechSynthesisCapability,
   pickVoiceForLanguage,
@@ -36,6 +38,11 @@ function mapBackendDtoToAnalysis(dto: BackendPrescriptionDocumentDto): Prescript
       .map((s) => s.trim())
       .filter(Boolean);
 
+  const summaryPoints =
+    dto.extractedItems.length === 0 && !dto.needsReupload
+      ? extractReadableSummaryPoints((dto.extractedRawText || "").split(/\r?\n/))
+      : undefined;
+
   return {
     id: dto.id,
     ownerPatientId: dto.patientId,
@@ -49,6 +56,12 @@ function mapBackendDtoToAnalysis(dto: BackendPrescriptionDocumentDto): Prescript
         : dto.processingStatus === "UNREADABLE"
           ? "UNREADABLE"
           : "PROCESSED",
+    documentKind: dto.needsReupload
+      ? "unreadable"
+      : dto.extractedItems.length > 0
+        ? "prescription"
+        : "summary",
+    documentSummaryPoints: summaryPoints,
     needsReupload: dto.needsReupload,
     unreadableReason: dto.unreadableReason,
     extractedRawText: dto.extractedRawText,
@@ -133,6 +146,12 @@ export function PrescriptionExplainerPanel() {
 
     try {
       if (sessionMode === "backend") {
+        const preCheck = await validateUploadFileContent(selectedFile, "prescription");
+        if (!preCheck.valid) {
+          setFileError(preCheck.reason);
+          toast.error(preCheck.reason);
+          return;
+        }
         const remote = await uploadPrescriptionDocumentBackend(
           selectedFile,
           aiConsent,
@@ -484,11 +503,15 @@ export function PrescriptionExplainerPanel() {
                   </div>
                   <div className="rounded-lg border border-border bg-card p-3 space-y-2 text-sm">
                     <p className="text-xs text-muted-foreground">{t("rxNoMedsInSummaryNote")}</p>
-                    <ul className="list-disc pl-5 space-y-1 text-foreground">
-                      {(analysis.documentSummaryPoints ?? []).map((pt, idx) => (
-                        <li key={idx}>{pt}</li>
-                      ))}
-                    </ul>
+                    {(analysis.documentSummaryPoints ?? []).length > 0 ? (
+                      <ul className="list-disc pl-5 space-y-1 text-foreground">
+                        {(analysis.documentSummaryPoints ?? []).map((pt, idx) => (
+                          <li key={idx}>{pt}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{t("rxUnreadableHeading")}</p>
+                    )}
                   </div>
                 </div>
               )}

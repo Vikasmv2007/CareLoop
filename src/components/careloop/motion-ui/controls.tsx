@@ -1,5 +1,14 @@
-import { useRef, type MouseEvent, type ReactNode } from "react";
+import { useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
+
+const emptySubscribe = () => () => {};
+function useIsHydrated() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 /**
  * React Bits Magnet: subtle spring cursor-attraction wrapper for primary CTA buttons.
@@ -61,12 +70,13 @@ export function StarBorder({
   className?: string;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const isHydrated = useIsHydrated();
 
   return (
     <div
       className={`relative inline-flex rounded-lg p-[1.5px] overflow-hidden bg-border ${className}`}
     >
-      {!prefersReducedMotion && (
+      {(!isHydrated || !prefersReducedMotion) && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[120%] careloop-star-ring"

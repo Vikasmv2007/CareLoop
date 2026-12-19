@@ -978,13 +978,24 @@ export function PrescriptionsView() {
         title={t("prescriptions")}
         subtitle={t("prescriptionSub")}
         action={
-          <Button variant="outline" onClick={() => setExplain(!explain)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setExplain(!explain);
+              document
+                .getElementById("voice-prescription-explainer")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          >
             <MessageCircle />
-            {t("explain")}
+            {t("rxExplainerTitle")}
           </Button>
         }
       />
       <div className="view-stack">
+        <div id="voice-prescription-explainer" className="scroll-mt-24">
+          <PrescriptionExplainerPanel />
+        </div>
         <Section title={t("prescription")} action={<Status>{t("doctorName")}</Status>}>
           {meds.length === 0 ? (
             <Empty text={t("noActivePrescriptions")} />
@@ -1084,7 +1095,6 @@ export function PrescriptionsView() {
                 </div>
               ))}
           </Section>
-          <PrescriptionExplainerPanel />
         </div>
       </div>
     </>
@@ -1486,7 +1496,10 @@ export function ConsentView() {
                 <div>
                   <h3>{t(titleByKey[entry.key])}</h3>
                   <p>
-                    {new Date(entry.timestamp).toLocaleString("en-IN")} · {t(entry.role)}
+                    {new Date(entry.timestamp).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                    })}{" "}
+                    · {t(entry.role)}
                   </p>
                 </div>
                 <Status tone={entry.value ? "green" : "neutral"}>

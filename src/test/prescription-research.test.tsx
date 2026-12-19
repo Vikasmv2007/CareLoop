@@ -214,6 +214,34 @@ describe("Feature 1: Voice-Based Prescription Explainer (12 core safety & QA cas
     });
     expect(corruptAnalysis.processingStatus).toBe("UNREADABLE");
     expect(corruptAnalysis.extractedItems).toHaveLength(0);
+
+    // Receipt/prose lines containing "morning" or "night" without dosage must stay in summary view
+    const proseReceipt = analyzePrescriptionText(
+      "Good morning — thank you for visiting Sanjeevani Hospital\n• Night shift pharmacy available 24x7\nTotal Paid: ₹450",
+      {
+        ownerPatientId: "patient-1",
+        originalFilename: "visit-receipt.pdf",
+        contentType: "application/pdf",
+        fileSizeBytes: 1024,
+        aiProcessingConsent: true,
+      },
+    );
+    expect(proseReceipt.documentKind).toBe("summary");
+    expect(proseReceipt.extractedItems).toHaveLength(0);
+    expect(proseReceipt.documentSummaryPoints?.join(" ")).toMatch(/Good morning/i);
+
+    // Real dosed medicine line using "morning" still extracts both dosage and timing
+    const dosedMorning = analyzePrescriptionText("Metformin 500 mg morning after food", {
+      ownerPatientId: "patient-1",
+      originalFilename: "rx-morning.pdf",
+      contentType: "application/pdf",
+      fileSizeBytes: 1024,
+      aiProcessingConsent: true,
+    });
+    expect(dosedMorning.documentKind).toBe("prescription");
+    expect(dosedMorning.extractedItems[0]?.medicineName).toMatch(/Metformin/i);
+    expect(dosedMorning.extractedItems[0]?.writtenDosage).toBe("500 mg");
+    expect(dosedMorning.extractedItems[0]?.writtenFrequency).toMatch(/morning/i);
   });
 
   it("2. Valid JPG and PNG image uploads perform OCR extraction when readable", async () => {

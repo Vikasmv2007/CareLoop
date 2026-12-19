@@ -68,6 +68,55 @@ function offlineBackendProxyGuardPlugin(target: string): Plugin {
   };
 }
 
+function webResearchDevPlugin(): Plugin {
+  return {
+    name: "careloop:web-research-dev",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const reqUrl = (req.url ?? "").split("?")[0];
+        if (reqUrl !== "/careloop-research" || req.method !== "POST") {
+          next();
+          return;
+        }
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          void (async () => {
+            try {
+              const mod = (await server.ssrLoadModule(
+                "/src/lib/careloop/web-research-handler.ts",
+              )) as { handleWebResearchRequest: (request: Request) => Promise<Response> };
+              const body = Buffer.concat(chunks).toString("utf-8");
+              const webReq = new Request("http://localhost:3000/careloop-research", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body,
+              });
+              const webRes = await mod.handleWebResearchRequest(webReq);
+              res.statusCode = webRes.status;
+              webRes.headers.forEach((value, key) => res.setHeader(key, value));
+              res.end(await webRes.text());
+            } catch (err) {
+              if (!res.headersSent && !res.writableEnded) {
+                res.statusCode = 500;
+                res.setHeader("Content-Type", "application/json");
+                res.end(
+                  JSON.stringify({
+                    ok: false,
+                    code: "server",
+                    error: err instanceof Error ? err.message : "Research handler failed.",
+                  }),
+                );
+              }
+            }
+          })();
+        });
+      });
+    },
+  };
+}
+
 function spaFallback404Plugin() {
   let root = process.cwd();
   let clientOutDir = "dist";
@@ -127,6 +176,7 @@ export default defineConfig(
           // nitro/vite builds from this
           server: { entry: "server" },
         },
+        plugins: [webResearchDevPlugin()],
       }
     : {
         nitro: false,
@@ -139,7 +189,11 @@ export default defineConfig(
             },
           },
         },
-        plugins: [offlineBackendProxyGuardPlugin(apiTarget), spaFallback404Plugin()],
+        plugins: [
+          webResearchDevPlugin(),
+          offlineBackendProxyGuardPlugin(apiTarget),
+          spaFallback404Plugin(),
+        ],
         vite: {
           server: {
             proxy: {

@@ -41,7 +41,10 @@ public class PrescriptionTextExtractorService {
             "\\b(?:tablet|tab|capsule|cap|syrup|drops|ointment|cream|inhaler|injection|powder|churna|kwath|vati|kashayam|rx)\\b",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern FREQUENCY_PATTERN = Pattern.compile(
-            "\\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|every \\d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|od|bd|tds|qid|hs|sos|morning and evening|morning|night)\\b",
+            "\\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|every \\d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|at night|every morning|every night|morning and evening|morning and night|od|bd|tds|qid|hs|sos)\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern SIMPLE_TIMING_PATTERN = Pattern.compile(
+            "\\b(morning|evening|night)\\b",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern DURATION_PATTERN = Pattern.compile(
             "\\b(?:for\\s+)?(\\d+\\s*(?:day|days|week|weeks|month|months))\\b",
@@ -116,7 +119,7 @@ public class PrescriptionTextExtractorService {
         StringBuilder safeTextBuilder = new StringBuilder();
         for (String line : normalized.split("\n")) {
             String trimmedLine = line.trim();
-            if (trimmedLine.isEmpty()) continue;
+            if (trimmedLine.isEmpty() || !isReadableHumanLine(trimmedLine)) continue;
             String lower = trimmedLine.toLowerCase(Locale.ROOT);
             if (INJECTION_PATTERNS.stream().anyMatch(lower::contains)) {
                 injectionDetected = true;
@@ -255,6 +258,12 @@ public class PrescriptionTextExtractorService {
 
         Matcher freqMatcher = FREQUENCY_PATTERN.matcher(cleaned);
         String frequency = freqMatcher.find() ? freqMatcher.group(1).trim() : null;
+        if (frequency == null && dosage != null) {
+            Matcher simpleMatcher = SIMPLE_TIMING_PATTERN.matcher(cleaned);
+            if (simpleMatcher.find()) {
+                frequency = simpleMatcher.group(1).trim();
+            }
+        }
 
         Matcher durMatcher = DURATION_PATTERN.matcher(cleaned);
         String duration = durMatcher.find() ? durMatcher.group(1).trim() : null;
@@ -329,7 +338,12 @@ public class PrescriptionTextExtractorService {
             if ((c < 32 && c != '\t' && c != '\n' && c != '\r') || c == 127) {
                 return false;
             }
-            if (Character.isLetterOrDigit(c) || Character.isWhitespace(c) || ".,:;!?'\"()[]/+-&₹$%@#*".indexOf(c) >= 0) {
+            if (Character.isLetterOrDigit(c)
+                    || Character.isWhitespace(c)
+                    || c == '\u00A0'
+                    || c == '\u200C'
+                    || c == '\u200D'
+                    || ".,:;!?'\"()[]/+-&₹$%@#*–—‘’“”•…·°×".indexOf(c) >= 0) {
                 valid++;
             }
         }
@@ -338,6 +352,14 @@ public class PrescriptionTextExtractorService {
 
     private boolean isGarbageText(String text) {
         if (text == null || text.indexOf('\uFFFD') >= 0) return true;
+        boolean hasReadableLine = false;
+        for (String line : text.split("\\R")) {
+            if (isReadableHumanLine(line)) {
+                hasReadableLine = true;
+                break;
+            }
+        }
+        if (!hasReadableLine) return true;
         long alnumCount = text.chars().filter(Character::isLetterOrDigit).count();
         return alnumCount < 5 || (double) alnumCount / Math.max(1, text.length()) < 0.25;
     }

@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   ChevronRight,
   Activity,
+  Volume2,
+  Globe2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
@@ -104,6 +106,34 @@ function PatientDashboard() {
           caption={t("profileNote")}
           tone="sky"
         />
+      </div>
+      <div className="two-columns">
+        <Section
+          title={t("rxExplainerTitle")}
+          action={<Status tone="blue">{t("rxExplainerBadge")}</Status>}
+        >
+          <p className="muted-copy mb-4">{t("rxExplainerSub")}</p>
+          <Button asChild>
+            <GoButton view="prescriptions">
+              <Volume2 size={15} aria-hidden="true" />
+              {t("rxExplainerTitle")}
+              <ArrowRight size={15} aria-hidden="true" />
+            </GoButton>
+          </Button>
+        </Section>
+        <Section
+          title={t("research")}
+          action={<Status tone="blue">{t("researchAllowlistBadge")}</Status>}
+        >
+          <p className="muted-copy mb-4">{t("researchSub")}</p>
+          <Button variant="outline" asChild>
+            <GoButton view="research">
+              <Globe2 size={15} aria-hidden="true" />
+              {t("research")}
+              <ArrowRight size={15} aria-hidden="true" />
+            </GoButton>
+          </Button>
+        </Section>
       </div>
       <div className="dashboard-columns">
         <Section
@@ -372,9 +402,10 @@ function Stat({
   );
 }
 export function formatDate(date: string) {
-  return new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 }
