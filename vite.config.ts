@@ -8,7 +8,6 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { copyFile, access } from "node:fs/promises";
-import { createConnection } from "node:net";
 import { resolve } from "node:path";
 import type { Plugin, ProxyOptions } from "vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
@@ -16,24 +15,27 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 const isLovableSandbox =
   process.env["LOVABLE_SANDBOX"] === "1" || Boolean(process.env["DEV_SERVER__PROJECT_PATH"]);
 
-function canReachHost(targetUrl: string): Promise<boolean> {
-  return new Promise((done) => {
-    try {
-      const parsed = new URL(targetUrl);
-      const port = Number(parsed.port) || (parsed.protocol === "https:" ? 443 : 80);
-      const socket = createConnection({ host: parsed.hostname, port });
-      const finish = (ok: boolean) => {
-        socket.removeAllListeners();
-        socket.destroy();
-        done(ok);
-      };
-      socket.setTimeout(250, () => finish(false));
-      socket.once("connect", () => finish(true));
-      socket.once("error", () => finish(false));
-    } catch {
-      done(false);
+async function canReachSpringBoot(targetUrl: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 400);
+  try {
+    const base = targetUrl.replace(/\/+$/, "");
+    const res = await fetch(`${base}/actuator/health`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      return false;
     }
-  });
+    const body = (await res.json()) as { status?: unknown };
+    return typeof body?.status === "string" && body.status !== "OFFLINE";
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function offlineBackendProxyGuardPlugin(target: string): Plugin {
@@ -47,7 +49,7 @@ function offlineBackendProxyGuardPlugin(target: string): Plugin {
           next();
           return;
         }
-        void canReachHost(target).then((reachable) => {
+        void canReachSpringBoot(target).then((reachable) => {
           if (reachable) {
             next();
             return;
@@ -272,7 +274,12 @@ export default defineConfig(
           // nitro/vite builds from this
           server: { entry: "server" },
         },
-        plugins: [webResearchDevPlugin(), ttsDevPlugin(), visionOcrDevPlugin()],
+        plugins: [
+          webResearchDevPlugin(),
+          ttsDevPlugin(),
+          visionOcrDevPlugin(),
+          offlineBackendProxyGuardPlugin(apiTarget),
+        ],
       }
     : {
         nitro: false,
