@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { CheckCircle2, Clock3, FlaskConical } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
 import { PageHeading, Section, Status, Note } from "./shared";
+import { FilterBar, type FilterTabOption } from "./motion-ui";
 
 export type ImplementationTier = "Real" | "Simulated" | "Planned";
 
@@ -182,14 +182,30 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
 export function ImplementationStatusView({ embedded = false }: { embedded?: boolean }) {
   const { t } = useCare();
   const [filter, setFilter] = useState<"All" | ImplementationTier>("All");
+  const [search, setSearch] = useState("");
 
   const realCount = IMPLEMENTATION_FEATURES.filter((f) => f.tier === "Real").length;
   const simCount = IMPLEMENTATION_FEATURES.filter((f) => f.tier === "Simulated").length;
   const plannedCount = IMPLEMENTATION_FEATURES.filter((f) => f.tier === "Planned").length;
-  const visible =
-    filter === "All"
-      ? IMPLEMENTATION_FEATURES
-      : IMPLEMENTATION_FEATURES.filter((f) => f.tier === filter);
+  const query = search.trim().toLowerCase();
+  const visible = IMPLEMENTATION_FEATURES.filter((f) => {
+    const matchesTier = filter === "All" || f.tier === filter;
+    if (!matchesTier) return false;
+    if (!query) return true;
+    return (
+      f.id.toLowerCase().includes(query) ||
+      f.area.toLowerCase().includes(query) ||
+      f.feature.toLowerCase().includes(query) ||
+      f.details.toLowerCase().includes(query)
+    );
+  });
+
+  const tabs: FilterTabOption<"All" | ImplementationTier>[] = [
+    { id: "All", label: "All", count: IMPLEMENTATION_FEATURES.length },
+    { id: "Real", label: "Real", count: realCount },
+    { id: "Simulated", label: "Simulated", count: simCount },
+    { id: "Planned", label: "Planned", count: plannedCount },
+  ];
 
   return (
     <>
@@ -220,24 +236,22 @@ export function ImplementationStatusView({ embedded = false }: { embedded?: bool
         </div>
       </div>
 
-      <Section
-        className="mt-6"
-        title={`Feature Matrix (${visible.length} shown)`}
-        action={
-          <div className="segmented" role="group" aria-label="Filter implementation status">
-            {(["All", "Real", "Simulated", "Planned"] as const).map((tier) => (
-              <Button
-                key={tier}
-                size="sm"
-                variant={filter === tier ? "default" : "ghost"}
-                onClick={() => setFilter(tier)}
-              >
-                {tier}
-              </Button>
-            ))}
-          </div>
-        }
-      >
+      <div className="mt-6 mb-4">
+        <FilterBar
+          tabs={tabs}
+          activeId={filter}
+          onChange={setFilter}
+          ariaLabel="Filter implementation status"
+          layoutId="careloop-impl-filter"
+          itemRole="button"
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search features..."
+          searchAriaLabel="Search implementation features"
+        />
+      </div>
+
+      <Section title={`Feature Matrix (${visible.length} shown)`}>
         <div className="data-table-wrap">
           <table className="data-table">
             <thead>

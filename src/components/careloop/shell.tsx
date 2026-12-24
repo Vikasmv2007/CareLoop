@@ -36,6 +36,7 @@ import {
   AlertTriangle,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,11 +45,20 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useCare } from "@/lib/careloop/store";
 import { canAccess, isValidWorkspaceView, roleViews, type Role } from "@/lib/careloop/data";
 import { en, type Language, type TextKey } from "@/lib/careloop/translations";
 import { Avatar } from "./shared";
 import { LoginScreen } from "./login-screen";
+import { ThemeToggleButton } from "./motion-ui";
 const icons: Record<string, typeof Activity> = {
   overview: LayoutDashboard,
   appointments: CalendarDays,
@@ -105,11 +115,11 @@ const roleIcons: Record<Role, typeof Activity> = {
 export function Brand() {
   return (
     <div className="brand">
-      <span className="brand-symbol">
-        <Activity strokeWidth={2.8} />
+      <span className="brand-mark">
+        <Activity strokeWidth={2.4} />
       </span>
       <span>
-        Care<span className="brand-loop">Loop</span>
+        Care<span className="text-primary">Loop</span>
       </span>
     </div>
   );
@@ -119,6 +129,7 @@ export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 export function CareShell({ children }: { children: ReactNode }) {
   const { state, dispatch, t, language, setLanguage, sessionMode, authUserEmail, signOutSession } =
     useCare();
+  const prefersReducedMotion = useReducedMotion();
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [roleDialog, setRoleDialog] = useState(false);
@@ -133,6 +144,7 @@ export function CareShell({ children }: { children: ReactNode }) {
   const pendingWorkspaceView = pathname.startsWith("/workspace/") ? activeView : null;
   const role = state.role;
   const unreadNoticeCount = state.notices.filter((n) => !n.read).length;
+  const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -247,7 +259,7 @@ export function CareShell({ children }: { children: ReactNode }) {
       </a>
       {mobile && (
         <div
-          className="sidebar-scrim"
+          className="fixed inset-0 z-25 bg-[var(--overlay)] backdrop-blur-[2px] md:hidden"
           aria-hidden="true"
           onClick={() => {
             setMobile(false);
@@ -258,135 +270,146 @@ export function CareShell({ children }: { children: ReactNode }) {
       <aside
         id="workspace-sidebar"
         aria-label="Workspace navigation"
-        className={`app-sidebar ${mobile ? "mobile-open" : ""}`}
+        className={`app-sidebar ${mobile ? "!flex" : ""}`}
       >
-        <div className="sidebar-brand-row">
-          <Link to="/" className="brand-link" aria-label="CareLoop">
-            <Brand />
-          </Link>
-          <Button
-            ref={mobileCloseRef}
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="mobile-drawer-close"
-            aria-label={t("closeNavigation")}
-            onClick={() => {
-              setMobile(false);
-              navToggleRef.current?.focus();
-            }}
-          >
-            <X size={18} aria-hidden="true" />
-          </Button>
-        </div>
-        <div className="hospital-id">
-          <Hospital size={18} />
-          <div>
+        <div className="sidebar-body">
+          <div className="sidebar-brand-row">
+            <Link to="/" className="brand-link" aria-label="CareLoop">
+              <Brand />
+            </Link>
+            <Button
+              ref={mobileCloseRef}
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="md:hidden h-8 w-8"
+              aria-label={t("closeNavigation")}
+              onClick={() => {
+                setMobile(false);
+                navToggleRef.current?.focus();
+              }}
+            >
+              <X size={16} aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="sidebar-context">
             <strong>{t("hospital")}</strong>
             <span>{t("hospitalLabel")}</span>
           </div>
-          <span className="hospital-live" />
-        </div>
-        <div className="workspace-label">
-          <span>{t(role === "patient" ? "myCare" : "teamCare")}</span>
-        </div>
-        <nav className="main-nav">
-          {nav
-            .filter((v) => !settings.includes(v))
-            .map((v) => {
-              const Icon = icons[v] ?? Activity;
-              const label = v in en ? t(v as TextKey) : v;
-              return (
-                <Button
-                  asChild
-                  variant="ghost"
-                  className={`nav-item ${activeView === v ? "nav-active" : ""}`}
-                  key={v}
-                  title={collapsed ? label : undefined}
-                >
-                  <Link to="/workspace/$view" params={{ view: v }} onClick={() => setMobile(false)}>
-                    <Icon />
-                    <span>{label}</span>
-                    {v === "appointments" && (
-                      <span className="nav-count">
-                        {
-                          state.appointments.filter(
-                            (a) => a.patient === state.patient.name && a.status === "confirmed",
-                          ).length
-                        }
-                      </span>
-                    )}
-                    {v === "tasks" && (
-                      <span className="nav-count">
-                        {state.tasks.filter((a) => a.status === "open").length}
-                      </span>
-                    )}
-                  </Link>
-                </Button>
-              );
-            })}
-        </nav>
-        <div className="workspace-label secondary-nav-label">
-          <span>{t("support")}</span>
-        </div>
-        <nav className="main-nav">
-          {nav
-            .filter((v) => settings.includes(v))
-            .map((v) => {
-              const Icon = icons[v] ?? Activity;
-              return (
-                <Button
-                  asChild
-                  variant="ghost"
-                  className={`nav-item ${activeView === v ? "nav-active" : ""}`}
-                  key={v}
-                  title={collapsed ? t(v as TextKey) : undefined}
-                >
-                  <Link to="/workspace/$view" params={{ view: v }} onClick={() => setMobile(false)}>
-                    <Icon />
-                    <span>{t(v as TextKey)}</span>
-                    {v === "coming-soon" && <span className="soon-dot" />}
-                  </Link>
-                </Button>
-              );
-            })}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-help">
-            <span className="help-icon">
-              <HeartHandshake />
-            </span>
-            <strong>{t("needHelp")}</strong>
-            <p>{t("helpBody")}</p>
-            <Button variant="outline" asChild>
+          <div className="nav-group-label">{t(role === "patient" ? "myCare" : "teamCare")}</div>
+          <nav className="main-nav">
+            {nav
+              .filter((v) => !settings.includes(v))
+              .map((v) => {
+                const Icon = icons[v] ?? Activity;
+                const label = v in en ? t(v as TextKey) : v;
+                return (
+                  <Button
+                    asChild
+                    variant="ghost"
+                    className={`nav-item ${activeView === v ? "nav-active" : ""}`}
+                    key={v}
+                    title={collapsed ? label : undefined}
+                  >
+                    <Link
+                      to="/workspace/$view"
+                      params={{ view: v }}
+                      onClick={() => setMobile(false)}
+                    >
+                      <Icon />
+                      <span>{label}</span>
+                      {v === "appointments" && (
+                        <span className="nav-count">
+                          {
+                            state.appointments.filter(
+                              (a) => a.patient === state.patient.name && a.status === "confirmed",
+                            ).length
+                          }
+                        </span>
+                      )}
+                      {v === "tasks" && (
+                        <span className="nav-count">
+                          {state.tasks.filter((a) => a.status === "open").length}
+                        </span>
+                      )}
+                    </Link>
+                  </Button>
+                );
+              })}
+          </nav>
+          <div className="nav-group-label">{t("support")}</div>
+          <nav className="main-nav">
+            {nav
+              .filter((v) => settings.includes(v))
+              .map((v) => {
+                const Icon = icons[v] ?? Activity;
+                return (
+                  <Button
+                    asChild
+                    variant="ghost"
+                    className={`nav-item ${activeView === v ? "nav-active" : ""}`}
+                    key={v}
+                    title={collapsed ? t(v as TextKey) : undefined}
+                  >
+                    <Link
+                      to="/workspace/$view"
+                      params={{ view: v }}
+                      onClick={() => setMobile(false)}
+                    >
+                      <Icon />
+                      <span>{t(v as TextKey)}</span>
+                    </Link>
+                  </Button>
+                );
+              })}
+          </nav>
+          <div className="sidebar-bottom">
+            <Button
+              asChild
+              variant="ghost"
+              className="nav-item"
+              title={collapsed ? t("getSupport") : undefined}
+            >
               <Link
                 to="/workspace/$view"
                 params={{ view: role === "patient" ? "assistant" : "coming-soon" }}
+                onClick={() => setMobile(false)}
               >
-                {t("getSupport")}
-                <ArrowUpRight />
+                <HeartHandshake />
+                <span>{t("getSupport")}</span>
               </Link>
             </Button>
+            <Button
+              variant="ghost"
+              className="nav-item"
+              title={collapsed ? t("signOut") : undefined}
+              onClick={() => {
+                void signOutSession().then(() => router.navigate({ to: "/" }));
+              }}
+            >
+              <LogOut />
+              <span>{t("signOut")}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              className="account-button"
+              onClick={() => setRoleDialog(true)}
+              title={t("switchRole")}
+            >
+              <Avatar initials={initials} />
+              <span>
+                <strong>{name}</strong>
+                <small>{t(role)}</small>
+              </span>
+              <ChevronDown size={15} />
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            className="account-button"
-            onClick={() => setRoleDialog(true)}
-            title={t("switchRole")}
-          >
-            <Avatar initials={initials} />
-            <span>
-              <strong>{name}</strong>
-              <small>{t("loggedIn")}</small>
-            </span>
-            <ChevronDown />
-          </Button>
         </div>
       </aside>
       <div className="app-main">
         <div className="emergency-top-bar" role="region" aria-label="Emergency notice">
-          <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-          <span>{t("emergencyTopBar")}</span>
+          <AlertTriangle size={12} className="shrink-0 opacity-90" aria-hidden="true" />
+          <span className="truncate">{t("emergencyTopBar")}</span>
         </div>
         <header className="app-header">
           <div className="header-left">
@@ -394,46 +417,50 @@ export function CareShell({ children }: { children: ReactNode }) {
               ref={navToggleRef}
               variant="ghost"
               size="icon"
+              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
               title={collapsed ? t("openNavigation") : t("closeNavigation")}
               aria-label={mobile ? t("closeNavigation") : t("openNavigation")}
               aria-controls="workspace-sidebar"
               aria-expanded={mobile || !collapsed}
               onClick={() => {
-                if (window.innerWidth < 850) setMobile(!mobile);
+                if (window.innerWidth < 900) setMobile(!mobile);
                 else setCollapsed(!collapsed);
               }}
             >
               {collapsed ? (
-                <PanelLeftOpen aria-hidden="true" />
+                <PanelLeftOpen size={16} aria-hidden="true" />
               ) : (
-                <PanelLeftClose aria-hidden="true" />
+                <PanelLeftClose size={16} aria-hidden="true" />
               )}
             </Button>
             <span className="portal-label">
               {t(role)}{" "}
               <span className="portal-word">{role === "patient" ? "portal" : "workspace"}</span>
             </span>
-            <span className="header-separator" />
-            <span className="header-hospital">{t("hospital")}</span>
+            <span className="hidden lg:inline text-muted-foreground/50 text-xs">·</span>
+            <span className="hidden lg:inline text-xs text-muted-foreground truncate">
+              {t("hospital")}
+            </span>
           </div>
           <div className="header-right">
-            <div className="language-select">
-              <Globe2 size={16} aria-hidden="true" />
+            <div className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-border bg-background text-xs text-foreground">
+              <Globe2 size={13} className="text-muted-foreground shrink-0" aria-hidden="true" />
               <select
                 aria-label={t("language")}
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as Language)}
+                className="bg-transparent text-xs font-medium text-foreground focus:outline-none cursor-pointer pr-1"
               >
-                <option value="en">English</option>
+                <option value="en">EN</option>
                 <option value="kn">ಕನ್ನಡ</option>
                 <option value="hi">हिन्दी</option>
               </select>
             </div>
-            <span className="header-separator" />
+            <ThemeToggleButton />
             <Button
               variant="ghost"
               size="icon"
-              className="notification-button"
+              className="notification-button h-8 w-8"
               aria-label={
                 unreadNoticeCount > 0
                   ? `${t("notifications")} (${unreadNoticeCount} unread)`
@@ -441,74 +468,86 @@ export function CareShell({ children }: { children: ReactNode }) {
               }
               onClick={() => setNotifications(true)}
             >
-              <Bell aria-hidden="true" />
+              <Bell size={16} aria-hidden="true" />
               {unreadNoticeCount > 0 && <span className="notification-dot" aria-hidden="true" />}
             </Button>
-            <Button
-              variant="ghost"
-              className="header-avatar"
-              onClick={() => setRoleDialog(true)}
-              aria-label={t("switchRole")}
-            >
-              <Avatar initials={initials} />
-              <ChevronDown size={14} aria-hidden="true" />
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="demo-chip" aria-label="Session and role options">
+                  <ShieldCheck size={13} className="text-primary shrink-0" aria-hidden="true" />
+                  <span className="hidden md:inline">
+                    {sessionMode === "backend" ? "Live API" : "Demo"}
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    className="text-muted-foreground shrink-0"
+                    aria-hidden="true"
+                  />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs font-semibold text-foreground">{name}</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {sessionMode === "backend"
+                        ? `Spring Boot API · ${authUserEmail ?? role}`
+                        : t("demo")}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground/80">
+                      {sessionMode === "backend"
+                        ? "In-memory JWT + HttpOnly refresh cookie"
+                        : t("secure")}
+                    </span>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setRoleDialog(true)} className="cursor-pointer">
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                  <span>{t("switchRole")}</span>
+                </DropdownMenuItem>
+                {sessionMode === "demo" && (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      dispatch({ type: "resetDemo" });
+                      toast.success(t("demoResetToast"));
+                    }}
+                    className="cursor-pointer"
+                  >
+                    <RotateCcw size={14} aria-hidden="true" />
+                    <span>{t("resetDemo")}</span>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void signOutSession().then(() => router.navigate({ to: "/" }));
+                  }}
+                  className="cursor-pointer text-destructive focus:text-destructive"
+                >
+                  <LogOut size={14} aria-hidden="true" />
+                  <span>{t("signOut")}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
-        <div className="demo-banner">
-          <ShieldCheck size={14} />
-          <span>
-            {sessionMode === "backend"
-              ? `Live Spring Boot API · PostgreSQL (${authUserEmail ?? role})`
-              : t("demo")}
-          </span>
-          <span className="banner-divider">·</span>
-          <span className="banner-note">
-            {sessionMode === "backend" ? "In-memory JWT + HttpOnly refresh cookie" : t("secure")}
-          </span>
-          {sessionMode === "demo" ? (
-            <div className="flex flex-wrap items-center gap-1 ml-auto">
-              <Button variant="ghost" size="sm" onClick={() => setRoleDialog(true)}>
-                {t("switchRole")}
-                <ArrowUpRight size={13} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  dispatch({ type: "resetDemo" });
-                  toast.success(t("demoResetToast"));
-                }}
-              >
-                <RotateCcw size={13} />
-                {t("resetDemo")}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  void signOutSession().then(() => router.navigate({ to: "/" }));
-                }}
-              >
-                <LogOut size={13} />
-                {t("signOut")}
-              </Button>
-            </div>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                void signOutSession().then(() => router.navigate({ to: "/" }));
-              }}
-            >
-              <LogOut size={13} />
-              {t("signOut")}
-            </Button>
-          )}
-        </div>
         <main id="main-content" tabIndex={-1} className="page-content">
-          {children}
+          {prefersReducedMotion || isJsdom ? (
+            children
+          ) : (
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`${role}-${activeView}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {children}
+              </motion.div>
+            </AnimatePresence>
+          )}
         </main>
         <footer className="app-footer">
           <span>

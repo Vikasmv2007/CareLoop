@@ -11,3 +11,5 @@ export {
   ReceiptPrinter,
 } from "./cards";
 export type { StepperItem } from "./cards";
+export { ScrollReveal, StaggerGrid, StaggerItem, FilterBar, ThemeToggleButton } from "./primitives";
+export type { FilterTabOption } from "./primitives";

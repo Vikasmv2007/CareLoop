@@ -84,10 +84,10 @@ export function Stepper({
                 aria-current={isActive ? "step" : undefined}
                 onClick={() => setActiveIndex(index)}
                 onMouseEnter={() => setActiveIndex(index)}
-                className={`w-full h-full text-left flex flex-col gap-2 rounded-lg border p-3.5 transition-all cursor-pointer ${
+                className={`w-full h-full text-left flex flex-col gap-2 rounded-lg border p-3.5 transition-all duration-150 cursor-pointer ${
                   isActive
-                    ? "border-primary/60 bg-secondary/55 shadow-xs"
-                    : "border-border bg-background hover:border-primary/35"
+                    ? "border-primary/55 bg-secondary/45 -translate-y-0.5"
+                    : "border-border bg-background hover:border-[var(--line-strong)] hover:-translate-y-0.5"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -140,7 +140,7 @@ export function SpotlightCard({
     <div
       onMouseMove={handleMouseMove}
       onMouseLeave={() => setCoords((prev) => ({ ...prev, active: false }))}
-      className={`relative rounded-lg overflow-hidden border border-border/80 bg-background/70 transition-colors hover:border-primary/50 ${className}`}
+      className={`relative rounded-lg overflow-hidden border border-border bg-card transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] ${className}`}
     >
       {!prefersReducedMotion && coords.active && (
         <div
@@ -245,7 +245,7 @@ export function MagicBentoCard({
     <div
       onMouseMove={onMove}
       onMouseLeave={() => setPos((p) => ({ ...p, hovering: false }))}
-      className={`relative rounded-xl border border-border bg-card p-5 sm:p-6 overflow-hidden transition-colors hover:border-primary/50 min-w-0 ${className}`}
+      className={`relative rounded-xl border border-border bg-card p-5 sm:p-6 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] min-w-0 ${className}`}
     >
       {!prefersReducedMotion && pos.hovering && (
         <div
@@ -270,7 +270,7 @@ export function ReceiptPrinter({ className = "" }: { className?: string }) {
 
   return (
     <div
-      className={`rounded-lg border border-border bg-background/90 p-3.5 space-y-2.5 ${className}`}
+      className={`rounded-lg border-t border-border bg-muted/40 pt-3 px-3 pb-3 space-y-2 ${className}`}
       aria-label="Pharmacy refill handoff summary slip"
     >
       <div className="flex items-center justify-between gap-2 border-b border-dashed border-border pb-2">

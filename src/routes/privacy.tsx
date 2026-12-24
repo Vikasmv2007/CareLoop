@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
 import { useTheme } from "@/lib/careloop/theme";
-import { GooeyNav, SquishSwitch, StatusMark } from "@/components/careloop/motion-ui";
+import { GooeyNav, SquishSwitch, ThemeToggleButton } from "@/components/careloop/motion-ui";
 import type { Language } from "@/lib/careloop/translations";
 
 export const Route = createFileRoute("/privacy")({
@@ -49,26 +49,25 @@ function PublicPrivacyPage() {
     <div className="min-h-screen flex flex-col bg-background text-foreground transition-colors">
       <div className="sticky top-0 z-40">
         <div className="emergency-top-bar" role="region" aria-label="Emergency notice">
-          <StatusMark tone="emergency" />
-          <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-          <span>{t("emergencyTopBar")}</span>
+          <AlertTriangle size={12} className="shrink-0 opacity-90" aria-hidden="true" />
+          <span className="truncate">{t("emergencyTopBar")}</span>
         </div>
 
-        <header className="border-b border-border bg-card/95 backdrop-blur-sm">
-          <div className="max-w-4xl mx-auto px-3 sm:px-8 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <header className="border-b border-border bg-background/88 backdrop-blur-md">
+          <div className="max-w-4xl mx-auto px-3 sm:px-8 h-15 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             <Link
               to="/"
-              className="flex items-center gap-2 font-bold text-lg text-foreground shrink-0"
+              className="flex items-center gap-2 font-semibold text-lg tracking-tight text-foreground shrink-0"
             >
-              <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
-                <Activity size={17} aria-hidden="true" />
+              <span className="w-7 h-7 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
+                <Activity size={16} aria-hidden="true" />
               </span>
               <span>
                 Care<span className="text-primary">Loop</span>
               </span>
             </Link>
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <GooeyNav
                 ariaLabel={t("language")}
                 options={langOptions}
@@ -76,9 +75,10 @@ function PublicPrivacyPage() {
                 onChange={setLanguage}
                 layoutGroupId="careloop-privacy-lang"
               />
-              <Button variant="outline" size="sm" asChild>
+              <ThemeToggleButton />
+              <Button variant="outline" size="sm" asChild className="h-8 text-xs">
                 <Link to="/">
-                  <ArrowLeft size={14} aria-hidden="true" />
+                  <ArrowLeft size={13} aria-hidden="true" />
                   {t("backToHome")}
                 </Link>
               </Button>

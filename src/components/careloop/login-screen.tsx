@@ -45,15 +45,16 @@ import {
   MetricCard,
   PillNav,
   ReceiptPrinter,
+  ScrollReveal,
   SoftAurora,
   SplitText,
   SpotlightCard,
   SpringCheck,
   SquishSwitch,
   StarBorder,
-  StatusMark,
   Stepper,
   SwipeTabs,
+  ThemeToggleButton,
   TiltedCard,
   type CommandActionItem,
 } from "./motion-ui";
@@ -572,23 +573,22 @@ export function LoginScreen({
       </a>
 
       <div className="sticky top-0 z-40">
-        {/* Persistent Emergency Top Bar with Status Mark */}
+        {/* Slim Emergency Top Bar */}
         <div className="emergency-top-bar" role="region" aria-label="Emergency notice">
-          <StatusMark tone="emergency" />
-          <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-          <span>{t("emergencyTopBar")}</span>
+          <AlertTriangle size={12} className="shrink-0 opacity-90" aria-hidden="true" />
+          <span className="truncate">{t("emergencyTopBar")}</span>
         </div>
 
-        {/* Three-Zone Top Bar Contract with Pill Nav, Command Palette & Magnet CTA */}
-        <header className="w-full border-b border-border bg-card/90 backdrop-blur-md">
-          <div className="max-w-[1360px] mx-auto px-3 sm:px-8 h-16 flex items-center justify-between gap-2 sm:gap-6">
+        {/* Three-Zone Hairline Header */}
+        <header className="w-full border-b border-border bg-background/88 backdrop-blur-md">
+          <div className="max-w-[1360px] mx-auto px-3 sm:px-8 h-15 flex items-center justify-between gap-2 sm:gap-6">
             <a
               href="#top"
-              className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0"
+              className="flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground whitespace-nowrap shrink-0"
               style={{ fontFamily: "var(--font-display)" }}
             >
-              <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
-                <Activity size={18} strokeWidth={2.5} aria-hidden="true" />
+              <span className="w-7 h-7 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
+                <Activity size={16} strokeWidth={2.4} aria-hidden="true" />
               </span>
               <span>
                 Care<span className="text-primary">Loop</span>
@@ -599,13 +599,14 @@ export function LoginScreen({
 
             <div className="flex items-center gap-2 shrink-0">
               <CommandPalette actions={commandActions} />
+              <ThemeToggleButton />
               <Magnet>
                 <Button
                   onClick={() => onSelectRole("patient")}
-                  className="whitespace-nowrap shrink-0 px-2.5 sm:px-4 py-2 h-9 sm:h-10 text-xs sm:text-sm"
+                  className="whitespace-nowrap shrink-0 px-3 sm:px-4 h-8 text-xs font-medium"
                 >
                   {t("loginQuickPatient")}
-                  <ArrowUpRight size={15} aria-hidden="true" />
+                  <ArrowUpRight size={14} aria-hidden="true" />
                 </Button>
               </Magnet>
             </div>
@@ -662,7 +663,7 @@ export function LoginScreen({
                   </Link>
                 </div>
 
-                {/* Stat Badges as Metric Cards with Animated Counters */}
+                {/* Streamlined 5-Metric Hairline Strip */}
                 <div className="pt-2 grid grid-cols-2 sm:grid-cols-5 gap-2.5 tabular-nums">
                   <MetricCard
                     value={2}
@@ -686,7 +687,7 @@ export function LoginScreen({
               <aside
                 id="signin"
                 aria-label={t("loginTitle")}
-                className="lg:col-span-5 flex flex-col justify-between bg-card/95 backdrop-blur-sm border border-border rounded-xl p-4 sm:p-6 shadow-sm min-w-0"
+                className="lg:col-span-5 flex flex-col justify-between bg-card border border-border rounded-xl p-5 sm:p-6 min-w-0"
               >
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1086,13 +1087,13 @@ export function LoginScreen({
           </div>
         </section>
 
-        {/* 2. CORE OUTPATIENT CONTINUITY (TILTED CARDS + RECEIPT PRINTER) */}
-        <section id="capabilities" className="scroll-mt-32 border-t border-border bg-card/40">
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-10">
-            <div className="max-w-2xl space-y-3">
-              <p className="text-xs font-semibold text-primary">{t("loginCapEyebrow")}</p>
+        {/* 2. CORE OUTPATIENT CONTINUITY (CLEAN HAIRLINE CARDS) */}
+        <section id="capabilities" className="scroll-mt-32 border-t border-border bg-card/30">
+          <ScrollReveal className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-10">
+            <div className="max-w-2xl space-y-2.5">
+              <p className="text-xs font-medium text-primary">{t("loginCapEyebrow")}</p>
               <h2
-                className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground"
+                className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground"
                 style={{ textWrap: "balance" }}
               >
                 {t("loginCapHeading")}
@@ -1100,9 +1101,9 @@ export function LoginScreen({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Marquee Tilted Card (7 cols) */}
-              <article className="lg:col-span-7 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between min-w-0">
-                <TiltedCard maxTilt={3.5}>
+              {/* Marquee Capability Card (7 cols) */}
+              <article className="lg:col-span-7 bg-card border border-border hover:border-[var(--line-strong)] transition-all duration-200 hover:-translate-y-0.5 rounded-xl overflow-hidden flex flex-col justify-between min-w-0">
+                <TiltedCard maxTilt={2.5}>
                   <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
                     {!docImgFailed ? (
                       <img
@@ -1110,26 +1111,17 @@ export function LoginScreen({
                         alt={t("loginDocImgAlt")}
                         referrerPolicy="no-referrer"
                         onError={() => setDocImgFailed(true)}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-secondary/50">
                         <Stethoscope size={32} className="text-primary" aria-hidden="true" />
                       </div>
                     )}
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex items-center justify-between gap-2 text-white">
-                      <span className="text-xs font-medium tracking-tight">
-                        {t("loginCapCard1Kicker")}
-                      </span>
-                    </div>
                   </div>
                 </TiltedCard>
-                <div className="p-6 sm:p-8 space-y-4 flex-1 flex flex-col justify-between">
-                  <div className="space-y-3">
+                <div className="p-6 sm:p-7 space-y-3 flex-1 flex flex-col justify-between">
+                  <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="text-xs font-medium text-muted-foreground">
                         {t("loginCapCard1Kicker")}
@@ -1143,27 +1135,19 @@ export function LoginScreen({
                         <ArrowRight size={14} aria-hidden="true" />
                       </Button>
                     </div>
-                    <h3 className="text-xl font-bold tracking-tight text-foreground">
+                    <h3 className="text-xl font-semibold tracking-tight text-foreground">
                       {t("loginCapCard1Title")}
                     </h3>
                     <p className="text-sm leading-relaxed text-muted-foreground">
                       {t("loginCapCard1Body")}
                     </p>
                   </div>
-                  <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-2">
-                    <Link
-                      to="/implementation-status"
-                      className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
-                    >
-                      {t("viewRealVsSimulated")}
-                    </Link>
-                  </div>
                 </div>
               </article>
 
-              {/* Secondary Tilted Card + Pharmacy Receipt Printer (5 cols) */}
-              <article className="lg:col-span-5 bg-card border border-border rounded-xl overflow-hidden flex flex-col justify-between min-w-0">
-                <TiltedCard maxTilt={3.5}>
+              {/* Secondary Capability Card + Pharmacy Receipt Printer (5 cols) */}
+              <article className="lg:col-span-5 bg-card border border-border hover:border-[var(--line-strong)] transition-all duration-200 hover:-translate-y-0.5 rounded-xl overflow-hidden flex flex-col justify-between min-w-0">
+                <TiltedCard maxTilt={2.5}>
                   <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
                     {!pharmImgFailed ? (
                       <img
@@ -1171,26 +1155,17 @@ export function LoginScreen({
                         alt={t("loginPharmImgAlt")}
                         referrerPolicy="no-referrer"
                         onError={() => setPharmImgFailed(true)}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-secondary/50">
                         <Pill size={32} className="text-primary" aria-hidden="true" />
                       </div>
                     )}
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex items-center justify-between gap-2 text-white">
-                      <span className="text-xs font-medium tracking-tight">
-                        {t("loginCapCard2Kicker")}
-                      </span>
-                    </div>
                   </div>
                 </TiltedCard>
-                <div className="p-6 sm:p-7 space-y-4 flex-1 flex flex-col justify-between">
-                  <div className="space-y-3">
+                <div className="p-6 space-y-4 flex-1 flex flex-col justify-between">
+                  <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="text-xs font-medium text-muted-foreground">
                         {t("loginCapCard2Kicker")}
@@ -1204,34 +1179,26 @@ export function LoginScreen({
                         <ArrowRight size={14} aria-hidden="true" />
                       </Button>
                     </div>
-                    <h3 className="text-xl font-bold tracking-tight text-foreground">
+                    <h3 className="text-xl font-semibold tracking-tight text-foreground">
                       {t("loginCapCard2Title")}
                     </h3>
                     <p className="text-sm leading-relaxed text-muted-foreground">
                       {t("loginCapCard2Body")}
                     </p>
-                    <ReceiptPrinter />
                   </div>
-                  <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-2">
-                    <Link
-                      to="/implementation-status"
-                      className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
-                    >
-                      {t("viewRealVsSimulated")}
-                    </Link>
-                  </div>
+                  <ReceiptPrinter />
                 </div>
               </article>
             </div>
-          </div>
+          </ScrollReveal>
         </section>
 
         {/* 3. END-TO-END CARE LOOP (SWIPE TABS + STAR BORDER + SPRING CHECK) */}
         <section id="flow" className="scroll-mt-32 border-t border-border bg-background">
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-6">
+          <ScrollReveal className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-6">
             <div className="space-y-2 max-w-xl">
-              <p className="text-xs font-semibold text-primary">{t("loginFlowEyebrow")}</p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              <p className="text-xs font-medium text-primary">{t("loginFlowEyebrow")}</p>
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
                 {t("loginFlowHeading")}
               </h2>
             </div>
@@ -1273,15 +1240,15 @@ export function LoginScreen({
                 </div>
               </div>
             </SwipeTabs>
-          </div>
+          </ScrollReveal>
         </section>
 
-        {/* 4. PRIVACY & SAFETY ARCHITECTURE (MAGIC BENTO + SQUISH SWITCH + SPRING CHECK) */}
-        <section id="safety-standards" className="scroll-mt-32 border-t border-border bg-card/40">
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-10">
+        {/* 4. PRIVACY & SAFETY ARCHITECTURE (MAGIC BENTO + HAIRLINE LISTS) */}
+        <section id="safety-standards" className="scroll-mt-32 border-t border-border bg-card/30">
+          <ScrollReveal className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 lg:py-20 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-semibold text-primary">{t("loginSafetyEyebrow")}</p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              <p className="text-xs font-medium text-primary">{t("loginSafetyEyebrow")}</p>
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
                 {t("loginSafetyHeading")}
               </h2>
             </div>
@@ -1304,14 +1271,14 @@ export function LoginScreen({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 divide-y sm:divide-y-0 border-t border-border pt-1">
                     {consentPreviewRows.map((item) => {
                       const isOn = state.consent[item.key];
                       const labelText = t(item.labelKey);
                       return (
                         <div
                           key={item.key}
-                          className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-background/70 px-3 py-2.5"
+                          className="flex items-center justify-between gap-3 py-2.5 sm:border-b border-border/70"
                         >
                           <span
                             id={`landing-consent-${item.key}`}
@@ -1349,7 +1316,7 @@ export function LoginScreen({
                     </div>
                   </div>
 
-                  <ul className="space-y-2 pt-1">
+                  <ul className="divide-y divide-border/70 border-t border-border">
                     {[
                       {
                         id: "internal",
@@ -1376,7 +1343,7 @@ export function LoginScreen({
                                 [check.id]: !prev[check.id],
                               }))
                             }
-                            className="w-full flex items-center gap-2.5 rounded-lg border border-border/80 bg-background/70 px-3 py-2 text-left text-xs font-medium text-foreground hover:border-primary/40 transition-colors cursor-pointer"
+                            className="w-full flex items-center gap-2.5 py-2.5 px-1 text-left text-xs font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
                           >
                             <SpringCheck checked={active} size={18} />
                             <span className="tabular-nums">{check.label}</span>
@@ -1481,7 +1448,7 @@ export function LoginScreen({
                 {t("loginBottomEvalBtn")}
               </Button>
             </div>
-          </div>
+          </ScrollReveal>
         </section>
       </main>
 

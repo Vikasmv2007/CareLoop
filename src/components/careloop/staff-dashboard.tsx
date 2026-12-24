@@ -14,7 +14,6 @@ import {
   ClipboardList,
   Bell,
   ShieldCheck,
-  ArrowRight,
   Stethoscope,
   HeartHandshake,
   MapPin,
@@ -22,7 +21,16 @@ import {
 } from "lucide-react";
 import { useCare } from "@/lib/careloop/store";
 import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
-import { PageHeading, Section, Go, Status, Avatar, Note } from "./shared";
+import {
+  PageHeading,
+  Section,
+  Go,
+  Status,
+  Avatar,
+  Note,
+  AttentionStrip,
+  type AttentionItem,
+} from "./shared";
 import careTeam from "@/assets/care-team.jpg";
 const weekly = [
   { day: "Mon", visits: 24, followups: 18 },
@@ -60,7 +68,10 @@ export function StaffDashboard() {
             { title: "teleconsult", desc: "teleSub", icon: Stethoscope },
             { title: "hospitals", desc: "nearbySub", icon: MapPin },
           ].map((item) => (
-            <div className="care-panel feature-card" key={item.title}>
+            <div
+              className="care-panel feature-card transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)]"
+              key={item.title}
+            >
               <span className="icon-tile">
                 <item.icon />
               </span>
@@ -88,6 +99,28 @@ export function StaffDashboard() {
   const editedCount = (state.brief === "edited" ? 1 : 0) + (state.aiApproval === "edited" ? 1 : 0);
   const rejectedCount =
     (state.brief === "rejected" ? 1 : 0) + (state.aiApproval === "rejected" ? 1 : 0);
+  const attentionItems: AttentionItem[] = [];
+  const openTasks = state.tasks.filter((task) => task.status === "open").length;
+  const missedVisits = state.appointments.filter((a) => a.status === "missed").length;
+  if (openTasks > 0) {
+    attentionItems.push({ count: openTasks, label: t("tasks"), tone: "amber", view: "tasks" });
+  }
+  if (missedVisits > 0) {
+    attentionItems.push({
+      count: missedVisits,
+      label: t("metricMissed"),
+      tone: "amber",
+      view: "appointments",
+    });
+  }
+  if (pendingDraftsCount > 0) {
+    attentionItems.push({
+      count: pendingDraftsCount,
+      label: t("pendingHuman"),
+      tone: "blue",
+      view: "approvals",
+    });
+  }
 
   const metrics = isAdmin
     ? [
@@ -125,6 +158,7 @@ export function StaffDashboard() {
         subtitle={t(isAdmin ? "adminSub" : isDoctor ? "doctorSub" : "pharmacistSub")}
         action={<Status>{isDoctor ? t("allopathyProfile") : t("hospital")}</Status>}
       />
+      <AttentionStrip items={attentionItems} />
       <div className="stats-grid stats-wide">
         {metrics.map((metric, i) => (
           <div className="stat-card" key={metric.label}>
@@ -156,6 +190,16 @@ export function StaffDashboard() {
           <div className="chart-container">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={weekly} margin={{ top: 10, right: 10, left: -22, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="visitsFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
+                  </linearGradient>
+                  <linearGradient id="followupsFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--info)" stopOpacity={0.24} />
+                    <stop offset="100%" stopColor="var(--info)" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid stroke="var(--border)" vertical={false} />
                 <XAxis
                   dataKey="day"
@@ -168,23 +212,45 @@ export function StaffDashboard() {
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Tooltip
+                  cursor={{ stroke: "var(--line-strong)", strokeDasharray: "3 3" }}
+                  contentStyle={{
+                    background: "var(--popover)",
+                    border: "1px solid var(--line-strong)",
+                    borderRadius: 8,
+                    boxShadow: "var(--shadow-card-hover)",
+                    color: "var(--popover-foreground)",
+                    fontSize: 12,
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                  labelStyle={{
+                    color: "var(--muted-foreground)",
+                    fontWeight: 600,
+                    marginBottom: 4,
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
                 <Area
                   type="monotone"
                   dataKey="visits"
                   name={t("visits")}
                   stroke="var(--primary)"
-                  fill="var(--secondary)"
+                  fill="url(#visitsFill)"
                   strokeWidth={2}
+                  isAnimationActive
+                  animationDuration={750}
+                  activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--background)" }}
                 />
                 <Area
                   type="monotone"
                   dataKey="followups"
                   name={t("followupsLegend")}
                   stroke="var(--info)"
-                  fill="var(--info-soft)"
+                  fill="url(#followupsFill)"
                   strokeWidth={2}
+                  isAnimationActive
+                  animationDuration={900}
+                  activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--background)" }}
                 />
               </AreaChart>
             </ResponsiveContainer>
