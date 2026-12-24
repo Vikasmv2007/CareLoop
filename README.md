@@ -10,7 +10,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Tests](https://img.shields.io/badge/Vitest-29%20Passing-6E9F18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
+[![Tests](https://img.shields.io/badge/Vitest-93%20Passing-6E9F18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
 
 [Features](#complete-75-feature-matrix-a1j5) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Security & AI Safety](#security-privacy--ai-safety) · [API & Testing](#testing--verification)
 
@@ -69,16 +69,30 @@ flowchart LR
 
 ```text
 careloop/
+├── docs/
+│   └── roadmap.md              # Prototype delivery checklist
+├── notebooks/
+│   └── careloop_missed_appointment_model.ipynb  # Colab training notebook
 ├── src/
-│   ├── components/careloop/    # Role workspaces (patient, doctor/pharmacist, admin, walk-in, shell)
-│   ├── components/ui/          # Accessible shadcn/ui primitives
-│   ├── lib/careloop/
-│   │   ├── data.ts             # Care state reducer, clinical & safety rules, FHIR/billing/attack helpers
-│   │   ├── translations.ts     # Localized English, Kannada & Hindi dictionaries
-│   │   ├── store.tsx           # Root CareProvider context shared across role switches
-│   │   └── data.test.ts        # 28 Vitest unit tests covering all safety & care rules
-│   └── routes/                 # TanStack Start routes (/, /workspace/$view, __root.tsx)
+│   ├── assets/                 # Locally bundled images
+│   ├── components/
+│   │   ├── careloop/
+│   │   │   ├── layout/         # App shell, login screen, workspace router, shared UI helpers
+│   │   │   ├── dashboards/     # Patient & staff overview dashboards
+│   │   │   ├── views/          # Role views (patient, clinical, admin, walk-in, research, evaluation)
+│   │   │   └── motion-ui/      # Hydration-safe motion primitives & controls
+│   │   └── ui/                 # Accessible shadcn/ui primitives
+│   ├── hooks/                  # Shared React hooks
+│   ├── lib/
+│   │   └── careloop/
+│   │       ├── core/           # Reducer & rules (data.ts), store, theme, downloads, EN/KN/HI i18n
+│   │       ├── services/       # API client, browser OCR, explainer, research, evaluation, ML models
+│   │       └── handlers/       # Server/dev middleware handlers (TTS, Vision OCR, web research)
+│   ├── routes/                 # TanStack Start routes (/, /workspace/$view, /privacy, /implementation-status)
+│   └── test/                   # Consolidated Vitest test suites (unit, routing, UI, follow-up verification)
 ├── public/
+│   ├── fonts/                  # Self-hosted Anek fonts (Latin, Kannada, Devanagari)
+│   ├── favicon.ico             # App favicon
 │   ├── manifest.webmanifest    # Installable PWA manifest
 │   └── sw.js                   # Lightweight offline shell service worker
 └── backend/
@@ -214,7 +228,7 @@ When deploying with `SPRING_PROFILES_ACTIVE=prod`, supply secrets exclusively vi
 ### Frontend Unit, Routing, Lint & Build Checks
 
 ```bash
-npm test          # Runs 29 Vitest tests (care rules, anti-injection, faithfulness, role routing)
+npm test          # Runs 93 Vitest tests across 5 suites in src/test/
 npm run lint      # Runs ESLint across all TypeScript/React modules
 npm run build     # Compiles the production Vite + TanStack Start bundle
 ```
@@ -233,8 +247,8 @@ mvn test          # Runs CareContinuityIntegrationTest & FeatureCompletenessAndS
 ## Contributing
 
 1. Fork the repository and create a feature branch (`git checkout -b feat/your-change`).
-2. Keep frontend domain state browser-safe in `src/lib/careloop/data.ts`, maintain strict `/workspace/$view` role allowlists, and update `src/lib/careloop/translations.ts` for any new UI copy.
-3. Add or update unit/integration tests (`src/lib/careloop/data.test.ts` and `backend/src/test/...`) before opening a pull request.
+2. Keep frontend domain state browser-safe in `src/lib/careloop/core/data.ts`, maintain strict `/workspace/$view` role allowlists, and update `src/lib/careloop/core/translations.ts` for any new UI copy.
+3. Add or update unit/integration tests (`src/test/` and `backend/src/test/...`) before opening a pull request.
 4. Run `npm run format`, `npm test`, `npm run lint`, and `npm run build` before committing.
 
 ---
@@ -242,4 +256,3 @@ mvn test          # Runs CareContinuityIntegrationTest & FeatureCompletenessAndS
 <div align="center">
   <sub>Built for safer, connected outpatient care · All demo identities and medical records are fictional.</sub>
 </div>
-"# Careloop_"
