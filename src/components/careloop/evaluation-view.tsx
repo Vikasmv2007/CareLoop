@@ -1,5 +1,14 @@
-import { useRef, useState, type ChangeEvent } from "react";
-import { CheckCircle2, Download, Play, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  CheckCircle2,
+  Download,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  XCircle,
+} from "lucide-react";
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -30,24 +39,90 @@ export function EvaluationView() {
   const [activeTab, setActiveTab] = useState<EvalTab>("overview");
   const [ragSearch, setRagSearch] = useState("");
   const [showRiskCases, setShowRiskCases] = useState(false);
+  const [runCount, setRunCount] = useState(1);
+  const [lastDurationMs, setLastDurationMs] = useState<number | null>(null);
+  const [isRerunning, setIsRerunning] = useState(false);
+  const [runError, setRunError] = useState("");
+  const [sheetRunCount, setSheetRunCount] = useState(1);
+  const [sheetDurationMs, setSheetDurationMs] = useState<number | null>(null);
+  const [isSheetRunning, setIsSheetRunning] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const rerunTimerRef = useRef<number | null>(null);
+  const sheetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+    return () => {
+      if (rerunTimerRef.current !== null) window.clearTimeout(rerunTimerRef.current);
+      if (sheetTimerRef.current !== null) window.clearTimeout(sheetTimerRef.current);
+    };
+  }, []);
 
   function rerun() {
-    const next = runLiveEvaluation();
-    setReport(next);
-    setSheetResult(next.assistantSheet);
-    dispatch({
-      type: "log",
-      message: `Executed live evaluation suite: ${next.summary.passedChecks}/${next.summary.totalChecks} checks passed (${next.summary.overallPassRatePercent}%)`,
-    });
+    setRunError("");
+    try {
+      const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const next = runLiveEvaluation();
+      const finishedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const elapsedMs = Math.max(1, Math.round(finishedAt - startedAt));
+      const nextRunNumber = runCount + 1;
+
+      setReport(next);
+      setSheetResult(next.assistantSheet);
+      setRunCount(nextRunNumber);
+      setLastDurationMs(elapsedMs);
+      setSheetRunCount((prev) => prev + 1);
+      setSheetDurationMs(elapsedMs);
+      setIsRerunning(true);
+      if (rerunTimerRef.current !== null) window.clearTimeout(rerunTimerRef.current);
+      rerunTimerRef.current = window.setTimeout(() => {
+        setIsRerunning(false);
+      }, 450);
+
+      dispatch({
+        type: "log",
+        message: `Executed live evaluation suite (Run #${nextRunNumber}): ${next.summary.passedChecks}/${next.summary.totalChecks} checks passed (${next.summary.overallPassRatePercent}%) in ${elapsedMs} ms`,
+      });
+      toast.success(
+        `Live suite re-run complete (Run #${nextRunNumber}): ${next.summary.passedChecks}/${next.summary.totalChecks} passed in ${elapsedMs} ms`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to execute live evaluation suite.";
+      setRunError(msg);
+      toast.error(msg);
+    }
   }
 
   function rerunSheet() {
-    const nextSheet = runAssistantTestSheet();
-    setSheetResult(nextSheet);
-    dispatch({
-      type: "log",
-      message: `Ran 30-question assistant sheet from Evaluation: ${nextSheet.correctAnswers} correct answers, ${nextSheet.correctRefusals} correct refusals, ${nextSheet.wrongAnswers} wrong answers`,
-    });
+    setRunError("");
+    try {
+      const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const nextSheet = runAssistantTestSheet();
+      const finishedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const elapsedMs = Math.max(1, Math.round(finishedAt - startedAt));
+      const nextRunNumber = sheetRunCount + 1;
+
+      setSheetResult(nextSheet);
+      setSheetRunCount(nextRunNumber);
+      setSheetDurationMs(elapsedMs);
+      setIsSheetRunning(true);
+      if (sheetTimerRef.current !== null) window.clearTimeout(sheetTimerRef.current);
+      sheetTimerRef.current = window.setTimeout(() => {
+        setIsSheetRunning(false);
+      }, 450);
+
+      dispatch({
+        type: "log",
+        message: `Ran 30-question assistant sheet from Evaluation (Run #${nextRunNumber}): ${nextSheet.correctAnswers} correct answers, ${nextSheet.correctRefusals} correct refusals, ${nextSheet.wrongAnswers} wrong answers (${elapsedMs} ms)`,
+      });
+      toast.success(
+        `30-question test complete (Run #${nextRunNumber}): ${nextSheet.correctAnswers} answered, ${nextSheet.correctRefusals} refused, ${nextSheet.wrongAnswers} wrong`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to run 30-question assistant test.";
+      setRunError(msg);
+      toast.error(msg);
+    }
   }
 
   function exportJson() {
@@ -153,13 +228,49 @@ export function EvaluationView() {
               <Download size={14} />
               Export JSON
             </Button>
-            <Button size="sm" onClick={rerun}>
-              <Play size={14} />
-              Re-run live suite
+            <Button size="sm" onClick={rerun} aria-busy={isRerunning}>
+              {isRerunning ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
+              {isRerunning ? "Running suite..." : "Re-run live suite"}
             </Button>
           </div>
         }
       />
+
+      {runError ? (
+        <div
+          role="alert"
+          className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+        >
+          <XCircle size={15} className="shrink-0" aria-hidden="true" />
+          <span>{runError}</span>
+        </div>
+      ) : (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs transition-colors tabular-nums ${
+            isRerunning
+              ? "border-primary/50 bg-primary/10 text-foreground"
+              : "border-border bg-card/60 text-muted-foreground"
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            {isRerunning ? (
+              <RefreshCw size={14} className="animate-spin text-primary shrink-0" />
+            ) : (
+              <CheckCircle2 size={14} className="text-success shrink-0" />
+            )}
+            <span>
+              <strong className="text-foreground">Run #{runCount}</strong> · {summary.passedChecks}/
+              {summary.totalChecks} checks passed ({summary.overallPassRatePercent}%)
+              {lastDurationMs !== null ? ` in ${lastDurationMs} ms` : ""}
+            </span>
+          </span>
+          {mounted && (
+            <span>Last run: {new Date(report.executedAt).toLocaleTimeString("en-IN")}</span>
+          )}
+        </div>
+      )}
 
       <div className="stats-grid stats-wide tabular-nums">
         <div className="stat-card">
@@ -229,6 +340,7 @@ export function EvaluationView() {
                 <div className="chart-container">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
+                      key={`eval-bar-chart-${runCount}`}
                       data={chartData}
                       margin={{ top: 10, right: 12, left: -20, bottom: 0 }}
                     >
@@ -282,9 +394,13 @@ export function EvaluationView() {
             <Section
               title="Assistant 30-Question Test Sheet"
               action={
-                <Button size="sm" variant="outline" onClick={rerunSheet}>
-                  <Play size={14} />
-                  Run 30-question test
+                <Button size="sm" variant="outline" onClick={rerunSheet} aria-busy={isSheetRunning}>
+                  {isSheetRunning ? (
+                    <RefreshCw size={14} className="animate-spin" />
+                  ) : (
+                    <Play size={14} />
+                  )}
+                  {isSheetRunning ? "Running..." : "Run 30-question test"}
                 </Button>
               }
             >
@@ -308,9 +424,14 @@ export function EvaluationView() {
                   <p>Total errors across all 30 questions</p>
                 </div>
               </div>
-              <p className="small-copy">
-                Full interactive 30-row sheet with retrieved document titles &amp; passages is also
-                available in the Patient Care Assistant.
+              <p className="small-copy tabular-nums">
+                Sheet run #{sheetRunCount}
+                {sheetDurationMs !== null ? ` · completed in ${sheetDurationMs} ms` : ""}
+                {mounted
+                  ? ` · ${new Date(sheetResult.executedAt).toLocaleTimeString("en-IN")}`
+                  : ""}
+                . Full interactive 30-row sheet with retrieved document titles &amp; passages is
+                also available in the Patient Care Assistant.
               </p>
             </Section>
           </div>
@@ -811,7 +932,8 @@ export function EvaluationView() {
         <div className="flex items-start gap-2">
           <ShieldCheck size={16} className="shrink-0 mt-0.5" />
           <span>
-            Evaluated live in-browser at {new Date(report.executedAt).toLocaleTimeString("en-IN")}.
+            Evaluated live in-browser
+            {mounted ? ` at ${new Date(report.executedAt).toLocaleTimeString("en-IN")}` : ""}.
             Metrics come strictly from executing CareLoop’s risk scorer, RAG retriever, prompt
             injection guard, faithfulness checker, billing auditor, translation dictionary counter,
             and reducer invariants.

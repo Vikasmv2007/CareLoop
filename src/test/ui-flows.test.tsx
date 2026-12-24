@@ -346,7 +346,12 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(
       screen.getByText(/Core Interface Translation Coverage \(EN \/ KN \/ HI\)/i),
     ).toBeInTheDocument();
+    expect(screen.getByText("Run #1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Re-run live suite/i }));
+    expect(screen.getByText("Run #2")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/checks passed .* in \d+ ms/i);
     fireEvent.click(screen.getByRole("button", { name: /Run 30-question test/i }));
+    expect(screen.getByText(/Sheet run #3/i)).toBeInTheDocument();
     expect(screen.getByText("16")).toBeInTheDocument();
     expect(screen.getByText("14")).toBeInTheDocument();
 
