@@ -952,17 +952,17 @@ describe("CareLoop UI end-to-end audit flows", () => {
       await screen.findByText(/Structured briefs anchored to the patient's own words/i),
     ).toBeInTheDocument();
 
-    // Footer dark-mode SquishSwitch toggles .dark class on documentElement and persists to localStorage
+    // Footer dark-mode SquishSwitch starts dark (default), toggles light/dark on documentElement, and persists to localStorage
     const footer = screen.getByRole("contentinfo");
     const darkSwitch = within(footer).getByRole("switch", { name: /Dark mode/i });
-    expect(darkSwitch).toHaveAttribute("aria-checked", "false");
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    fireEvent.click(darkSwitch);
     expect(darkSwitch).toHaveAttribute("aria-checked", "true");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(window.localStorage.getItem("careloop_theme")).toBe("dark");
     fireEvent.click(darkSwitch);
+    expect(darkSwitch).toHaveAttribute("aria-checked", "false");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(window.localStorage.getItem("careloop_theme")).toBe("light");
+    fireEvent.click(darkSwitch);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("Priority 1 & 2: Doctor prescription blocks Amoxicillin on Penicillin allergy with accessible warning, and Doctor brief validates non-empty content with focus", async () => {

@@ -68,7 +68,10 @@ export function StaffDashboard() {
             { title: "teleconsult", desc: "teleSub", icon: Stethoscope },
             { title: "hospitals", desc: "nearbySub", icon: MapPin },
           ].map((item) => (
-            <div className="care-panel feature-card" key={item.title}>
+            <div
+              className="care-panel feature-card transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)]"
+              key={item.title}
+            >
               <span className="icon-tile">
                 <item.icon />
               </span>
@@ -210,18 +213,23 @@ export function StaffDashboard() {
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ stroke: "var(--border)", strokeDasharray: "4 4" }}
+                  cursor={{ stroke: "var(--line-strong)", strokeDasharray: "3 3" }}
                   contentStyle={{
-                    background: "var(--card)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 10,
-                    boxShadow: "0 12px 28px -20px var(--ink-soft)",
-                    color: "var(--foreground)",
+                    background: "var(--popover)",
+                    border: "1px solid var(--line-strong)",
+                    borderRadius: 8,
+                    boxShadow: "var(--shadow-card-hover)",
+                    color: "var(--popover-foreground)",
                     fontSize: 12,
+                    fontVariantNumeric: "tabular-nums",
                   }}
-                  labelStyle={{ color: "var(--muted-foreground)", fontWeight: 600 }}
+                  labelStyle={{
+                    color: "var(--muted-foreground)",
+                    fontWeight: 600,
+                    marginBottom: 4,
+                  }}
                 />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
                 <Area
                   type="monotone"
                   dataKey="visits"
@@ -229,7 +237,9 @@ export function StaffDashboard() {
                   stroke="var(--primary)"
                   fill="url(#visitsFill)"
                   strokeWidth={2}
-                  activeDot={{ r: 5, strokeWidth: 2 }}
+                  isAnimationActive
+                  animationDuration={750}
+                  activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--background)" }}
                 />
                 <Area
                   type="monotone"
@@ -238,7 +248,9 @@ export function StaffDashboard() {
                   stroke="var(--info)"
                   fill="url(#followupsFill)"
                   strokeWidth={2}
-                  activeDot={{ r: 5, strokeWidth: 2 }}
+                  isAnimationActive
+                  animationDuration={900}
+                  activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--background)" }}
                 />
               </AreaChart>
             </ResponsiveContainer>

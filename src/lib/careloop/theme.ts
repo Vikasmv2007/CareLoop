@@ -27,31 +27,31 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: "system",
-  resolvedTheme: "light",
-  isDark: false,
+  theme: "dark",
+  resolvedTheme: "dark",
+  isDark: true,
   setTheme: () => undefined,
   toggleTheme: () => undefined,
 });
 
 function prefersDark(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
   try {
     return window.matchMedia(SYSTEM_DARK_QUERY).matches;
   } catch {
-    return false;
+    return true;
   }
 }
 
 function readStoredTheme(): ThemeMode {
-  if (typeof window === "undefined") return "system";
+  if (typeof window === "undefined") return "dark";
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === "dark" || saved === "light" || saved === "system") return saved;
   } catch {
     // Ignore storage access errors in restricted environments
   }
-  return "system";
+  return "dark";
 }
 
 function applyThemeClass(resolved: ResolvedTheme) {
@@ -61,13 +61,13 @@ function applyThemeClass(resolved: ResolvedTheme) {
 
 /**
  * Inline script for the document head: applies the stored theme before first paint,
- * so a dark-mode visitor never sees a light flash while the app loads.
+ * defaulting to obsidian dark mode unless the visitor explicitly chose light mode.
  */
 export const THEME_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem(${JSON.stringify(
   THEME_STORAGE_KEY,
-)});var d=m==="dark"||(m!=="light"&&!!(window.matchMedia&&window.matchMedia(${JSON.stringify(
+)});var d=m==="light"?false:m==="system"?!!(window.matchMedia&&window.matchMedia(${JSON.stringify(
   SYSTEM_DARK_QUERY,
-)}).matches));document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
+)}).matches):true;document.documentElement.classList.toggle("dark",d);}catch(e){document.documentElement.classList.add("dark");}})();`;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(() => readStoredTheme());

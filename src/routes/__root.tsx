@@ -13,7 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { CareProvider } from "@/lib/careloop/store";
-import { ThemeProvider } from "@/lib/careloop/theme";
+import { ThemeProvider, THEME_BOOT_SCRIPT } from "@/lib/careloop/theme";
 import { CareShell } from "@/components/careloop/shell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -104,7 +104,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "theme-color", content: "#0f766e" },
+      { name: "theme-color", content: "#0d1214" },
     ],
     links: [
       {
@@ -154,8 +154,9 @@ const HOSPITAL_JSON_LD = {
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <HeadContent />
         <script type="application/ld+json">{JSON.stringify(HOSPITAL_JSON_LD)}</script>
       </head>

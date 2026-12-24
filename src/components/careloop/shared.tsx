@@ -176,12 +176,7 @@ export function Status({
   children: ReactNode;
   tone?: "green" | "amber" | "red" | "neutral" | "blue";
 }) {
-  return (
-    <span className={`status status-${tone}`}>
-      <span />
-      {children}
-    </span>
-  );
+  return <span className={`status status-${tone}`}>{children}</span>;
 }
 export function Trust({ source, reviewed = false }: { source: string; reviewed?: boolean }) {
   const { t, language } = useCare();

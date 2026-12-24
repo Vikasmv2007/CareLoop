@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   RotateCcw,
   CalendarDays,
@@ -20,13 +22,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
 import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
-import careTeam from "@/assets/care-team.jpg";
 import { Go, Section, Status, Avatar, Empty, AttentionStrip, type AttentionItem } from "./shared";
 import { StaffDashboard } from "./staff-dashboard";
+import { ScrollReveal } from "./motion-ui";
+
 export function Dashboard() {
   const { state } = useCare();
   return state.role === "patient" ? <PatientDashboard /> : <StaffDashboard />;
 }
+
 function PatientDashboard() {
   const { state, dispatch, t, language } = useCare();
   const appointment = state.appointments.find(
@@ -47,108 +51,76 @@ function PatientDashboard() {
     });
   }
   if (missedDoses > 0) {
-    attentionItems.push({ count: missedDoses, label: t("missed"), tone: "amber", view: "medicines" });
+    attentionItems.push({
+      count: missedDoses,
+      label: t("missed"),
+      tone: "amber",
+      view: "medicines",
+    });
   }
+
   return (
-    <div className="patient-dashboard">
-      <div className="dashboard-heading">
-        <div>
-          <span className="date-line">
-            <CalendarDays size={14} />
-            {formatRelativeDisplayDate(0, "full", language)}
-          </span>
-          <h1>{state.patient.name === "Ananya Sharma" ? t("welcome") : state.patient.name}</h1>
-          <p>{t("welcomeSub")}</p>
-        </div>
-        <Button asChild className="book-button">
-          <GoButton view="appointments">
-            <CalendarDays />
-            {t("book")}
-          </GoButton>
-        </Button>
-      </div>
-      <AttentionStrip items={attentionItems} />
-      <section className="welcome-band">
-        <div>
-          <span className="eyebrow">
-            <span className="live-dot" />
-            {t("hospital")}
-          </span>
-          <h2>{t("tagline")}</h2>
-          <p>{t("journeySub")}</p>
-          <Go view="profile">{t("viewDetails")}</Go>
-          <div className="welcome-trust">
-            <ShieldCheck size={14} />
-            {t("privacyNote")}
+    <div className="patient-dashboard space-y-6">
+      {/* Zone 1: Calm heading, inline attention summary, and hairline 4-KPI strip */}
+      <div>
+        <div className="dashboard-heading">
+          <div>
+            <span className="date-line tabular-nums">
+              <CalendarDays size={13} aria-hidden="true" />
+              {formatRelativeDisplayDate(0, "full", language)}
+              <span aria-hidden="true">·</span>
+              <span>{t("hospital")}</span>
+            </span>
+            <h1 className="mt-1">
+              {state.patient.name === "Ananya Sharma" ? t("welcome") : state.patient.name}
+            </h1>
+            <p>{t("welcomeSub")}</p>
           </div>
+          <Button asChild className="book-button">
+            <GoButton view="appointments">
+              <CalendarDays size={15} aria-hidden="true" />
+              {t("book")}
+            </GoButton>
+          </Button>
         </div>
-        <img
-          src={careTeam}
-          alt="An Indian doctor talking with a patient"
-          width={1024}
-          height={768}
-        />
-      </section>
-      <div className="stats-grid">
-        <Stat
-          icon={CalendarDays}
-          title={t("nextAppointment")}
-          value={appointment ? formatDate(appointment.date) : "—"}
-          caption={
-            appointment ? `${appointment.slot} · ${doctor?.department}` : t("noAppointments")
-          }
-          tone="teal"
-        />
-        <Stat
-          icon={Pill}
-          title={t("morningMeds")}
-          value={`${taken} / ${morning.length}`}
-          caption={t("medicineNote")}
-          tone="peach"
-        />
-        <Stat
-          icon={HeartHandshake}
-          title={t("followupStatus")}
-          value={t("onTrack")}
-          caption={t("followupNote")}
-          tone="lavender"
-        />
-        <Stat
-          icon={FileHeart}
-          title={t("healthProfile")}
-          value={t("updated")}
-          caption={t("profileNote")}
-          tone="sky"
-        />
+
+        <AttentionStrip items={attentionItems} />
+
+        <div className="stats-grid">
+          <Stat
+            icon={CalendarDays}
+            title={t("nextAppointment")}
+            value={appointment ? formatDate(appointment.date) : "—"}
+            caption={
+              appointment ? `${appointment.slot} · ${doctor?.department}` : t("noAppointments")
+            }
+            tone="teal"
+          />
+          <Stat
+            icon={Pill}
+            title={t("morningMeds")}
+            value={`${taken} / ${morning.length}`}
+            caption={t("medicineNote")}
+            tone="peach"
+          />
+          <Stat
+            icon={HeartHandshake}
+            title={t("followupStatus")}
+            value={t("onTrack")}
+            caption={t("followupNote")}
+            tone="lavender"
+          />
+          <Stat
+            icon={FileHeart}
+            title={t("healthProfile")}
+            value={t("updated")}
+            caption={t("profileNote")}
+            tone="sky"
+          />
+        </div>
       </div>
-      <div className="two-columns">
-        <Section
-          title={t("rxExplainerTitle")}
-          action={<Status tone="blue">{t("rxExplainerBadge")}</Status>}
-        >
-          <p className="muted-copy mb-4">{t("rxExplainerSub")}</p>
-          <Button asChild>
-            <GoButton view="prescriptions">
-              <Volume2 size={15} aria-hidden="true" />
-              {t("rxExplainerTitle")}
-              <ArrowRight size={15} aria-hidden="true" />
-            </GoButton>
-          </Button>
-        </Section>
-        <Section
-          title={t("research")}
-          action={<Status tone="blue">{t("researchAllowlistBadge")}</Status>}
-        >
-          <p className="muted-copy mb-4">{t("researchSub")}</p>
-          <Button variant="outline" asChild>
-            <GoButton view="research">
-              <Globe2 size={15} aria-hidden="true" />
-              {t("research")}
-              <ArrowRight size={15} aria-hidden="true" />
-            </GoButton>
-          </Button>
-        </Section>
-      </div>
+
+      {/* Zone 2: Core 2-column clinical work area */}
       <div className="dashboard-columns">
         <Section
           title={t("upcoming")}
@@ -161,28 +133,31 @@ function PatientDashboard() {
                 <Avatar large initials={doctor?.initials ?? "MK"} />
                 <div>
                   <h3>{doctor?.name}</h3>
-                  <p>{doctor?.department}</p>
-                  <span className="doctor-system">{doctor?.system}</span>
+                  <p>
+                    {doctor?.department}
+                    <span aria-hidden="true"> · </span>
+                    {doctor?.system}
+                  </p>
                 </div>
                 <Status>{t("confirmed")}</Status>
               </div>
               <div className="appointment-info">
                 <div>
-                  <CalendarDays />
+                  <CalendarDays aria-hidden="true" />
                   <span>
                     <small>{t("date")}</small>
-                    <strong>{formatDate(appointment.date)}</strong>
+                    <strong className="tabular-nums">{formatDate(appointment.date)}</strong>
                   </span>
                 </div>
                 <div>
-                  <Clock />
+                  <Clock aria-hidden="true" />
                   <span>
                     <small>{t("time")}</small>
-                    <strong>{appointment.slot}</strong>
+                    <strong className="tabular-nums">{appointment.slot}</strong>
                   </span>
                 </div>
                 <div>
-                  <MapPin />
+                  <MapPin aria-hidden="true" />
                   <span>
                     <small>{t("hospital")}</small>
                     <strong>{t("room")}</strong>
@@ -190,19 +165,19 @@ function PatientDashboard() {
                 </div>
               </div>
               <div className="appointment-prep">
-                <FileHeart size={17} />
+                <FileHeart size={16} aria-hidden="true" />
                 <span>{t("appointmentPrepare")}</span>
               </div>
               <div className="checkin-row">
                 <div>
                   <span className="qr-icon">
-                    <ScanLine size={30} />
+                    <ScanLine size={24} aria-hidden="true" />
                   </span>
                   <p>{t("checkinHint")}</p>
                 </div>
-                <Button variant="outline" asChild>
+                <Button variant="outline" size="sm" asChild>
                   <GoButton view="intake">
-                    <ScanLine />
+                    <ScanLine size={14} aria-hidden="true" />
                     {t("checkin")}
                   </GoButton>
                 </Button>
@@ -212,20 +187,20 @@ function PatientDashboard() {
             <Empty text={t("noAppointments")} />
           )}
         </Section>
+
         <Section
           title={t("todayMedicines")}
           action={<Go view="medicines">{t("seeSchedule")}</Go>}
           className="medicine-panel"
         >
           <div className="medicine-time">
-            <span className="sun-icon">☀</span>
-            {t("morning")}
+            <span>{t("morning")}</span>
             <span>{t("afterBreakfast")}</span>
           </div>
           {morning.slice(0, 3).map((m) => (
             <div className="dose-row" key={m.id}>
               <span className={`medicine-icon ${m.status === "taken" ? "medicine-done" : ""}`}>
-                <Pill size={18} />
+                <Pill size={16} aria-hidden="true" />
               </span>
               <div>
                 <strong>
@@ -244,7 +219,7 @@ function PatientDashboard() {
                 >
                   {m.status === "taken" ? (
                     <>
-                      <Check />
+                      <Check size={14} aria-hidden="true" />
                       {t("taken")}
                     </>
                   ) : (
@@ -258,7 +233,7 @@ function PatientDashboard() {
                     aria-label={`${t("undo")} ${m.name}`}
                     onClick={() => dispatch({ type: "dose", id: m.id, status: "pending" })}
                   >
-                    <RotateCcw size={14} />
+                    <RotateCcw size={13} aria-hidden="true" />
                     {t("undo")}
                   </Button>
                 )}
@@ -274,96 +249,143 @@ function PatientDashboard() {
           </Go>
         </Section>
       </div>
-      <Section
-        title={t("journey")}
-        action={<span className="journey-subtitle">{t("journeySub")}</span>}
-        className="journey-panel"
-      >
-        <div className="care-timeline">
-          {[
-            {
-              icon: CalendarDays,
-              title: "visit",
-              sub: "completed",
-              date: formatRelativeDisplayDate(-7, "short", language),
-            },
-            {
-              icon: FileHeart,
-              title: "prescription",
-              sub: "completed",
-              date: formatRelativeDisplayDate(-7, "short", language),
-            },
-            { icon: Pill, title: "dailyCare", sub: "active", date: t("todayMedicines") },
-            {
-              icon: HeartHandshake,
-              title: "followupVisit",
-              sub: "scheduled",
-              date: formatRelativeDisplayDate(7, "short", language),
-            },
-          ].map((step, i) => (
-            <div
-              className={`timeline-step ${i === 2 ? "current-step" : ""} ${i < 2 ? "complete-step" : ""}`}
-              key={step.title}
-            >
-              <span className="timeline-marker">{i < 2 ? <CircleCheck /> : <step.icon />}</span>
-              <div className="timeline-body">
-                <strong>{t(step.title as "visit")}</strong>
-                <span>{step.date}</span>
-                <small>{t(step.sub as "active")}</small>
+
+      {/* Zone 3: Care Timeline + Quiet Quick Tools Grid */}
+      <ScrollReveal className="space-y-5">
+        <Section
+          title={t("journey")}
+          action={<span className="journey-subtitle">{t("journeySub")}</span>}
+          className="journey-panel"
+        >
+          <div className="care-timeline">
+            {[
+              {
+                icon: CalendarDays,
+                title: "visit",
+                sub: "completed",
+                date: formatRelativeDisplayDate(-7, "short", language),
+              },
+              {
+                icon: FileHeart,
+                title: "prescription",
+                sub: "completed",
+                date: formatRelativeDisplayDate(-7, "short", language),
+              },
+              { icon: Pill, title: "dailyCare", sub: "active", date: t("todayMedicines") },
+              {
+                icon: HeartHandshake,
+                title: "followupVisit",
+                sub: "scheduled",
+                date: formatRelativeDisplayDate(7, "short", language),
+              },
+            ].map((step, i) => (
+              <div
+                className={`timeline-step ${i === 2 ? "current-step" : ""} ${i < 2 ? "complete-step" : ""}`}
+                key={step.title}
+              >
+                <span className="timeline-marker">
+                  {i < 2 ? <CircleCheck aria-hidden="true" /> : <step.icon aria-hidden="true" />}
+                </span>
+                <div className="timeline-body">
+                  <strong>{t(step.title as "visit")}</strong>
+                  <span className="tabular-nums">{step.date}</span>
+                  <small>{t(step.sub as "active")}</small>
+                </div>
               </div>
+            ))}
+          </div>
+        </Section>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          <Link
+            to="/workspace/$view"
+            params={{ view: "prescriptions" }}
+            className="group rounded-xl border border-border bg-card p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] flex flex-col justify-between gap-3"
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-primary">
+                <Volume2 size={16} aria-hidden="true" />
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {t("rxExplainerBadge")}
+                </span>
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">{t("rxExplainerTitle")}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
+                {t("rxExplainerSub")}
+              </p>
             </div>
-          ))}
-        </div>
-      </Section>
-      <div className="bottom-grid">
-        <section className="tip-panel">
-          <div className="section-kicker">
-            <Footprints size={18} />
-            {t("healthTip")}
-          </div>
-          <h3>{t("tipTitle")}</h3>
-          <p>{t("tipBody")}</p>
-          <div className="template-source">
-            <ShieldCheck size={13} />
-            {t("approvedTemplate")}
-          </div>
-        </section>
-        <section className="team-panel">
-          <div className="section-kicker">
-            <HeartHandshake size={18} />
-            {t("meetTeam")}
-          </div>
-          <div className="team-doctor">
-            <Avatar />
-            <div>
-              <strong>{t("doctorName")}</strong>
-              <span>{t("primaryDoctor")}</span>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:translate-x-0.5 transition-transform">
+              {t("viewDetails")}
+              <ArrowRight size={13} aria-hidden="true" />
+            </span>
+          </Link>
+
+          <Link
+            to="/workspace/$view"
+            params={{ view: "research" }}
+            className="group rounded-xl border border-border bg-card p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] flex flex-col justify-between gap-3"
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-primary">
+                <Globe2 size={16} aria-hidden="true" />
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {t("researchAllowlistBadge")}
+                </span>
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">{t("research")}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
+                {t("researchSub")}
+              </p>
             </div>
-          </div>
-          <p>{t("helpBody")}</p>
-          <Go view="assistant">{t("messageTeam")}</Go>
-        </section>
-        <section className="assistant-panel">
-          <div className="section-kicker">
-            <SparkleIcon />
-            {t("careAssistant")}
-          </div>
-          <h3>{t("assistantReady")}</h3>
-          <p>{t("questionsExample")}</p>
-          <Button variant="outline" asChild>
-            <GoButton view="assistant">
-              <MessageCircle />
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:translate-x-0.5 transition-transform">
+              {t("viewDetails")}
+              <ArrowRight size={13} aria-hidden="true" />
+            </span>
+          </Link>
+
+          <Link
+            to="/workspace/$view"
+            params={{ view: "assistant" }}
+            className="group rounded-xl border border-border bg-card p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] flex flex-col justify-between gap-3"
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-primary">
+                <Activity size={16} aria-hidden="true" />
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {t("careAssistant")}
+                </span>
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">{t("assistantReady")}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
+                {t("questionsExample")}
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:translate-x-0.5 transition-transform">
+              <MessageCircle size={13} aria-hidden="true" />
               {t("askAssistant")}
-              <ArrowRight />
-            </GoButton>
-          </Button>
-        </section>
-      </div>
+            </span>
+          </Link>
+
+          <div className="rounded-xl border border-border bg-card p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-primary text-[11px] font-medium">
+                <Footprints size={15} aria-hidden="true" />
+                {t("healthTip")}
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">{t("tipTitle")}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("tipBody")}</p>
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <ShieldCheck size={12} aria-hidden="true" />
+              <span>{t("approvedTemplate")}</span>
+            </div>
+          </div>
+        </div>
+      </ScrollReveal>
     </div>
   );
 }
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+
 function GoButton({
   view,
   children,
@@ -379,9 +401,7 @@ function GoButton({
     </Link>
   );
 }
-function SparkleIcon() {
-  return <Activity size={18} />;
-}
+
 function AdherenceRing({ taken, total }: { taken: number; total: number }) {
   const { t } = useCare();
   const safeTotal = Math.max(total, 1);
@@ -405,7 +425,7 @@ function AdherenceRing({ taken, total }: { taken: number; total: number }) {
           strokeDasharray={circumference}
           strokeDashoffset={circumference * (1 - Math.min(taken, safeTotal) / safeTotal)}
         />
-        <text className="adherence-label" x="42" y="46" textAnchor="middle">
+        <text className="adherence-label tabular-nums" x="42" y="46" textAnchor="middle">
           {percent}%
         </text>
       </svg>
@@ -418,6 +438,7 @@ function AdherenceRing({ taken, total }: { taken: number; total: number }) {
     </div>
   );
 }
+
 function Stat({
   icon: Icon,
   title,
@@ -435,7 +456,7 @@ function Stat({
     <div className="stat-card">
       <div className="stat-top">
         <span className={`stat-icon tone-${tone}`}>
-          <Icon size={19} />
+          <Icon size={15} aria-hidden="true" />
         </span>
         <span>{title}</span>
       </div>
@@ -444,6 +465,7 @@ function Stat({
     </div>
   );
 }
+
 export function formatDate(date: string) {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", {
     day: "numeric",

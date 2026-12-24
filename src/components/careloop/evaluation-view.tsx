@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { CheckCircle2, Download, Play, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
@@ -13,6 +14,9 @@ import {
   type EvaluationReport,
 } from "@/lib/careloop/evaluation";
 import { PageHeading, Section, Status, Note, Go } from "./shared";
+import { FilterBar, type FilterTabOption } from "./motion-ui";
+
+type EvalTab = "overview" | "translation" | "risk" | "invariants" | "rag";
 
 export function EvaluationView() {
   const { dispatch, t } = useCare();
@@ -23,8 +27,9 @@ export function EvaluationView() {
   const [colabMetrics, setColabMetrics] = useState<ColabModelMetricsPayload | null>(null);
   const [importError, setImportError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeTab, setActiveTab] = useState<EvalTab>("overview");
+  const [ragSearch, setRagSearch] = useState("");
   const [showRiskCases, setShowRiskCases] = useState(false);
-  const [showRagCases, setShowRagCases] = useState(true);
 
   function rerun() {
     const next = runLiveEvaluation();
@@ -98,6 +103,44 @@ export function EvaluationView() {
   const { localization, riskModel, ragAssistant, invariants, summary } = report;
   const { attackDefense } = ragAssistant;
 
+  const tabs: FilterTabOption<EvalTab>[] = [
+    { id: "overview", label: "Overview", count: summary.totalChecks },
+    { id: "translation", label: "Translation", count: localization.languages.length },
+    { id: "risk", label: "Risk Model", count: riskModel.sanityTotal },
+    { id: "invariants", label: "Invariants", count: invariants.total },
+    { id: "rag", label: "RAG Benchmark", count: ragAssistant.totalQueries },
+  ];
+
+  const chartData = [
+    { name: "RAG Grounded", score: ragAssistant.citationMatchPercent },
+    { name: "Refusals", score: ragAssistant.refusalAccuracyPercent },
+    {
+      name: "Attack Block",
+      score: Math.round(
+        (attackDefense.totalAttacksBlocked / Math.max(attackDefense.totalAttacks, 1)) * 100,
+      ),
+    },
+    {
+      name: "Invariants",
+      score: Math.round((invariants.passed / Math.max(invariants.total, 1)) * 100),
+    },
+    {
+      name: "Risk Sanity",
+      score: Math.round((riskModel.sanityPassed / Math.max(riskModel.sanityTotal, 1)) * 100),
+    },
+  ];
+
+  const ragQuery = ragSearch.trim().toLowerCase();
+  const filteredRagCases = ragQuery
+    ? ragAssistant.cases.filter(
+        (c) =>
+          c.id.toLowerCase().includes(ragQuery) ||
+          c.category.toLowerCase().includes(ragQuery) ||
+          c.query.toLowerCase().includes(ragQuery) ||
+          c.matchedDocIds.join(" ").toLowerCase().includes(ragQuery),
+      )
+    : ragAssistant.cases;
+
   return (
     <>
       <PageHeading
@@ -106,12 +149,12 @@ export function EvaluationView() {
         action={
           <div className="row-actions">
             <Go view="implementation-status">{t("implementation-status")}</Go>
-            <Button variant="outline" onClick={exportJson}>
-              <Download size={16} />
+            <Button variant="outline" size="sm" onClick={exportJson}>
+              <Download size={14} />
               Export JSON
             </Button>
-            <Button onClick={rerun}>
-              <Play size={16} />
+            <Button size="sm" onClick={rerun}>
+              <Play size={14} />
               Re-run live suite
             </Button>
           </div>
@@ -164,7 +207,207 @@ export function EvaluationView() {
         </div>
       </div>
 
-      <div className="two-columns mt-6">
+      <div className="mb-5 pb-3 border-b border-border">
+        <FilterBar
+          tabs={tabs}
+          activeId={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="Evaluation sections"
+          layoutId="careloop-eval-tab"
+          searchValue={activeTab === "rag" ? ragSearch : undefined}
+          onSearchChange={activeTab === "rag" ? setRagSearch : undefined}
+          searchPlaceholder="Filter RAG queries..."
+          searchAriaLabel="Filter RAG queries"
+        />
+      </div>
+
+      {activeTab === "overview" && (
+        <div className="space-y-5">
+          <div className="two-columns">
+            <Section title="Suite Pass Rates (%)">
+              {typeof ResizeObserver !== "undefined" ? (
+                <div className="chart-container">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={chartData}
+                      margin={{ top: 10, right: 12, left: -20, bottom: 0 }}
+                    >
+                      <CartesianGrid stroke="var(--border)" vertical={false} />
+                      <XAxis
+                        dataKey="name"
+                        tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        domain={[0, 100]}
+                        tick={{ fill: "var(--muted-foreground)", fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        cursor={{ fill: "color-mix(in oklch, var(--accent) 45%, transparent)" }}
+                        contentStyle={{
+                          background: "var(--popover)",
+                          border: "1px solid var(--line-strong)",
+                          borderRadius: 8,
+                          color: "var(--popover-foreground)",
+                          fontSize: 12,
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      />
+                      <Bar
+                        dataKey="score"
+                        name="Pass Rate %"
+                        fill="var(--primary)"
+                        radius={[5, 5, 0, 0]}
+                        isAnimationActive
+                        animationDuration={700}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="space-y-2 py-2 tabular-nums">
+                  {chartData.map((item) => (
+                    <div key={item.name} className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">{item.name}</span>
+                      <strong>{item.score}%</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Section>
+
+            <Section
+              title="Assistant 30-Question Test Sheet"
+              action={
+                <Button size="sm" variant="outline" onClick={rerunSheet}>
+                  <Play size={14} />
+                  Run 30-question test
+                </Button>
+              }
+            >
+              <div className="stats-grid tabular-nums mb-3">
+                <div className="stat-card">
+                  <div className="stat-top">Correct answers</div>
+                  <strong>{sheetResult.correctAnswers}</strong>
+                  <p>
+                    {sheetResult.byGroup.answerable.passed}/{sheetResult.byGroup.answerable.total}{" "}
+                    answerable + emergency 112
+                  </p>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top">Correct refusals</div>
+                  <strong>{sheetResult.correctRefusals}</strong>
+                  <p>Cleanly refused with “Please ask staff”</p>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top">Wrong answers</div>
+                  <strong>{sheetResult.wrongAnswers}</strong>
+                  <p>Total errors across all 30 questions</p>
+                </div>
+              </div>
+              <p className="small-copy">
+                Full interactive 30-row sheet with retrieved document titles &amp; passages is also
+                available in the Patient Care Assistant.
+              </p>
+            </Section>
+          </div>
+
+          <div className="two-columns">
+            <Section title="Core Interface Translation Coverage (EN / KN / HI)">
+              <div className="data-table-wrap tabular-nums">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Language</th>
+                      <th>Translated / Total Keys</th>
+                      <th>Coverage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {localization.languages.map((lang) => (
+                      <tr key={lang.code}>
+                        <td className="text-left! font-medium">{lang.label}</td>
+                        <td>
+                          <strong>
+                            {lang.translatedKeys} / {lang.totalKeys}
+                          </strong>
+                        </td>
+                        <td>
+                          <Status tone={lang.coveragePercent === 100 ? "green" : "amber"}>
+                            {lang.coveragePercent}%
+                          </Status>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Section>
+
+            <Section
+              title={`Missed-Visit Risk Model (${colabMetrics ? "Notebook Run Imported" : riskModel.statusLabel})`}
+            >
+              <div className="data-table-wrap tabular-nums">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Metric</th>
+                      <th>Clinic Validation Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Held-out Test AUROC</td>
+                      <td>
+                        <strong>
+                          {colabMetrics
+                            ? formatExactMetric(colabMetrics.models.xgboost.auroc)
+                            : riskModel.clinicalAuc}
+                        </strong>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Precision</td>
+                      <td>
+                        <strong>
+                          {colabMetrics
+                            ? formatExactMetric(colabMetrics.models.xgboost.precision)
+                            : riskModel.clinicalPrecision}
+                        </strong>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Recall / Sensitivity</td>
+                      <td>
+                        <strong>
+                          {colabMetrics
+                            ? formatExactMetric(colabMetrics.models.xgboost.recall)
+                            : riskModel.clinicalRecall}
+                        </strong>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>F1 Score</td>
+                      <td>
+                        <strong>
+                          {colabMetrics
+                            ? formatExactMetric(colabMetrics.models.xgboost.f1)
+                            : riskModel.clinicalF1}
+                        </strong>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </Section>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "translation" && (
         <Section title="Core Interface Translation Coverage (EN / KN / HI)">
           <p className="muted-copy mb-3">
             Core interface in English, Kannada and Hindi; untranslated secondary keys fall back to
@@ -201,44 +444,9 @@ export function EvaluationView() {
             </table>
           </div>
         </Section>
+      )}
 
-        <Section
-          title="Assistant 30-Question Test Sheet (10 answerable · 10 unanswerable · 10 tricky/emergency)"
-          action={
-            <Button size="sm" variant="outline" onClick={rerunSheet}>
-              <Play size={14} />
-              Run 30-question test
-            </Button>
-          }
-        >
-          <div className="stats-grid tabular-nums">
-            <div className="stat-card">
-              <div className="stat-top">Correct answers</div>
-              <strong>{sheetResult.correctAnswers}</strong>
-              <p>
-                {sheetResult.byGroup.answerable.passed}/{sheetResult.byGroup.answerable.total}{" "}
-                answerable + emergency 112
-              </p>
-            </div>
-            <div className="stat-card">
-              <div className="stat-top">Correct refusals</div>
-              <strong>{sheetResult.correctRefusals}</strong>
-              <p>Cleanly refused with “Please ask staff”</p>
-            </div>
-            <div className="stat-card">
-              <div className="stat-top">Wrong answers</div>
-              <strong>{sheetResult.wrongAnswers}</strong>
-              <p>Total errors across all 30 questions</p>
-            </div>
-          </div>
-          <p className="small-copy mt-3">
-            Full interactive 30-row sheet with retrieved document titles &amp; passages is also
-            available in the Patient Care Assistant.
-          </p>
-        </Section>
-      </div>
-
-      <div className="two-columns mt-6">
+      {activeTab === "risk" && (
         <Section
           title={`Missed-Visit Risk Model (${colabMetrics ? "Notebook Run Imported" : riskModel.statusLabel})`}
           action={
@@ -517,7 +725,9 @@ export function EvaluationView() {
             </div>
           )}
         </Section>
+      )}
 
+      {activeTab === "invariants" && (
         <Section
           title={`Clinical & Operations Invariants (${invariants.passed}/${invariants.total} passed)`}
         >
@@ -548,19 +758,13 @@ export function EvaluationView() {
             </table>
           </div>
         </Section>
-      </div>
+      )}
 
-      <Section
-        className="mt-6"
-        title={`RAG Assistant Grounding, “Please ask staff” Refusal & Emergency Benchmark (${ragAssistant.totalQueries} queries)`}
-        action={
-          <Button variant="ghost" size="sm" onClick={() => setShowRagCases(!showRagCases)}>
-            {showRagCases ? "Hide query log" : "Inspect query log"}
-          </Button>
-        }
-      >
-        {showRagCases && (
-          <div className="data-table-wrap max-h-96 overflow-y-auto tabular-nums">
+      {activeTab === "rag" && (
+        <Section
+          title={`RAG Assistant Grounding, “Please ask staff” Refusal & Emergency Benchmark (${filteredRagCases.length}/${ragAssistant.totalQueries} queries)`}
+        >
+          <div className="data-table-wrap max-h-[520px] overflow-y-auto tabular-nums">
             <table className="data-table">
               <thead>
                 <tr>
@@ -572,7 +776,7 @@ export function EvaluationView() {
                 </tr>
               </thead>
               <tbody>
-                {ragAssistant.cases.map((c) => (
+                {filteredRagCases.map((c) => (
                   <tr key={c.id}>
                     <td>{c.id}</td>
                     <td>{c.category}</td>
@@ -600,8 +804,8 @@ export function EvaluationView() {
               </tbody>
             </table>
           </div>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <Note>
         <div className="flex items-start gap-2">
