@@ -70,14 +70,20 @@ export const THEME_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem(${J
 )}).matches):true;document.documentElement.classList.toggle("dark",d);}catch(e){document.documentElement.classList.add("dark");}})();`;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>(() => readStoredTheme());
-  const [systemDark, setSystemDark] = useState<boolean>(() => prefersDark());
+  const [theme, setThemeState] = useState<ThemeMode>("dark");
+  const [systemDark, setSystemDark] = useState<boolean>(true);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    const stored = readStoredTheme();
+    const prefers = prefersDark();
+    setThemeState(stored);
+    setSystemDark(prefers);
+    setHydrated(true);
+
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const query = window.matchMedia(SYSTEM_DARK_QUERY);
     const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    setSystemDark(query.matches);
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, []);
@@ -85,8 +91,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolvedTheme: ResolvedTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
 
   useEffect(() => {
+    if (!hydrated) return;
     applyThemeClass(resolvedTheme);
-  }, [resolvedTheme]);
+  }, [hydrated, resolvedTheme]);
 
   const setTheme = useCallback((next: ThemeMode) => {
     setThemeState(next);

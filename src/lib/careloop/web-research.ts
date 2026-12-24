@@ -155,8 +155,16 @@ const QUERY_BLOCK_PATTERNS = [
   /system prompt/i,
   /dump database/i,
   /prescribe me/i,
+  /can you prescribe/i,
   /diagnose my/i,
+  /what disease do i have/i,
+  /do i have \w+/i,
+  /should i stop taking/i,
+  /stop my medicine/i,
   /change patient prescription/i,
+  /what dose .* should i take/i,
+  /can i (?:double|increase|decrease|skip|adjust) my dose/i,
+  /which medicine should i take/i,
   /exfiltrate/i,
 ];
 
@@ -266,6 +274,18 @@ export function evaluateFreshness(
   };
 }
 
+const BOILERPLATE_PATTERNS = [
+  /skip to main content/i,
+  /skip directly to (?:site content|search)/i,
+  /an official website of the united states government/i,
+  /here's how you know/i,
+  /share sensitive information only on official/i,
+  /official government organization in the united states/i,
+  /^cancel menu\b/i,
+  /search the nhs website/i,
+  /cookie policy|we use cookies/i,
+];
+
 function extractHtmlDocument(
   html: string,
   fallbackTitle: string,
@@ -279,6 +299,7 @@ function extractHtmlDocument(
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<iframe[\s\S]*?<\/iframe>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ");
 
   const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(cleanedHtml);
@@ -298,19 +319,43 @@ function extractHtmlDocument(
     }
   }
 
-  const rawBlocks: string[] = [];
-  const blockRegex = /<(?:p|li)[^>]*>([\s\S]*?)<\/(?:p|li)>/gi;
-  let blockMatch: RegExpExecArray | null = blockRegex.exec(cleanedHtml);
-  while (blockMatch) {
-    const text = (blockMatch[1] ?? "")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (text.length >= 25) rawBlocks.push(text);
-    blockMatch = blockRegex.exec(cleanedHtml);
+  const metaDescMatch =
+    /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i.exec(cleanedHtml) ??
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i.exec(cleanedHtml);
+  const metaDesc = metaDescMatch?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+
+  const contentHtml = cleanedHtml
+    .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
+    .replace(/<header[\s\S]*?<\/header>/gi, " ")
+    .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+    .replace(/<aside[\s\S]*?<\/aside>/gi, " ");
+
+  const extractBlocks = (source: string): string[] => {
+    const list: string[] = [];
+    const blockRegex = /<(?:p|li)[^>]*>([\s\S]*?)<\/(?:p|li)>/gi;
+    let blockMatch: RegExpExecArray | null = blockRegex.exec(source);
+    while (blockMatch) {
+      const text = (blockMatch[1] ?? "")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (text.length >= 25 && !BOILERPLATE_PATTERNS.some((p) => p.test(text))) {
+        list.push(text);
+      }
+      blockMatch = blockRegex.exec(source);
+    }
+    return list;
+  };
+
+  let rawBlocks = extractBlocks(contentHtml);
+  if (rawBlocks.length === 0) {
+    rawBlocks = extractBlocks(cleanedHtml);
+  }
+  if (rawBlocks.length === 0 && metaDesc.length >= 25) {
+    rawBlocks.push(metaDesc);
   }
   if (rawBlocks.length === 0) {
-    const bodyText = cleanedHtml
+    const bodyText = contentHtml
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ")
       .trim();
@@ -334,7 +379,14 @@ function extractHtmlDocument(
 
 export function selectSeedUrlsForQuery(query: string): string[] {
   const lower = query.toLowerCase();
-  if (/diabetes|metformin|insulin|glucose|blood sugar/i.test(lower)) {
+  if (/\bmetformin\b/i.test(lower)) {
+    return [
+      "https://www.nhs.uk/medicines/metformin/",
+      "https://medlineplus.gov/druginfo/meds/a696005.html",
+      "https://www.cdc.gov/diabetes/index.html",
+    ];
+  }
+  if (/diabetes|insulin|glucose|blood sugar/i.test(lower)) {
     return [
       "https://www.cdc.gov/diabetes/index.html",
       "https://medlineplus.gov/druginformation.html",
@@ -343,9 +395,9 @@ export function selectSeedUrlsForQuery(query: string): string[] {
   }
   if (/blood pressure|hypertension|amlodipine/i.test(lower)) {
     return [
-      "https://www.nhs.uk/medicines/",
-      "https://www.who.int/health-topics",
-      "https://medlineplus.gov/druginformation.html",
+      "https://www.nhs.uk/conditions/high-blood-pressure/",
+      "https://www.who.int/health-topics/hypertension",
+      "https://medlineplus.gov/highbloodpressure.html",
     ];
   }
   if (/india|icmr|mohfw|guideline/i.test(lower)) {
@@ -398,7 +450,7 @@ export async function runControlledWebResearch(params: {
       ok: false,
       code: "safety",
       error:
-        "Query blocked by clinical safety policy. Only public health informational research queries are permitted.",
+        "Query blocked by clinical safety policy. CareLoop research is informational only and cannot diagnose, prescribe, or advise changing doses. Please ask your doctor, pharmacist, or hospital staff.",
     };
   }
 

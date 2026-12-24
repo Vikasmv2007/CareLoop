@@ -1,14 +1,6 @@
-import { useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
-import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
-
-const emptySubscribe = () => () => {};
-function useIsHydrated() {
-  return useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false,
-  );
-}
+import { useRef, type MouseEvent, type ReactNode } from "react";
+import { motion, useMotionValue, useSpring } from "framer-motion";
+import { useSafeReducedMotion } from "./use-safe-reduced-motion";
 
 /**
  * React Bits Magnet: subtle spring cursor-attraction wrapper for primary CTA buttons.
@@ -25,7 +17,7 @@ export function Magnet({
   maxOffset?: number;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const ref = useRef<HTMLDivElement | null>(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -69,14 +61,13 @@ export function StarBorder({
   children: ReactNode;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
-  const isHydrated = useIsHydrated();
+  const prefersReducedMotion = useSafeReducedMotion();
 
   return (
     <div
       className={`relative inline-flex rounded-lg p-[1.5px] overflow-hidden bg-border ${className}`}
     >
-      {(!isHydrated || !prefersReducedMotion) && (
+      {!prefersReducedMotion && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[120%] careloop-star-ring"
@@ -115,7 +106,7 @@ export function SquishSwitch({
   size?: "sm" | "md";
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const trackClasses = size === "sm" ? "h-5 w-9" : "h-6 w-11";
   const thumbSize = size === "sm" ? 16 : 20;
   const travel = size === "sm" ? 16 : 20;
@@ -167,7 +158,7 @@ export function SpringCheck({
   size?: number;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
 
   return (
     <span

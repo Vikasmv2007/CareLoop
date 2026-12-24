@@ -1,7 +1,8 @@
 import { type ReactNode } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Moon, Search, Sun, X } from "lucide-react";
 import { useTheme } from "@/lib/careloop/theme";
+import { useSafeReducedMotion } from "./use-safe-reduced-motion";
 
 function isJsdomEnvironment() {
   return typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
@@ -22,7 +23,7 @@ export function ScrollReveal({
   y?: number;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   if (prefersReducedMotion || isJsdomEnvironment()) {
     return <div className={className}>{children}</div>;
   }
@@ -46,7 +47,7 @@ export function StaggerGrid({
   children: ReactNode;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   if (prefersReducedMotion || isJsdomEnvironment()) {
     return <div className={className}>{children}</div>;
   }
@@ -77,7 +78,7 @@ export function StaggerItem({
   children: ReactNode;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   if (prefersReducedMotion || isJsdomEnvironment()) {
     return <div className={className}>{children}</div>;
   }
@@ -133,7 +134,7 @@ export function FilterBar<T extends string>({
   itemRole?: "tab" | "button";
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const hasSearch = typeof onSearchChange === "function";
 
   return (

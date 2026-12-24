@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useSafeReducedMotion } from "./use-safe-reduced-motion";
 import { ArrowRight, Search, X } from "lucide-react";
 
 export interface PillNavItem {
@@ -19,7 +20,7 @@ export function PillNav({
   ariaLabel?: string;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [hoveredHref, setHoveredHref] = useState<string | null>(null);
   const [activeHref, setActiveHref] = useState<string>(items[0]?.href ?? "");
 
@@ -117,7 +118,7 @@ export function GooeyNav<T extends string>({
   onChange: (next: T) => void;
   layoutGroupId?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function handleKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
@@ -201,7 +202,7 @@ export function SwipeTabs({
   ariaLabel: string;
   children: ReactNode;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const prevIndexRef = useRef(0);
   const currentIndex = Math.max(
@@ -315,7 +316,7 @@ export function CommandPalette({
   placeholder?: string;
   triggerLabel?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);

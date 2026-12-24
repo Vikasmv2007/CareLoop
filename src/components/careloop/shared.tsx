@@ -267,39 +267,66 @@ export function Avatar({
 }
 export function ComingSoon() {
   const { state, t } = useCare();
-  const items: { key: TextKey; desc: TextKey; target?: string | undefined; location: string }[] = [
+  const items: {
+    key: TextKey;
+    desc: TextKey;
+    tierTone: "green" | "amber" | "blue" | "neutral";
+    tierLabel: TextKey;
+    target?: string | undefined;
+    location: string;
+  }[] = [
     {
       key: "voice",
       desc: "voiceSub",
+      tierTone: "amber",
+      tierLabel: "tierSimulated",
       target: state.role === "patient" ? "followup" : undefined,
       location: `${t("patient")} → ${t("followup")}`,
     },
     {
       key: "attack",
       desc: "attackSub",
+      tierTone: "green",
+      tierLabel: "soon",
       target: state.role === "admin" ? "permissions" : undefined,
       location: `${t("admin")} → ${t("permissions")}`,
     },
     {
       key: "fhir",
       desc: "fhirSub",
+      tierTone: "amber",
+      tierLabel: "tierDemoExport",
       target: state.role === "admin" ? "audit" : state.role === "patient" ? "privacy" : undefined,
       location: `${t("patient")} → ${t("privacy")} · ${t("admin")} → ${t("audit")}`,
     },
     {
       key: "installable",
       desc: "installableSub",
+      tierTone: "green",
+      tierLabel: "soon",
       location: "PWA Manifest + Offline Shell",
     },
     {
       key: "billing",
       desc: "billingSub",
+      tierTone: "green",
+      tierLabel: "soon",
       target: state.role === "admin" ? "billing" : undefined,
       location: `${t("admin")} → ${t("billing")}`,
     },
     {
+      key: "liveMessaging",
+      desc: "liveMessagingSub",
+      tierTone: "neutral",
+      tierLabel: "tierPlanned",
+      target: "implementation-status",
+      location: "Requires vendor credentials & DLT templates",
+    },
+    {
       key: "implementation-status",
       desc: "implementationStatusSub",
+      tierTone: "green",
+      tierLabel: "soon",
       target: "implementation-status",
       location: "All roles → Implementation status",
     },
@@ -307,13 +334,19 @@ export function ComingSoon() {
   return (
     <>
       <PageHeading title={t("coming-soon")} subtitle={t("upcomingSub")} />
-      <div className="feature-grid">
+      <Note>
+        <strong>Status legend:</strong> <strong>Available in demo</strong> runs live in this
+        browser. <strong>Simulated</strong> shows preview scripts or local mock records — no real
+        calls, SMS, or WhatsApp messages are sent. <strong>Planned integration</strong> requires
+        future backend or vendor credentials.
+      </Note>
+      <div className="feature-grid mt-4">
         {items.map((item) => (
           <div className="care-panel feature-card" key={item.key}>
             <div className="icon-tile">
               <FileText />
             </div>
-            <Status tone="green">{t("soon")}</Status>
+            <Status tone={item.tierTone}>{t(item.tierLabel)}</Status>
             <h2>{t(item.key)}</h2>
             <p>{t(item.desc)}</p>
             {item.target ? (

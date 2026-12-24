@@ -645,16 +645,18 @@ export function LoginScreen({
 
             <PillNav items={navItems} ariaLabel="Primary" />
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <CommandPalette actions={commandActions} />
               <ThemeToggleButton />
               <Magnet>
                 <Button
                   onClick={() => onSelectRole("patient")}
-                  className="whitespace-nowrap shrink-0 px-3 sm:px-4 h-8 text-xs font-medium"
+                  className="whitespace-nowrap shrink-0 px-2.5 sm:px-4 h-8 text-[11px] sm:text-xs font-medium"
                 >
-                  {t("loginQuickPatient")}
-                  <ArrowUpRight size={14} aria-hidden="true" />
+                  <span className="max-w-[7.5rem] sm:max-w-none truncate">
+                    {t("loginQuickPatient")}
+                  </span>
+                  <ArrowUpRight size={14} className="hidden sm:inline" aria-hidden="true" />
                 </Button>
               </Magnet>
             </div>
@@ -784,7 +786,7 @@ export function LoginScreen({
                         setAuthMode("quick");
                         setError("");
                       }}
-                      className={`py-1.5 px-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                      className={`py-2 px-1.5 text-[11px] sm:text-xs font-medium leading-tight rounded-md transition-colors cursor-pointer min-w-0 ${
                         authMode === "quick"
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -801,7 +803,7 @@ export function LoginScreen({
                         setBackendAction("login");
                         setError("");
                       }}
-                      className={`py-1.5 px-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                      className={`py-2 px-1.5 text-[11px] sm:text-xs font-medium leading-tight rounded-md transition-colors cursor-pointer min-w-0 ${
                         authMode === "credentials"
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -821,7 +823,7 @@ export function LoginScreen({
                         setShowPassword(false);
                         setError("");
                       }}
-                      className={`py-1.5 px-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                      className={`py-2 px-1.5 text-[11px] sm:text-xs font-medium leading-tight rounded-md transition-colors cursor-pointer min-w-0 ${
                         authMode === "signup"
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -1638,7 +1640,7 @@ export function LoginScreen({
             >
               {t("privacyPolicyLink")}
             </Link>
-            <span>
+            <span className="break-words">
               {t("contactLabel")}: {t("contactDetails")}
             </span>
             <div className="inline-flex items-center gap-2 pl-1">

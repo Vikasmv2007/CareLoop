@@ -158,7 +158,10 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <HeadContent />
-        <script type="application/ld+json">{JSON.stringify(HOSPITAL_JSON_LD)}</script>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(HOSPITAL_JSON_LD) }}
+        />
       </head>
       <body suppressHydrationWarning>
         {children}

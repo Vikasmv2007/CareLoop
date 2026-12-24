@@ -1,6 +1,7 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
+import { motion, useMotionValue, useSpring } from "framer-motion";
 import { Check, Printer, RefreshCw } from "lucide-react";
+import { useSafeReducedMotion } from "./use-safe-reduced-motion";
 
 export interface StepperItem {
   id: string;
@@ -23,7 +24,7 @@ export function Stepper({
   subtitle: string;
   titleId: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
   const progressRatio = steps.length > 1 ? activeIndex / (steps.length - 1) : 1;
 
@@ -90,7 +91,7 @@ export function Stepper({
                     : "border-border bg-background hover:border-[var(--line-strong)] hover:-translate-y-0.5"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center justify-between gap-2">
                   <span
                     className={`w-8 h-8 rounded-md grid place-items-center shrink-0 transition-colors ${
                       isActive ? "bg-primary text-primary-foreground" : "bg-secondary text-primary"
@@ -101,9 +102,11 @@ export function Stepper({
                   <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
                     {index + 1}/{steps.length}
                   </span>
-                </div>
-                <h3 className="text-sm font-bold text-foreground">{step.title}</h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">{step.desc}</p>
+                </span>
+                <span className="block text-sm font-bold text-foreground">{step.title}</span>
+                <span className="block text-xs leading-relaxed text-muted-foreground">
+                  {step.desc}
+                </span>
               </button>
             </li>
           );
@@ -123,7 +126,7 @@ export function SpotlightCard({
   children: ReactNode;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [coords, setCoords] = useState({ x: 50, y: 50, active: false });
 
   function handleMouseMove(e: MouseEvent<HTMLDivElement>) {
@@ -168,7 +171,7 @@ export function TiltedCard({
   className?: string;
   maxTilt?: number;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const ref = useRef<HTMLDivElement | null>(null);
   const rotateX = useMotionValue(0);
   const rotateY = useMotionValue(0);
@@ -232,7 +235,7 @@ export function MagicBentoCard({
   children: ReactNode;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [pos, setPos] = useState({ x: 0, y: 0, hovering: false });
 
   function onMove(e: MouseEvent<HTMLDivElement>) {
@@ -265,7 +268,7 @@ export function MagicBentoCard({
  * Kokonut UI Receipt Printer: compact animated pharmacy refill handoff summary slip.
  */
 export function ReceiptPrinter({ className = "" }: { className?: string }) {
-  const prefersReducedMotion = useReducedMotion();
+  const reduceMotion = useSafeReducedMotion();
   const [printKey, setPrintKey] = useState(0);
 
   return (
@@ -292,11 +295,9 @@ export function ReceiptPrinter({ className = "" }: { className?: string }) {
       <div className="overflow-hidden">
         <motion.div
           key={printKey}
-          initial={prefersReducedMotion ? false : { y: -18, opacity: 0.2 }}
+          initial={reduceMotion ? false : { y: -18, opacity: 0.2 }}
           animate={{ y: 0, opacity: 1 }}
-          transition={
-            prefersReducedMotion ? { duration: 0 } : { duration: 0.38, ease: [0.16, 1, 0.3, 1] }
-          }
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-1.5 text-[11px] font-mono tabular-nums text-muted-foreground"
         >
           <div className="flex items-center justify-between gap-2">

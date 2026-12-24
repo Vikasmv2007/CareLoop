@@ -51,6 +51,7 @@ import {
   type ConsentKey,
   type Patient,
 } from "@/lib/careloop/data";
+import { downloadJsonFile } from "@/lib/careloop/download";
 import {
   ASSISTANT_TEST_SHEET,
   runAssistantTestSheet,
@@ -1307,7 +1308,7 @@ export function FollowupView() {
         </Section>
       </div>
       <div className="two-columns mt-6">
-        <Section title={t("voice")} action={<Status tone="blue">{t("automatedLabel")}</Status>}>
+        <Section title={t("voice")} action={<Status tone="amber">{t("tierSimulated")}</Status>}>
           <p className="muted-copy mb-3">{t("voiceSub")}</p>
           <div className="segmented mb-4">
             <Button
@@ -1546,37 +1547,43 @@ export function FamilyView() {
 export function PrivacyView() {
   const { state, dispatch, t } = useCare();
   const [confirm, setConfirm] = useState(false);
+  const [lastExport, setLastExport] = useState("");
   function exportData() {
-    const data = {
-      patient: state.patient,
-      consent: state.consent,
-      medicines: state.medicines,
-      appointments: state.appointments.filter((a) => a.patient === state.patient.name),
-      refills: state.refills.filter((r) => r.patient === state.patient.name),
-      intake: state.intake,
-      reports: state.reports,
-    };
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "careloop-demo-data.json";
-    a.click();
-    URL.revokeObjectURL(url);
-    dispatch({ type: "log", message: "Patient exported demo data" });
+    try {
+      const data = {
+        patient: state.patient,
+        consent: state.consent,
+        medicines: state.medicines,
+        appointments: state.appointments.filter((a) => a.patient === state.patient.name),
+        refills: state.refills.filter((r) => r.patient === state.patient.name),
+        intake: state.intake,
+        reports: state.reports,
+      };
+      const { filename, byteSize } = downloadJsonFile("careloop-demo-data.json", data);
+      setLastExport(`Downloaded ${filename} (${Math.max(1, Math.round(byteSize / 1024))} KB)`);
+      dispatch({ type: "log", message: `Patient exported demo data (${filename})` });
+      toast.success(`Downloaded ${filename}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not export demo data.");
+    }
   }
   function exportFhir() {
-    const bundle = buildFhirBundle(state);
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(bundle, null, 2)], { type: "application/fhir+json" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "careloop-fhir-r4-bundle.json";
-    a.click();
-    URL.revokeObjectURL(url);
-    dispatch({ type: "log", message: "Patient exported ABDM FHIR R4 sample bundle" });
+    try {
+      const bundle = buildFhirBundle(state);
+      const { filename, byteSize } = downloadJsonFile(
+        "careloop-fhir-r4-bundle.json",
+        bundle,
+        "application/fhir+json",
+      );
+      setLastExport(`Downloaded ${filename} (${Math.max(1, Math.round(byteSize / 1024))} KB)`);
+      dispatch({
+        type: "log",
+        message: `Patient exported ABDM FHIR R4 sample bundle (${filename})`,
+      });
+      toast.success(`Downloaded ${filename}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not export FHIR R4 bundle.");
+    }
   }
   return (
     <>
@@ -1604,6 +1611,11 @@ export function PrivacyView() {
               {t("viewRealVsSimulated")}
             </Link>
           </div>
+          {lastExport && (
+            <p role="status" className="mt-2 text-xs font-medium text-primary">
+              {lastExport}
+            </p>
+          )}
         </div>
         <div className="privacy-card">
           <h3>{t("deleteData")}</h3>

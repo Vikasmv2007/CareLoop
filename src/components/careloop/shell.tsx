@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -130,6 +130,11 @@ export function CareShell({ children }: { children: ReactNode }) {
   const { state, dispatch, t, language, setLanguage, sessionMode, authUserEmail, signOutSession } =
     useCare();
   const prefersReducedMotion = useReducedMotion();
+  const isHydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [roleDialog, setRoleDialog] = useState(false);
@@ -533,7 +538,7 @@ export function CareShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main-content" tabIndex={-1} className="page-content">
-          {prefersReducedMotion || isJsdom ? (
+          {isHydrated && (prefersReducedMotion || isJsdom) ? (
             children
           ) : (
             <AnimatePresence mode="wait" initial={false}>

@@ -14,6 +14,7 @@ import {
   X,
   Download,
   Receipt,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -41,6 +42,7 @@ import {
   scoreMissedVisitRisk,
   RISK_AT_RISK_THRESHOLD,
 } from "@/lib/careloop/data";
+import { downloadJsonFile } from "@/lib/careloop/download";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Note, Status, Empty, Field, Trust, Go } from "./shared";
 export function CalendarView() {
@@ -136,7 +138,8 @@ export function CalendarView() {
                   </p>
                   <p className="tabular-nums">
                     {t("risk")}: <strong>{a.risk}%</strong>{" "}
-                    {a.risk >= RISK_AT_RISK_THRESHOLD ? "(At-risk ≥ 60%)" : "(Low/Moderate)"}
+                    {a.risk >= RISK_AT_RISK_THRESHOLD ? "(At-risk ≥ 60%)" : "(Low/Moderate)"} ·{" "}
+                    <span className="text-muted-foreground">{t("riskHeuristicBadge")}</span>
                   </p>
                   <p>{a.reasons.join(" · ")}</p>
                   <Trust source={t("mockAttendanceSource")} />
@@ -158,7 +161,15 @@ export function CalendarView() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => dispatch({ type: "cancel", id: a.id })}
+                    onClick={() => {
+                      const nextWaitlisted = state.waitlist[0];
+                      dispatch({ type: "cancel", id: a.id });
+                      toast.success(
+                        nextWaitlisted
+                          ? `Cancelled ${a.patient}'s slot; offered to ${nextWaitlisted} from waitlist`
+                          : `Cancelled ${a.patient}'s slot (no patients waiting)`,
+                      );
+                    }}
                   >
                     {t("cancel")}
                   </Button>
@@ -176,6 +187,11 @@ export function CalendarView() {
               </Status>
             }
           >
+            <div className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+              <strong>{t("riskHeuristicBadge")}:</strong> Rule-weighted demo formula only. Not a
+              trained or clinically validated ML model — clinic AUROC, precision, recall, and F1 are{" "}
+              <em>to be added from our test</em>.
+            </div>
             <div className="form-grid">
               <Field label="Prior missed visits">
                 <select
@@ -472,16 +488,26 @@ export function CalendarView() {
 }
 export function TasksView() {
   const { state, dispatch, t } = useCare();
+  const openTasks = state.tasks.filter((task) => task.status === "open");
+  const doneTasks = state.tasks.filter((task) => task.status === "done");
   return (
     <>
-      <PageHeading title={t("tasks")} subtitle={t("tasksSub")} />
-      <Section title={t("tasks")}>
-        {state.tasks.filter((task) => task.status === "open").length === 0 ? (
-          <Empty text={t("noTasks")} />
-        ) : (
-          state.tasks
-            .filter((task) => task.status === "open")
-            .map((task) => (
+      <PageHeading
+        title={t("tasks")}
+        subtitle={t("tasksSub")}
+        action={
+          <div className="row-actions tabular-nums">
+            <Status tone={openTasks.length > 0 ? "amber" : "green"}>{openTasks.length} open</Status>
+            <Status tone="neutral">{doneTasks.length} completed</Status>
+          </div>
+        }
+      />
+      <div className="view-stack">
+        <Section title={`${t("tasks")} (${openTasks.length})`}>
+          {openTasks.length === 0 ? (
+            <Empty text={t("noTasks")} />
+          ) : (
+            openTasks.map((task) => (
               <div className="list-row" key={task.id}>
                 <span className="icon-tile">
                   <ClipboardList />
@@ -495,21 +521,53 @@ export function TasksView() {
                 </Status>
                 <Button
                   variant="outline"
-                  onClick={() => dispatch({ type: "taskDone", id: task.id })}
+                  onClick={() => {
+                    dispatch({ type: "taskDone", id: task.id });
+                    toast.success(`Marked complete for ${task.patient}`);
+                  }}
                 >
                   <Check />
                   {t("done")}
                 </Button>
               </div>
             ))
+          )}
+        </Section>
+        {doneTasks.length > 0 && (
+          <Section title={`Completed (${doneTasks.length})`}>
+            {doneTasks.map((task) => (
+              <div className="list-row" key={task.id}>
+                <span className="icon-tile">
+                  <Check />
+                </span>
+                <div>
+                  <h3>{task.patient}</h3>
+                  <p>{task.title}</p>
+                </div>
+                <Status tone="green">Completed</Status>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    dispatch({ type: "taskReopen", id: task.id });
+                    toast.success(`Reopened task for ${task.patient}`);
+                  }}
+                >
+                  <RotateCcw size={14} />
+                  Reopen
+                </Button>
+              </div>
+            ))}
+          </Section>
         )}
-      </Section>
+      </div>
     </>
   );
 }
 export function OverdueView() {
   const { state, dispatch, saveAppointment, t, language } = useCare();
   const [called, setCalled] = useState<string[]>([]);
+  const [rescheduledMap, setRescheduledMap] = useState<Record<string, string>>({});
   const patients = Array.from(
     new Set([
       "Lakshmi Nair",
@@ -521,7 +579,17 @@ export function OverdueView() {
   );
   return (
     <>
-      <PageHeading title={t("followups")} subtitle={t("followupsSub")} />
+      <PageHeading
+        title={t("followups")}
+        subtitle={t("followupsSub")}
+        action={
+          <div className="row-actions tabular-nums">
+            <Status tone="amber">{patients.length} to review</Status>
+            <Status tone="neutral">{called.length} called</Status>
+            <Status tone="green">{Object.keys(rescheduledMap).length} rescheduled</Status>
+          </div>
+        }
+      />
       <Section title={t("followups")}>
         {patients.map((p) => {
           const matchedAppt = state.appointments.find((a) => a.patient === p);
@@ -538,6 +606,8 @@ export function OverdueView() {
             matchedAppt?.reasons && matchedAppt.reasons.length > 0
               ? matchedAppt.reasons
               : computed.topReasons;
+          const isCalled = called.includes(p);
+          const rescheduledSlot = rescheduledMap[p];
 
           return (
             <div className="list-row" key={p}>
@@ -547,8 +617,14 @@ export function OverdueView() {
                   {t("followupVisit")} · {formatRelativeDisplayDate(-7, "medium", language)}
                 </p>
                 <p className="tabular-nums mt-1">
-                  {t("risk")}: <strong>{riskScore}%</strong> — {riskReasons.join(" · ")}
+                  {t("risk")}: <strong>{riskScore}%</strong> — {riskReasons.join(" · ")} ·{" "}
+                  <span className="text-muted-foreground">{t("riskHeuristicBadge")}</span>
                 </p>
+                {rescheduledSlot && (
+                  <p className="mt-1 text-xs font-medium text-primary">
+                    Rescheduled for {rescheduledSlot}
+                  </p>
+                )}
                 <Trust source={t("riskDemoLabel")} />
                 <p className="mt-3">{t("callScript")}</p>
                 <Trust source={t("approvedCallTemplate")} />
@@ -558,16 +634,32 @@ export function OverdueView() {
                   {riskScore}%
                 </Status>
                 <Button
-                  variant={called.includes(p) ? "secondary" : "outline"}
+                  variant={isCalled ? "secondary" : "outline"}
+                  aria-pressed={isCalled}
                   onClick={() => {
-                    setCalled([...called, p]);
-                    dispatch({ type: "log", message: `Reception marked follow-up call for ${p}` });
+                    if (isCalled) {
+                      setCalled((prev) => prev.filter((item) => item !== p));
+                      dispatch({
+                        type: "log",
+                        message: `Reception cleared follow-up call marker for ${p}`,
+                      });
+                      toast.success(`Call marker cleared for ${p}`);
+                    } else {
+                      setCalled((prev) => (prev.includes(p) ? prev : [...prev, p]));
+                      dispatch({
+                        type: "log",
+                        message: `Reception marked follow-up call for ${p}`,
+                      });
+                      toast.success(`Marked ${p} as called`);
+                    }
                   }}
                 >
                   <Phone />
-                  {t("called")}
+                  {isCalled ? `${t("called")} ✓` : t("called")}
                 </Button>
                 <Button
+                  variant={rescheduledSlot ? "secondary" : "default"}
+                  disabled={Boolean(rescheduledSlot)}
                   onClick={() => {
                     const nextWeekDate = formatLocalIsoDate(7);
                     const openSlot =
@@ -593,14 +685,18 @@ export function OverdueView() {
                       reasons: ["Reception follow-up", "Human confirmed", "Reminder scheduled"],
                     });
                     if (res.ok) {
-                      toast.success(t("bookedToast"));
+                      setRescheduledMap((prev) => ({
+                        ...prev,
+                        [p]: `${nextWeekDate} · ${openSlot}`,
+                      }));
+                      toast.success(`${t("bookedToast")} (${nextWeekDate} · ${openSlot})`);
                     } else {
                       toast.error(res.error ?? t("slotUnavailable"));
                     }
                   }}
                 >
                   <CalendarDays />
-                  {t("rescheduled")}
+                  {rescheduledSlot ? `${t("rescheduled")} ✓` : t("rescheduled")}
                 </Button>
               </div>
             </div>
@@ -925,17 +1021,22 @@ export function RemindersView() {
 }
 export function AuditView() {
   const { state, dispatch, t } = useCare();
+  const [lastExport, setLastExport] = useState<string>("");
   function downloadFhir() {
-    const bundle = buildFhirBundle(state);
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(bundle, null, 2)], { type: "application/fhir+json" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "careloop-admin-fhir-sample.json";
-    a.click();
-    URL.revokeObjectURL(url);
-    dispatch({ type: "log", message: "Admin exported ABDM FHIR R4 sample bundle" });
+    try {
+      const bundle = buildFhirBundle(state);
+      const { filename, byteSize } = downloadJsonFile(
+        "careloop-admin-fhir-sample.json",
+        bundle,
+        "application/fhir+json",
+      );
+      setLastExport(`Downloaded ${filename} (${Math.max(1, Math.round(byteSize / 1024))} KB)`);
+      dispatch({ type: "log", message: `Admin exported ABDM FHIR R4 sample bundle (${filename})` });
+      toast.success(`Downloaded ${filename}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not export FHIR R4 bundle.";
+      toast.error(msg);
+    }
   }
   return (
     <>
@@ -960,41 +1061,55 @@ export function AuditView() {
           </div>
         }
       />
-      <Section title={t("audit")}>
-        {state.audit.length === 0 ? (
-          <Empty text={t("noAudit")} />
-        ) : (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>{t("time")}</th>
-                  <th>{t("roleLabel")}</th>
-                  <th>{t("action")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.audit.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      {new Date(a.time).toLocaleTimeString("en-IN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        second: "2-digit",
-                        timeZone: "Asia/Kolkata",
-                      })}
-                    </td>
-                    <td>
-                      <Status tone="neutral">{t(a.role)}</Status>
-                    </td>
-                    <td className="text-left!">{a.action}</td>
+      <Note>
+        <strong>Current session only:</strong> Records care mutations, exports, and simulated breach
+        events made during this active browser session (with role and IST timestamp). Seeded initial
+        records, read-only browsing, theme changes, and language switches are intentionally
+        excluded. In offline demo mode, both the audit log and simulated breaches clear on page
+        reload.
+      </Note>
+      {lastExport && (
+        <p role="status" className="mt-3 text-xs font-medium text-primary">
+          {lastExport}
+        </p>
+      )}
+      <div className="mt-4">
+        <Section title={`${t("audit")} (${state.audit.length})`}>
+          {state.audit.length === 0 ? (
+            <Empty text={t("noAudit")} />
+          ) : (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t("time")}</th>
+                    <th>{t("roleLabel")}</th>
+                    <th>{t("action")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
+                </thead>
+                <tbody>
+                  {state.audit.map((a) => (
+                    <tr key={a.id}>
+                      <td>
+                        {new Date(a.time).toLocaleTimeString("en-IN", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                          timeZone: "Asia/Kolkata",
+                        })}
+                      </td>
+                      <td>
+                        <Status tone="neutral">{t(a.role)}</Status>
+                      </td>
+                      <td className="text-left!">{a.action}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+      </div>
     </>
   );
 }
@@ -1122,6 +1237,7 @@ export function BreachesView() {
               variant="outline"
               onClick={() => {
                 dispatch({ type: "breach", title: t("breachExample"), detected: Date.now() });
+                toast.success("Simulated breach recorded and added to the audit log");
               }}
             >
               <ShieldAlert />
@@ -1161,7 +1277,10 @@ export function BreachesView() {
                 <Button
                   variant="outline"
                   disabled={b.status === "reported"}
-                  onClick={() => dispatch({ type: "breachReport", id: b.id })}
+                  onClick={() => {
+                    dispatch({ type: "breachReport", id: b.id });
+                    toast.success("Simulated breach marked reported in the audit log");
+                  }}
                 >
                   {t("markReported")}
                 </Button>

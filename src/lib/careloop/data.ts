@@ -248,7 +248,9 @@ export function formatRelativeDisplayDate(
   lang: "en" | "kn" | "hi" = "en",
   base: Date = new Date(),
 ): string {
-  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offsetDays, 12, 0, 0);
+  const d = new Date(
+    Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + offsetDays, 12, 0, 0),
+  );
   const locale = localeByLanguage[lang] ?? "en-IN";
   if (style === "full") {
     return d.toLocaleDateString(locale, {
@@ -256,18 +258,21 @@ export function formatRelativeDisplayDate(
       day: "numeric",
       month: "long",
       year: "numeric",
+      timeZone: "Asia/Kolkata",
     });
   }
   if (style === "short") {
     return d.toLocaleDateString(locale, {
       day: "numeric",
       month: "short",
+      timeZone: "Asia/Kolkata",
     });
   }
   return d.toLocaleDateString(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 }
 
@@ -689,16 +694,27 @@ export function checkBillingInvoice(items: { code: string; billed: number }[]) {
     results,
   };
 }
+const fhirAppointmentStatusMap: Record<Appointment["status"], string> = {
+  confirmed: "booked",
+  cancelled: "cancelled",
+  completed: "fulfilled",
+  missed: "noshow",
+};
+
 export function buildFhirBundle(state: CareState) {
+  const timestamp = new Date().toISOString();
   return {
     resourceType: "Bundle",
+    id: "careloop-demo-bundle-1",
     type: "collection",
+    timestamp,
     meta: {
       profile: ["https://nrces.in/ndhm/fhir/r4/StructureDefinition/DocumentBundle"],
-      lastUpdated: new Date().toISOString(),
+      lastUpdated: timestamp,
     },
     entry: [
       {
+        fullUrl: "urn:careloop:Patient:patient-demo-1",
         resource: {
           resourceType: "Patient",
           id: "patient-demo-1",
@@ -712,30 +728,51 @@ export function buildFhirBundle(state: CareState) {
       ...state.medicines
         .filter((m) => m.active)
         .map((m) => ({
+          fullUrl: `urn:careloop:MedicationRequest:med-${m.id}`,
           resource: {
             resourceType: "MedicationRequest",
             id: `med-${m.id}`,
             status: "active",
             intent: "order",
             medicationCodeableConcept: { text: `${m.name} ${m.dose} (${m.system})` },
+            subject: { reference: "Patient/patient-demo-1" },
             dosageInstruction: [{ text: `${m.frequency} · ${m.timing}` }],
           },
         })),
       ...state.appointments
         .filter((a) => a.patient === state.patient.name)
         .map((a) => ({
+          fullUrl: `urn:careloop:Appointment:appt-${a.id}`,
           resource: {
             resourceType: "Appointment",
             id: `appt-${a.id}`,
-            status: a.status,
+            status: fhirAppointmentStatusMap[a.status] ?? a.status,
             description: `${a.date} ${a.slot} (${a.mode})`,
+            participant: [
+              {
+                actor: { reference: "Patient/patient-demo-1", display: a.patient },
+                status: "accepted",
+              },
+            ],
           },
         })),
       {
+        fullUrl: "urn:careloop:Consent:consent-demo-1",
         resource: {
           resourceType: "Consent",
           id: "consent-demo-1",
           status: "active",
+          scope: {
+            coding: [
+              {
+                system: "http://terminology.hl7.org/CodeSystem/consentscope",
+                code: "patient-privacy",
+                display: "Privacy Consent",
+              },
+            ],
+          },
+          patient: { reference: "Patient/patient-demo-1" },
+          dateTime: timestamp,
           provision: {
             data: Object.entries(state.consent).map(([purpose, granted]) => ({
               purpose,
@@ -874,6 +911,7 @@ export type CareAction =
   | { type: "dispense"; id: string; status: string }
   | { type: "task"; title: string; priority: "routine" | "high" }
   | { type: "taskDone"; id: string }
+  | { type: "taskReopen"; id: string }
   | { type: "intake"; answers: Record<string, string>; reports: string[] }
   | { type: "profile"; profile: Patient }
   | { type: "brief"; status: CareState["brief"]; text: string }
@@ -999,7 +1037,7 @@ export function careReducer(state: CareState, action: CareAction): CareState {
     }
     case "cancel": {
       const appt = state.appointments.find((a) => a.id === action.id);
-      if (!appt) return state;
+      if (!appt || appt.status === "cancelled") return state;
       next.appointments = state.appointments.map((a) =>
         a.id === action.id ? { ...a, status: "cancelled" } : a,
       );
@@ -1014,7 +1052,7 @@ export function careReducer(state: CareState, action: CareAction): CareState {
         });
         next.waitlist = state.waitlist.slice(1);
       }
-      message = `Appointment cancelled; ${first ?? "no patient"} offered waitlist slot`;
+      message = `Appointment cancelled for ${appt.patient} (${appt.date} ${appt.slot}); ${first ?? "no patient"} offered waitlist slot`;
       break;
     }
     case "reschedule": {
@@ -1131,11 +1169,22 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       addTask(action.title, action.priority);
       message = action.title;
       break;
-    case "taskDone":
+    case "taskDone": {
       if (role !== "admin" && role !== "doctor") return state;
+      const task = state.tasks.find((t) => t.id === action.id);
+      if (!task || task.status === "done") return state;
       next.tasks = state.tasks.map((t) => (t.id === action.id ? { ...t, status: "done" } : t));
-      message = "Staff task completed";
+      message = `Staff task completed for ${task.patient}: ${task.title}`;
       break;
+    }
+    case "taskReopen": {
+      if (role !== "admin" && role !== "doctor") return state;
+      const task = state.tasks.find((t) => t.id === action.id);
+      if (!task || task.status === "open") return state;
+      next.tasks = state.tasks.map((t) => (t.id === action.id ? { ...t, status: "open" } : t));
+      message = `Staff task reopened for ${task.patient}: ${task.title}`;
+      break;
+    }
     case "intake": {
       if (role !== "patient") return state;
       const hasUnsafe = Object.values(action.answers).some((val) => containsUnsafeMarkup(val));
@@ -1223,15 +1272,18 @@ export function careReducer(state: CareState, action: CareAction): CareState {
         ...state.breaches,
         { id: uid(), title: action.title, detected: action.detected, status: "investigating" },
       ];
-      message = "Demo breach recorded with 72-hour reporting deadline";
+      message = `Demo breach recorded with 72-hour reporting deadline: "${action.title}"`;
       break;
-    case "breachReport":
+    case "breachReport": {
       if (role !== "admin") return state;
+      const target = state.breaches.find((b) => b.id === action.id);
+      if (!target || target.status === "reported") return state;
       next.breaches = state.breaches.map((b) =>
         b.id === action.id ? { ...b, status: "reported" } : b,
       );
-      message = "Demo breach marked reported";
+      message = `Demo breach marked reported: "${target.title}"`;
       break;
+    }
     case "photoConfirm":
       if (role !== "patient") return state;
       next.photoConfirmed = true;

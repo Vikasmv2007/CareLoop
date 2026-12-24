@@ -13,6 +13,7 @@ import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
+import { downloadJsonFile } from "@/lib/careloop/download";
 import {
   formatExactMetric,
   parseColabMetricsJson,
@@ -47,6 +48,7 @@ export function EvaluationView() {
   const [sheetDurationMs, setSheetDurationMs] = useState<number | null>(null);
   const [isSheetRunning, setIsSheetRunning] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [exportStatus, setExportStatus] = useState("");
   const rerunTimerRef = useRef<number | null>(null);
   const sheetTimerRef = useRef<number | null>(null);
 
@@ -126,17 +128,21 @@ export function EvaluationView() {
   }
 
   function exportJson() {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify({ ...report, importedNotebookMetrics: colabMetrics }, null, 2)], {
-        type: "application/json",
-      }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "careloop-live-evaluation-report.json";
-    a.click();
-    URL.revokeObjectURL(url);
-    dispatch({ type: "log", message: "Exported live evaluation JSON report" });
+    try {
+      const payload = { ...report, importedNotebookMetrics: colabMetrics };
+      const { filename, byteSize } = downloadJsonFile(
+        "careloop-live-evaluation-report.json",
+        payload,
+      );
+      const kb = Math.max(1, Math.round(byteSize / 1024));
+      const msg = `Exported ${filename} (${kb} KB)`;
+      setExportStatus(msg);
+      dispatch({ type: "log", message: `Exported live evaluation JSON report (${filename})` });
+      toast.success(msg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not export evaluation JSON report.";
+      toast.error(msg);
+    }
   }
 
   async function handleImportColabJson(e: ChangeEvent<HTMLInputElement>) {
@@ -264,6 +270,7 @@ export function EvaluationView() {
               <strong className="text-foreground">Run #{runCount}</strong> · {summary.passedChecks}/
               {summary.totalChecks} checks passed ({summary.overallPassRatePercent}%)
               {lastDurationMs !== null ? ` in ${lastDurationMs} ms` : ""}
+              {exportStatus ? ` · ${exportStatus}` : ""}
             </span>
           </span>
           {mounted && (
@@ -281,7 +288,7 @@ export function EvaluationView() {
           <p>{summary.overallPassRatePercent}% deterministic in-app suite pass</p>
         </div>
         <div className="stat-card">
-          <div className="stat-top">Clinic risk model metrics</div>
+          <div className="stat-top">Clinic risk model metrics (Heuristic)</div>
           <strong>
             {colabMetrics
               ? `AUROC ${formatExactMetric(colabMetrics.models.xgboost.auroc)}`
@@ -290,7 +297,7 @@ export function EvaluationView() {
           <p>
             {colabMetrics
               ? `XGBoost @ thr=${formatExactMetric(colabMetrics.chosenThreshold)} · ${colabMetrics.split.testRows.toLocaleString("en-IN")} test rows`
-              : `${riskModel.statusLabel} · ${riskModel.sanityPassed}/${riskModel.sanityTotal} logic sanity checks`}
+              : `${riskModel.statusLabel} · Not clinically validated · ${riskModel.sanityPassed}/${riskModel.sanityTotal} logic sanity checks`}
           </p>
         </div>
         <div className="stat-card">
@@ -469,7 +476,7 @@ export function EvaluationView() {
             </Section>
 
             <Section
-              title={`Missed-Visit Risk Model (${colabMetrics ? "Notebook Run Imported" : riskModel.statusLabel})`}
+              title={`Missed-Visit Risk Model (${colabMetrics ? "Notebook Run Imported" : `${riskModel.statusLabel} · Heuristic, not validated`})`}
             >
               <div className="data-table-wrap tabular-nums">
                 <table className="data-table">
@@ -569,7 +576,7 @@ export function EvaluationView() {
 
       {activeTab === "risk" && (
         <Section
-          title={`Missed-Visit Risk Model (${colabMetrics ? "Notebook Run Imported" : riskModel.statusLabel})`}
+          title={`Missed-Visit Risk Model (${colabMetrics ? "Notebook Run Imported" : `${riskModel.statusLabel} · Heuristic, not validated`})`}
           action={
             <div className="row-actions">
               <input

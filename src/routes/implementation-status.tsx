@@ -46,7 +46,7 @@ function PublicImplementationStatusPage() {
         </div>
 
         <header className="border-b border-border bg-background/88 backdrop-blur-md">
-          <div className="max-w-5xl mx-auto px-3 sm:px-8 h-15 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="max-w-5xl mx-auto px-3 sm:px-8 min-h-15 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             <Link
               to="/"
               className="flex items-center gap-2 font-semibold text-lg tracking-tight text-foreground shrink-0"
