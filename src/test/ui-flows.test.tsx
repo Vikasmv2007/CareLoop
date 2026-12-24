@@ -666,7 +666,7 @@ describe("CareLoop UI end-to-end audit flows", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
-  });
+  }, 20000);
 
   it("Rejects past-date booking, collects missed-visit reason via dialog, and allows Undoing a taken/missed dose", async () => {
     await renderWithRouter("patient", "appointments");

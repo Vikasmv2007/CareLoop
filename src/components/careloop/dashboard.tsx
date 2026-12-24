@@ -13,7 +13,6 @@ import {
   Footprints,
   MessageCircle,
   ShieldCheck,
-  ChevronRight,
   Activity,
   Volume2,
   Globe2,
@@ -22,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
 import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
 import careTeam from "@/assets/care-team.jpg";
-import { Go, Section, Status, Avatar, Empty } from "./shared";
+import { Go, Section, Status, Avatar, Empty, AttentionStrip, type AttentionItem } from "./shared";
 import { StaffDashboard } from "./staff-dashboard";
 export function Dashboard() {
   const { state } = useCare();
@@ -36,6 +35,20 @@ function PatientDashboard() {
   const doctor = doctors.find((d) => d.id === appointment?.doctorId);
   const morning = state.medicines.filter((m) => m.active && m.system === "Allopathy");
   const taken = morning.filter((m) => m.status === "taken").length;
+  const pendingDoses = morning.filter((m) => m.status === "pending").length;
+  const missedDoses = state.medicines.filter((m) => m.status === "missed").length;
+  const attentionItems: AttentionItem[] = [];
+  if (pendingDoses > 0) {
+    attentionItems.push({
+      count: pendingDoses,
+      label: t("todayMedicines"),
+      tone: "amber",
+      view: "medicines",
+    });
+  }
+  if (missedDoses > 0) {
+    attentionItems.push({ count: missedDoses, label: t("missed"), tone: "amber", view: "medicines" });
+  }
   return (
     <div className="patient-dashboard">
       <div className="dashboard-heading">
@@ -54,6 +67,7 @@ function PatientDashboard() {
           </GoButton>
         </Button>
       </div>
+      <AttentionStrip items={attentionItems} />
       <section className="welcome-band">
         <div>
           <span className="eyebrow">
@@ -252,13 +266,7 @@ function PatientDashboard() {
             </div>
           ))}
           <div className="medicine-progress">
-            <div>
-              <span>{t("careProgress")}</span>
-              <strong>
-                {taken}/{morning.length}
-              </strong>
-            </div>
-            <progress max={Math.max(1, morning.length)} value={taken} />
+            <AdherenceRing taken={taken} total={morning.length} />
             <p>{t("medicineNote")}</p>
           </div>
           <Go view="medicines" className="all-medicines">
@@ -271,7 +279,7 @@ function PatientDashboard() {
         action={<span className="journey-subtitle">{t("journeySub")}</span>}
         className="journey-panel"
       >
-        <div className="care-journey">
+        <div className="care-timeline">
           {[
             {
               icon: CalendarDays,
@@ -294,16 +302,15 @@ function PatientDashboard() {
             },
           ].map((step, i) => (
             <div
-              className={`journey-step ${i === 2 ? "current-step" : ""} ${i < 2 ? "complete-step" : ""}`}
+              className={`timeline-step ${i === 2 ? "current-step" : ""} ${i < 2 ? "complete-step" : ""}`}
               key={step.title}
             >
-              <span className="journey-icon">{i < 2 ? <CircleCheck /> : <step.icon />}</span>
-              <div>
+              <span className="timeline-marker">{i < 2 ? <CircleCheck /> : <step.icon />}</span>
+              <div className="timeline-body">
                 <strong>{t(step.title as "visit")}</strong>
                 <span>{step.date}</span>
                 <small>{t(step.sub as "active")}</small>
               </div>
-              {i < 3 && <ChevronRight className="journey-arrow" />}
             </div>
           ))}
         </div>
@@ -374,6 +381,42 @@ function GoButton({
 }
 function SparkleIcon() {
   return <Activity size={18} />;
+}
+function AdherenceRing({ taken, total }: { taken: number; total: number }) {
+  const { t } = useCare();
+  const safeTotal = Math.max(total, 1);
+  const percent = Math.round((taken / safeTotal) * 100);
+  const radius = 34;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <div className="adherence-layout">
+      <svg
+        className="adherence-ring"
+        viewBox="0 0 84 84"
+        role="img"
+        aria-label={`${taken} of ${total} ${t("tablet")}`}
+      >
+        <circle className="adherence-track" cx="42" cy="42" r={radius} />
+        <circle
+          className="adherence-value"
+          cx="42"
+          cy="42"
+          r={radius}
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - Math.min(taken, safeTotal) / safeTotal)}
+        />
+        <text className="adherence-label" x="42" y="46" textAnchor="middle">
+          {percent}%
+        </text>
+      </svg>
+      <div className="adherence-copy">
+        <strong>
+          {taken}/{total}
+        </strong>
+        <span>{t("careProgress")}</span>
+      </div>
+    </div>
+  );
 }
 function Stat({
   icon: Icon,

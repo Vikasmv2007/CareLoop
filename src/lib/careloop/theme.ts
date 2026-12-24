@@ -9,57 +9,87 @@ import {
   type ReactNode,
 } from "react";
 
-export type ThemeMode = "light" | "dark";
+/** "system" follows the operating system preference. */
+export type ThemeMode = "light" | "dark" | "system";
+export type ResolvedTheme = "light" | "dark";
 
-const THEME_STORAGE_KEY = "careloop_theme";
+export const THEME_STORAGE_KEY = "careloop_theme";
+export const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 
 interface ThemeContextValue {
+  /** The mode the user chose. */
   theme: ThemeMode;
+  /** What is actually on screen once "system" is resolved. */
+  resolvedTheme: ResolvedTheme;
   isDark: boolean;
   setTheme: (next: ThemeMode) => void;
   toggleTheme: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: "light",
+  theme: "system",
+  resolvedTheme: "light",
   isDark: false,
   setTheme: () => undefined,
   toggleTheme: () => undefined,
 });
 
+function prefersDark(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia(SYSTEM_DARK_QUERY).matches;
+  } catch {
+    return false;
+  }
+}
+
 function readStoredTheme(): ThemeMode {
-  if (typeof window === "undefined") return "light";
+  if (typeof window === "undefined") return "system";
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "dark" || saved === "light") return saved;
+    if (saved === "dark" || saved === "light" || saved === "system") return saved;
   } catch {
     // Ignore storage access errors in restricted environments
   }
-  return "light";
+  return "system";
 }
 
-function applyThemeClass(mode: ThemeMode) {
+function applyThemeClass(resolved: ResolvedTheme) {
   if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  if (mode === "dark") {
-    root.classList.add("dark");
-  } else {
-    root.classList.remove("dark");
-  }
+  document.documentElement.classList.toggle("dark", resolved === "dark");
 }
+
+/**
+ * Inline script for the document head: applies the stored theme before first paint,
+ * so a dark-mode visitor never sees a light flash while the app loads.
+ */
+export const THEME_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem(${JSON.stringify(
+  THEME_STORAGE_KEY,
+)});var d=m==="dark"||(m!=="light"&&!!(window.matchMedia&&window.matchMedia(${JSON.stringify(
+  SYSTEM_DARK_QUERY,
+)}).matches));document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [theme, setThemeState] = useState<ThemeMode>(() => readStoredTheme());
+  const [systemDark, setSystemDark] = useState<boolean>(() => prefersDark());
 
   useEffect(() => {
-    const initial = readStoredTheme();
-    setThemeState(initial);
-    applyThemeClass(initial);
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(SYSTEM_DARK_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    setSystemDark(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
   }, []);
+
+  const resolvedTheme: ResolvedTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
+
+  useEffect(() => {
+    applyThemeClass(resolvedTheme);
+  }, [resolvedTheme]);
 
   const setTheme = useCallback((next: ThemeMode) => {
     setThemeState(next);
-    applyThemeClass(next);
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(THEME_STORAGE_KEY, next);
@@ -70,17 +100,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme(theme === "dark" ? "light" : "dark");
-  }, [setTheme, theme]);
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
+  }, [resolvedTheme, setTheme]);
 
   const value = useMemo(
-    () => ({
-      theme,
-      isDark: theme === "dark",
-      setTheme,
-      toggleTheme,
-    }),
-    [theme, setTheme, toggleTheme],
+    () => ({ theme, resolvedTheme, isDark: resolvedTheme === "dark", setTheme, toggleTheme }),
+    [theme, resolvedTheme, setTheme, toggleTheme],
   );
 
   return createElement(ThemeContext.Provider, { value }, children);

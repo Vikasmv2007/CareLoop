@@ -1,5 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ShieldCheck, FileText, Inbox, AlertTriangle, RotateCcw } from "lucide-react";
+import {
+  ArrowRight,
+  ShieldCheck,
+  FileText,
+  Inbox,
+  AlertTriangle,
+  RotateCcw,
+  Bell,
+  CircleCheck,
+} from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
@@ -185,6 +194,45 @@ export function Trust({ source, reviewed = false }: { source: string; reviewed?:
           ? `${t("doctorName")} ${t("reviewOn")} ${formatRelativeDisplayDate(-7, "medium", language)}`
           : `${t("pendingHuman")} ${t("reviewOn")} —`}
       </span>
+    </div>
+  );
+}
+export type AttentionItem = {
+  count: number;
+  label: string;
+  tone: "amber" | "blue";
+  view: string;
+};
+export function AttentionStrip({ items }: { items: AttentionItem[] }) {
+  const { t } = useCare();
+  if (items.length === 0) {
+    return (
+      <div className="attention-strip attention-clear" role="status">
+        <span className="attention-icon">
+          <CircleCheck size={18} />
+        </span>
+        <span>{t("onTrack")}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="attention-strip" role="status">
+      <span className="attention-icon">
+        <Bell size={18} />
+      </span>
+      <div className="attention-items">
+        {items.map((item) => (
+          <Link
+            key={`${item.view}-${item.label}`}
+            to="/workspace/$view"
+            params={{ view: item.view }}
+            className={`attention-chip attention-${item.tone}`}
+          >
+            <span className="attention-count">{item.count}</span>
+            {item.label}
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
