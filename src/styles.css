@@ -35,8 +35,19 @@
   font-display: swap;
   src: url("/fonts/anek-kannada.woff2") format("woff2");
   unicode-range:
-    U+0951-0952, U+0964-0965, U+0B83, U+0C80-0CF3, U+1CD0, U+1CD2-1CD3, U+1CDA, U+1CF2, U+1CF4,
-    U+200C-200D, U+20B9, U+25CC, U+A830-U+A835;
+    U+0951-0952,
+    U+0964-0965,
+    U+0B83,
+    U+0C80-0CF3,
+    U+1CD0,
+    U+1CD2-1CD3,
+    U+1CDA,
+    U+1CF2,
+    U+1CF4,
+    U+200C-200D,
+    U+20B9,
+    U+25CC,
+    U+A830- U+A835;
 }
 @font-face {
   font-family: "Anek Devanagari";
@@ -45,8 +56,17 @@
   font-display: swap;
   src: url("/fonts/anek-devanagari.woff2") format("woff2");
   unicode-range:
-    U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-U+A839,
-    U+A8E0-A8FF, U+11B00-11B0A;
+    U+0900-097F,
+    U+1CD0-1CF4,
+    U+1CF7-1CF9,
+    U+200C-200D,
+    U+20A8,
+    U+20B9,
+    U+20F0,
+    U+25CC,
+    U+A830- U+A839,
+    U+A8E0-A8FF,
+    U+11B00-11B0A;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -211,7 +231,8 @@
   --aurora-a: oklch(0.75 0.09 186 / 0.16);
   --aurora-b: oklch(0.75 0.06 220 / 0.12);
   --aurora-c: oklch(0.82 0.05 170 / 0.12);
-  --shadow-panel: 0 1px 2px oklch(0.18 0.012 205 / 0.04), 0 14px 36px -18px oklch(0.18 0.012 205 / 0.14);
+  --shadow-panel:
+    0 1px 2px oklch(0.18 0.012 205 / 0.04), 0 14px 36px -18px oklch(0.18 0.012 205 / 0.14);
   --shadow-card-hover: 0 10px 28px -18px oklch(0.18 0.012 205 / 0.18);
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
@@ -954,7 +975,8 @@
     box-shadow 0.14s ease,
     background-color 0.14s ease;
 }
-.care-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):hover,
+.care-field
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):hover,
 .care-field select:hover,
 .care-field textarea:hover,
 .care-input:hover {

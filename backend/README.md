@@ -28,6 +28,7 @@ Production-quality Spring Boot 3 backend for the CareLoop hospital care-continui
 ## Running Locally via Windows PowerShell
 
 1. **Verify prerequisites**:
+
    ```powershell
    java -version
    mvn -version
@@ -35,21 +36,25 @@ Production-quality Spring Boot 3 backend for the CareLoop hospital care-continui
    ```
 
 2. **Start PostgreSQL database**:
+
    ```powershell
    docker compose up -d
    ```
 
 3. **Verify Flyway migrations & compile backend**:
+
    ```powershell
    mvn clean compile
    ```
 
 4. **Run automated JUnit tests**:
+
    ```powershell
    mvn test
    ```
 
 5. **Start Spring Boot backend (Dev Profile)**:
+
    ```powershell
    mvn spring-boot:run -Dspring-boot.run.profiles=dev
    ```
@@ -60,12 +65,13 @@ Production-quality Spring Boot 3 backend for the CareLoop hospital care-continui
    - Login: `Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/auth/login" -ContentType "application/json" -Body '{"email":"patient@careloop.local","password":"Password123!"}'`
 
 7. **Stop database container**:
+
    ```powershell
    docker compose down
    ```
 
-4. Swagger UI: `http://localhost:8080/swagger-ui.html`
-5. Postman Collection: `backend/postman/CareLoop_API_Collection.json`
+8. Swagger UI: `http://localhost:8080/swagger-ui.html`
+9. Postman Collection: `backend/postman/CareLoop_API_Collection.json`
 
 ## Environment Variables (`prod` profile)
 

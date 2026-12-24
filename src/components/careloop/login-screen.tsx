@@ -249,6 +249,7 @@ export function LoginScreen({
 }) {
   const {
     state,
+    dispatch,
     saveConsent,
     t,
     language,
@@ -261,14 +262,16 @@ export function LoginScreen({
   } = useCare();
   const { isDark, toggleTheme } = useTheme();
   const router = useRouter();
-  const [authMode, setAuthMode] = useState<"quick" | "credentials">("quick");
+  const [authMode, setAuthMode] = useState<"quick" | "credentials" | "signup">("quick");
   const liveBackendAvailable = hasConfiguredBackendBase || backendOnline === true;
   const [useBackendApi, setUseBackendApi] = useState<boolean>(false);
   const [backendAction, setBackendAction] = useState<"login" | "register">("login");
   const [selectedRole, setSelectedRole] = useState<Role>("patient");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [signUpConsent, setSignUpConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -284,6 +287,7 @@ export function LoginScreen({
     harmless: true,
   });
   const firstRoleRef = useRef<HTMLButtonElement | null>(null);
+  const signUpNameRef = useRef<HTMLInputElement | null>(null);
 
   const currentStage = journeyStages.find((s) => s.id === activeStage) ?? journeyStages[0]!;
   const totalSafetyChecks =
@@ -433,11 +437,28 @@ export function LoginScreen({
 
   function jumpToDemoSignIn() {
     setAuthMode("quick");
+    setError("");
     const el = document.getElementById("signin");
     if (el && typeof el.scrollIntoView === "function") {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     firstRoleRef.current?.focus();
+  }
+
+  function jumpToSignUp() {
+    setAuthMode("signup");
+    setBackendAction("register");
+    setError("");
+    setPassword("");
+    setConfirmPassword("");
+    setShowPassword(false);
+    const el = document.getElementById("signin");
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    window.setTimeout(() => {
+      signUpNameRef.current?.focus();
+    }, 50);
   }
 
   function handleConsentPreviewToggle(key: ConsentKey, nextValue: boolean) {
@@ -507,24 +528,51 @@ export function LoginScreen({
       return;
     }
 
+    const isRegisterFlow = authMode === "signup" || (useBackendApi && backendAction === "register");
+    const trimmedName = fullName.trim();
+
+    if (isRegisterFlow) {
+      if (
+        !trimmedName ||
+        trimmedName.length > 120 ||
+        hasControlChars(trimmedName) ||
+        containsUnsafeMarkup(trimmedName)
+      ) {
+        recordFailedAttempt("Enter a valid full name without special markup characters.");
+        return;
+      }
+      if (authMode === "signup" && password !== confirmPassword) {
+        recordFailedAttempt(t("loginPasswordsMismatch"));
+        return;
+      }
+      if (authMode === "signup" && !signUpConsent) {
+        recordFailedAttempt(t("loginSignUpConsentError"));
+        return;
+      }
+    }
+
     if (!useBackendApi) {
       if (typeof globalThis.crypto?.subtle?.digest === "function") {
         const bytes = new TextEncoder().encode(`${normalizedIdentifier}:${password}`);
         await globalThis.crypto.subtle.digest("SHA-256", bytes);
       }
+      if (authMode === "signup") {
+        if (selectedRole === "patient") {
+          dispatch({
+            type: "profile",
+            profile: { ...state.patient, name: trimmedName },
+          });
+        } else if (selectedRole === "walkin") {
+          dispatch({ type: "register", name: trimmedName });
+        }
+        toast.success(t("loginSignUpSuccess"));
+      }
       setFailedAttempts(0);
       setLockoutUntil(0);
       setPassword("");
+      setConfirmPassword("");
       setError("");
       onSelectRole(selectedRole);
-      return;
-    }
-
-    if (
-      backendAction === "register" &&
-      (!fullName.trim() || hasControlChars(fullName) || containsUnsafeMarkup(fullName.trim()))
-    ) {
-      recordFailedAttempt("Enter a valid full name without special markup characters.");
       return;
     }
 
@@ -538,15 +586,14 @@ export function LoginScreen({
         );
         return;
       }
-      const authedRole =
-        backendAction === "register"
-          ? await registerWithBackend({
-              email: normalizedIdentifier,
-              password,
-              role: selectedRole,
-              name: fullName.trim() || "CareLoop Patient",
-            })
-          : await signInWithBackend(normalizedIdentifier, password);
+      const authedRole = isRegisterFlow
+        ? await registerWithBackend({
+            email: normalizedIdentifier,
+            password,
+            role: selectedRole,
+            name: trimmedName || "CareLoop Patient",
+          })
+        : await signInWithBackend(normalizedIdentifier, password);
       setFailedAttempts(0);
       setLockoutUntil(0);
       toast.success(`Authenticated with Spring Boot (${authedRole})`);
@@ -559,6 +606,7 @@ export function LoginScreen({
       );
     } finally {
       setPassword("");
+      setConfirmPassword("");
       setSubmitting(false);
     }
   }
@@ -643,8 +691,8 @@ export function LoginScreen({
 
                 <p className="text-xs font-medium text-foreground">{t("safetyAiRule")}</p>
 
-                {/* Hero Actions: Magnet "Try the Demo" + Implementation Status */}
-                <div className="pt-1 flex flex-wrap items-center gap-4">
+                {/* Hero Actions: Magnet "Try the Demo" + Sign up + Implementation Status */}
+                <div className="pt-1 flex flex-wrap items-center gap-3 sm:gap-4">
                   <Magnet>
                     <Button
                       onClick={jumpToDemoSignIn}
@@ -655,6 +703,15 @@ export function LoginScreen({
                       <ArrowRight size={16} aria-hidden="true" />
                     </Button>
                   </Magnet>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={jumpToSignUp}
+                    className="h-10 sm:h-11 px-5 bg-card"
+                  >
+                    {t("loginSignUpTab")}
+                  </Button>
                   <Link
                     to="/implementation-status"
                     className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
@@ -717,7 +774,7 @@ export function LoginScreen({
                   <div
                     role="tablist"
                     aria-label="Sign in mode"
-                    className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted"
+                    className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-muted"
                   >
                     <button
                       type="button"
@@ -727,7 +784,7 @@ export function LoginScreen({
                         setAuthMode("quick");
                         setError("");
                       }}
-                      className={`py-1.5 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                      className={`py-1.5 px-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
                         authMode === "quick"
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -741,15 +798,36 @@ export function LoginScreen({
                       aria-selected={authMode === "credentials"}
                       onClick={() => {
                         setAuthMode("credentials");
+                        setBackendAction("login");
                         setError("");
                       }}
-                      className={`py-1.5 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                      className={`py-1.5 px-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
                         authMode === "credentials"
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {t("loginCredentialsTab")}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={authMode === "signup"}
+                      onClick={() => {
+                        setAuthMode("signup");
+                        setBackendAction("register");
+                        setPassword("");
+                        setConfirmPassword("");
+                        setShowPassword(false);
+                        setError("");
+                      }}
+                      className={`py-1.5 px-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                        authMode === "signup"
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {t("loginSignUpTab")}
                     </button>
                   </div>
 
@@ -919,16 +997,24 @@ export function LoginScreen({
                         </div>
                       </div>
 
-                      {liveBackendAvailable && useBackendApi && backendAction === "register" && (
+                      {(authMode === "signup" ||
+                        (liveBackendAvailable &&
+                          useBackendApi &&
+                          backendAction === "register")) && (
                         <label className="care-field">
                           <span>{t("patientName")}</span>
                           <input
+                            ref={authMode === "signup" ? signUpNameRef : undefined}
                             type="text"
+                            autoComplete="name"
                             required
                             maxLength={120}
                             value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                            placeholder={t("patientName")}
+                            onChange={(e) => {
+                              setFullName(e.target.value);
+                              if (error) setError("");
+                            }}
+                            placeholder={t("loginFullNamePlaceholder")}
                           />
                         </label>
                       )}
@@ -958,7 +1044,8 @@ export function LoginScreen({
                           <input
                             type={showPassword ? "text" : "password"}
                             autoComplete={
-                              useBackendApi && backendAction === "register"
+                              authMode === "signup" ||
+                              (useBackendApi && backendAction === "register")
                                 ? "new-password"
                                 : "current-password"
                             }
@@ -1011,6 +1098,47 @@ export function LoginScreen({
                         </span>
                       </label>
 
+                      {authMode === "signup" && (
+                        <>
+                          <label className="care-field">
+                            <span>{t("loginConfirmPasswordLabel")}</span>
+                            <input
+                              type={showPassword ? "text" : "password"}
+                              autoComplete="new-password"
+                              minLength={12}
+                              maxLength={128}
+                              required
+                              aria-invalid={Boolean(error)}
+                              value={confirmPassword}
+                              onChange={(e) => {
+                                setConfirmPassword(e.target.value);
+                                if (error) setError("");
+                              }}
+                              placeholder={t("loginConfirmPasswordPlaceholder")}
+                            />
+                          </label>
+
+                          <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={signUpConsent}
+                              onChange={(e) => {
+                                setSignUpConsent(e.target.checked);
+                                if (error) setError("");
+                              }}
+                              className="mt-0.5 h-4 w-4 rounded border-border accent-primary shrink-0"
+                            />
+                            <span className="leading-relaxed">{t("loginSignUpConsent")}</span>
+                          </label>
+
+                          {!useBackendApi && (
+                            <p className="text-[11px] text-muted-foreground">
+                              {t("loginSignUpDemoNote")}
+                            </p>
+                          )}
+                        </>
+                      )}
+
                       {error && (
                         <p role="alert" className="text-xs text-destructive font-medium">
                           {error}
@@ -1026,11 +1154,43 @@ export function LoginScreen({
                         {submitting
                           ? "Connecting..."
                           : useBackendApi
-                            ? `${backendAction === "register" ? "Register & sign in" : "Sign in via Spring Boot"}`
-                            : `${t("loginSignInButton")} · ${t(selectedRole)}`}
+                            ? `${authMode === "signup" || backendAction === "register" ? "Register & sign in" : "Sign in via Spring Boot"}`
+                            : authMode === "signup"
+                              ? `${t("loginSignUpButton")} · ${t(selectedRole)}`
+                              : `${t("loginSignInButton")} · ${t(selectedRole)}`}
                       </Button>
                     </form>
                   )}
+
+                  <div className="pt-1 text-center text-xs text-muted-foreground">
+                    {authMode === "signup" ? (
+                      <>
+                        {t("loginHaveAccountPrompt")}{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode("credentials");
+                            setBackendAction("login");
+                            setError("");
+                          }}
+                          className="font-semibold text-primary underline underline-offset-4 hover:text-primary/80 cursor-pointer"
+                        >
+                          {t("loginCredentialsTab")}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {t("loginNewHerePrompt")}{" "}
+                        <button
+                          type="button"
+                          onClick={jumpToSignUp}
+                          className="font-semibold text-primary underline underline-offset-4 hover:text-primary/80 cursor-pointer"
+                        >
+                          {t("loginSignUpTab")}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-border flex items-start gap-2 text-xs text-muted-foreground">

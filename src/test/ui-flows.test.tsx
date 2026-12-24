@@ -1115,4 +1115,46 @@ describe("CareLoop UI end-to-end audit flows", () => {
     fireEvent.click(screen.getByText("view-billing"));
     expect(screen.getByRole("heading", { level: 1, name: /Billing check/i })).toBeInTheDocument();
   });
+
+  it("Front-page Sign up tab validates name, password match, consent, and creates a patient demo account", async () => {
+    await renderWithRouter(null, "overview", { renderLogin: true });
+
+    const signUpTab = screen.getByRole("tab", { name: /^Sign up$/i });
+    expect(signUpTab).toBeInTheDocument();
+    fireEvent.click(signUpTab);
+
+    const nameInput = screen.getByPlaceholderText(/Enter your full name/i);
+    const emailInput = screen.getByPlaceholderText(/Enter your email ID/i);
+    const pwInput = screen.getByPlaceholderText(/Strong password/i);
+    const confirmInput = screen.getByPlaceholderText(/Re-enter your password/i);
+    const consentBox = screen.getByRole("checkbox", {
+      name: /I agree to create a CareLoop account/i,
+    });
+    const submitBtn = screen.getByRole("button", { name: /Create account/i });
+
+    // Missing name rejected
+    fireEvent.change(emailInput, { target: { value: "kiran.test@example.com" } });
+    fireEvent.change(pwInput, { target: { value: "Kaveri!Health#92" } });
+    fireEvent.change(confirmInput, { target: { value: "Kaveri!Health#92" } });
+    fireEvent.click(submitBtn);
+    expect(screen.getByRole("alert")).toHaveTextContent(/valid full name/i);
+
+    // Mismatched confirm password rejected
+    fireEvent.change(nameInput, { target: { value: "Kiran Rao" } });
+    fireEvent.change(confirmInput, { target: { value: "Different!Pass#99" } });
+    fireEvent.click(submitBtn);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Passwords do not match/i);
+
+    // Missing consent rejected
+    fireEvent.change(confirmInput, { target: { value: "Kaveri!Health#92" } });
+    fireEvent.click(submitBtn);
+    expect(screen.getByRole("alert")).toHaveTextContent(/accept the account terms/i);
+
+    // Valid sign up creates demo session and updates patient name
+    fireEvent.click(consentBox);
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1, name: "Kiran Rao" })).toBeInTheDocument();
+    });
+  });
 });

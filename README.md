@@ -242,4 +242,4 @@ mvn test          # Runs CareContinuityIntegrationTest & FeatureCompletenessAndS
 <div align="center">
   <sub>Built for safer, connected outpatient care · All demo identities and medical records are fictional.</sub>
 </div>
-"# Careloop_" 
+"# Careloop_"
