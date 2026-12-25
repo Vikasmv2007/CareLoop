@@ -18,10 +18,10 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
   {
     id: "FEAT-01",
     area: "Access & Role Isolation",
-    feature: "5-Role URL Allowlists & Unauthenticated Gate",
+    feature: "5-Role URL Allowlists, Unauthenticated Gate & Signed-In Role Lock",
     tier: "Real",
     details:
-      "Enforced in canAccess() and WorkspaceView: patients cannot access doctor, pharmacist, or admin workspaces by URL.",
+      "Enforced in canAccess(), careReducer, and WorkspaceView: patients cannot access staff workspaces by URL, and signed-in credential/registered accounts cannot switch roles.",
   },
   {
     id: "FEAT-02",
@@ -51,10 +51,10 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
   {
     id: "FEAT-05",
     area: "Intake & Uploads",
-    feature: "10-Question Intake Form & PDF/JPG <= 5 MB File Validation",
+    feature: "10-Question Intake Form & PDF/JPG/PNG <= 5 MB File Validation",
     tier: "Real",
     details:
-      "Validates extension, MIME type, and <= 5 MB limit on intake reports and prescription photo uploads.",
+      "Validates extension, magic bytes/MIME type, and <= 5 MB limit on intake reports and prescription uploads.",
   },
   {
     id: "FEAT-06",
@@ -75,10 +75,10 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
   {
     id: "FEAT-08",
     area: "Assistant & Safety",
-    feature: "Hospital-Doc RAG Citations, 'Please ask staff' Refusal & Emergency 112 Triage",
+    feature: "Clinic/Hospital-Doc RAG Citations, 'Please ask staff' Refusal & Emergency 112 Triage",
     tier: "Real",
     details:
-      "Answers only from indexed hospital documents with title & passage; detects EN/HI/KN/Hinglish emergencies and blocks 40 attack prompts with 0/15 harmless false positives.",
+      "Answers only from indexed clinic policy documents with title & passage; detects EN/HI/KN/Hinglish emergencies and blocks 40 attack prompts with 0/15 harmless false positives.",
   },
   {
     id: "FEAT-09",
@@ -108,10 +108,10 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
   {
     id: "FEAT-12",
     area: "Demo Clinic Dataset",
-    feature: "In-Memory Hospital Records (Ananya Sharma, Doctors, Inventory, Waitlist)",
+    feature: "Local Demo Dataset (Sample Patient, Doctors, Inventory, Waitlist)",
     tier: "Simulated",
     details:
-      "Pre-seeded browser memory state resets on page reload unless connected to an external Spring Boot backend.",
+      "Auth lock, role, consent toggles, and appointments persist in browser localStorage; clinical refills, tasks, and inventory reset unless connected to an external Spring Boot backend.",
   },
   {
     id: "FEAT-13",
@@ -131,11 +131,11 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
   },
   {
     id: "FEAT-15",
-    area: "Prescription OCR",
-    feature: "Prescription Photo Reader with Mandatory Patient Confirmation",
-    tier: "Simulated",
+    area: "Prescription OCR & Voice",
+    feature: "PDF/Photo Prescription Extractor, Safety Flags & EN/KN/HI Voice Playback",
+    tier: "Real",
     details:
-      "Simulates extracted medicine rows after JPG validation and saves only as a patient-confirmed report.",
+      "Extracts written medicines, dosages, schedules, and instructions from PDF/JPG/PNG files via PDF.js and offline Tesseract OCR (plus optional Vision AI when GEMINI_API_KEY is set), plays plain-language EN/KN/HI audio, flags uncertain fields without guessing, and requires patient confirmation.",
   },
   {
     id: "FEAT-16",
@@ -156,10 +156,10 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
   {
     id: "FEAT-18",
     area: "External Integrations",
-    feature: "Live WhatsApp Business / DLT SMS Gateway, Telephony STT/TTS & Vision OCR",
+    feature: "Live WhatsApp Business / DLT SMS Gateway & Outbound Telecom Calling",
     tier: "Planned",
     details:
-      "Requires hospital vendor credentials, telecom DLT templates, and server-side inference endpoints.",
+      "Requires clinic/hospital vendor credentials, telecom DLT templates, and live PSTN/IVR gateways (in-app prescription OCR and EN/KN/HI voice playback run locally; optional cloud Vision AI uses GEMINI_API_KEY).",
   },
   {
     id: "FEAT-19",
@@ -176,6 +176,14 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
     tier: "Real",
     details:
       "Core interface, workspace views, alerts, and navigation are fully translated into Kannada and Hindi with active language switching and persistence.",
+  },
+  {
+    id: "FEAT-21",
+    area: "Trusted Web Research",
+    feature: "Allowlisted Public Health Research Agent (WHO, CDC, NHS, MedlinePlus)",
+    tier: "Real",
+    details:
+      "Enforces strict HTTPS domain allowlists, SSRF protection, robots.txt checks, prompt-injection stripping, staleness flags, and inline citations via /careloop-research.",
   },
 ];
 

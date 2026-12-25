@@ -12,7 +12,7 @@ import {
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useCare } from "@/lib/careloop/store";
-import { formatRelativeDisplayDate } from "@/lib/careloop/data";
+import { canAccess, formatRelativeDisplayDate } from "@/lib/careloop/data";
 import type { TextKey } from "@/lib/careloop/translations";
 
 interface ErrorBoundaryProps {
@@ -275,6 +275,22 @@ export function ComingSoon() {
     target?: string | undefined;
     location: string;
   }[] = [
+    {
+      key: "rxExplainerTitle",
+      desc: "rxExplainerSub",
+      tierTone: "green",
+      tierLabel: "soon",
+      target: state.role === "patient" ? "prescriptions" : undefined,
+      location: `${t("patient")} → ${t("prescriptions")}`,
+    },
+    {
+      key: "research",
+      desc: "researchSub",
+      tierTone: "green",
+      tierLabel: "soon",
+      target: state.role && canAccess(state.role, "research") ? "research" : undefined,
+      location: `${t("patient")} / ${t("doctor")} → ${t("research")}`,
+    },
     {
       key: "voice",
       desc: "voiceSub",
