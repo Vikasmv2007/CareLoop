@@ -1260,9 +1260,8 @@ describe("CareLoop UI end-to-end audit flows", () => {
     fireEvent.click(screen.getByRole("button", { name: /^SMS$/i }));
     fireEvent.click(screen.getByRole("button", { name: /Preview reminder/i }));
     expect(
-      await screen.findByText(
-        /Reminder preview recorded\. No external message was sent\. \(SMS\)/i,
-      ),
+      await screen.findByText(/SMS · Reminder preview recorded\. No external message was sent\./i),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Preview only\. No message is sent\./i)).not.toBeInTheDocument();
   });
 });

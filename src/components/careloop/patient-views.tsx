@@ -1238,12 +1238,13 @@ export function MedicinesView() {
             <Send />
             {t(isSignedIn ? "previewReminder" : "simulate")}
           </Button>
-          {lastPreviewChannel && (
+          {lastPreviewChannel ? (
             <Note>
-              {t("reminderPreviewLogged")} ({t(lastPreviewChannel)})
+              {t(lastPreviewChannel)} · {t("reminderPreviewLogged")}
             </Note>
+          ) : (
+            <p className="small-copy mt-3">{t("noSend")}</p>
           )}
-          <p className="small-copy mt-3">{t("noSend")}</p>
           {!state.consent.reminders && <Note>{t("reminderOff")}</Note>}
         </Section>
       </div>
