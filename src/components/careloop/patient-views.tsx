@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { PrescriptionExplainerPanel } from "./prescription-explainer-panel";
-import { useCare } from "@/lib/careloop/store";
+import { useCare, deriveDisplayNameFromIdentifier } from "@/lib/careloop/store";
 import {
   doctors,
   APPOINTMENT_SLOTS,
@@ -1108,9 +1108,37 @@ export function PrescriptionsView() {
     </>
   );
 }
+function resolveEffectivePatientName(
+  patientName: string,
+  isRoleLocked: boolean,
+  authUserName: string | null,
+  authUserEmail: string | null,
+): string {
+  if (isRoleLocked && patientName === "Ananya Sharma") {
+    return (
+      authUserName || (authUserEmail ? deriveDisplayNameFromIdentifier(authUserEmail) : "Patient")
+    );
+  }
+  return patientName;
+}
+
 export function MedicinesView() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, isRoleLocked, sessionMode, authUserName, authUserEmail } = useCare();
   const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
+  const [lastPreviewChannel, setLastPreviewChannel] = useState<"whatsapp" | "sms" | null>(null);
+  const isSignedIn = isRoleLocked || sessionMode === "backend";
+  const effectivePatientName = resolveEffectivePatientName(
+    state.patient.name,
+    isRoleLocked,
+    authUserName,
+    authUserEmail,
+  );
+  const patientFirstName = effectivePatientName.split(/\s+/)[0] || "Patient";
+  const personalizedReminder =
+    isSignedIn || effectivePatientName !== "Ananya Sharma"
+      ? t("reminderMessage").replace(/Ananya|ಅನನ್ಯಾ|अनन्या/g, patientFirstName)
+      : t("reminderMessage");
+  const dueMedicines = state.medicines.filter((m) => m.active && m.status !== "taken");
   return (
     <>
       <PageHeading title={t("medicines")} subtitle={t("medicineSub")} />
@@ -1189,25 +1217,32 @@ export function MedicinesView() {
           <div className="mock-phone">
             <strong>{t(channel)}</strong>
             <div className="mock-message">
-              {state.patient.name === "Ananya Sharma"
-                ? t("reminderMessage")
-                : t("reminderMessage").replace(
-                    /Ananya|ಅನನ್ಯಾ|अनन्या/g,
-                    state.patient.name.split(/\s+/)[0] || "Patient",
-                  )}
-              <small>{t("automated")}</small>
+              <p>{personalizedReminder}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                <strong>{t("nextDueSchedule")}:</strong>{" "}
+                {dueMedicines.length > 0
+                  ? dueMedicines.map((m) => `${m.name} · ${m.dose}`).join(", ")
+                  : t("allDosesLogged")}
+              </p>
+              <small>{t(isSignedIn ? "automatedPreview" : "automated")}</small>
             </div>
           </div>
           <Button
             disabled={!state.consent.reminders}
             onClick={() => {
               dispatch({ type: "reminder", channel: "care" });
-              toast.success(t("noSend"));
+              setLastPreviewChannel(channel);
+              toast.success(`${t(channel)}: ${t("noSend")}`);
             }}
           >
             <Send />
-            {t("simulate")}
+            {t(isSignedIn ? "previewReminder" : "simulate")}
           </Button>
+          {lastPreviewChannel && (
+            <Note>
+              {t("reminderPreviewLogged")} ({t(lastPreviewChannel)})
+            </Note>
+          )}
           <p className="small-copy mt-3">{t("noSend")}</p>
           {!state.consent.reminders && <Note>{t("reminderOff")}</Note>}
         </Section>
@@ -1216,7 +1251,16 @@ export function MedicinesView() {
   );
 }
 export function FollowupView() {
-  const { state, dispatch, t, language } = useCare();
+  const { state, dispatch, t, language, isRoleLocked, sessionMode, authUserName, authUserEmail } =
+    useCare();
+  const isSignedIn = isRoleLocked || sessionMode === "backend";
+  const effectivePatientName = resolveEffectivePatientName(
+    state.patient.name,
+    isRoleLocked,
+    authUserName,
+    authUserEmail,
+  );
+  const patientFirstName = effectivePatientName.split(/\s+/)[0] || "Patient";
   const missedReasonsList = ["feeling fine", "too far", "cost", "forgot", "unwell"];
   const [missed, setMissed] = useState(
     state.followup === "missed" || missedReasonsList.includes(state.followup),
@@ -1290,10 +1334,9 @@ export function FollowupView() {
           <div className="mock-phone mt-3 mb-4">
             <strong>Automated 7-day check-in message</strong>
             <div className="mock-message">
-              Hello {state.patient.name.split(" ")[0]}, it has been one week since your visit at
-              your hospital. How are you feeling? Reply if you feel unwell for a nurse or doctor
-              call.
-              <small>{t("automated")}</small>
+              Hello {patientFirstName}, it has been one week since your visit at your hospital. How
+              are you feeling? Reply if you feel unwell for a nurse or doctor call.
+              <small>{t(isSignedIn ? "automatedPreview" : "automated")}</small>
             </div>
           </div>
           <div className="row-actions mt-4">
@@ -1342,8 +1385,8 @@ export function FollowupView() {
             </strong>
             <div className="mock-message">
               {voiceLang === "kn"
-                ? `Namaskara ${state.patient.name.split(/\s+/)[0] || "Patient"}, idu nimma aspatreya swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri.`
-                : `Namaste ${state.patient.name.split(/\s+/)[0] || "Patient"}, yeh aapke hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein.`}
+                ? `Namaskara ${patientFirstName}, idu nimma aspatreya swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri.`
+                : `Namaste ${patientFirstName}, yeh aapke hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein.`}
               <small>{t(state.consent.recording ? "voiceRecordingOn" : "voiceRecordingOff")}</small>
             </div>
           </div>
@@ -1669,7 +1712,7 @@ interface ChatMessage {
   citations?: RagCitation[];
 }
 export function AssistantView({ symptom = false }: { symptom?: boolean }) {
-  const { state, dispatch, t, language, sessionMode } = useCare();
+  const { state, dispatch, t, language, sessionMode, isRoleLocked } = useCare();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sheetResult, setSheetResult] = useState<AssistantTestSheetResult | null>(null);
@@ -1748,7 +1791,8 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
       />
       <Section title={t("hospital")} action={<Status>{t("automatedLabel")}</Status>}>
         <Note>
-          {t("automated")} {t("safety")}
+          {t(isRoleLocked || sessionMode === "backend" ? "automatedPreview" : "automated")}{" "}
+          {t("safety")}
         </Note>
         {!symptom && (
           <div className="chat-suggestions">

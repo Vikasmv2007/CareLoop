@@ -321,13 +321,7 @@ export function PrescriptionExplainerPanel() {
             }
 
             if (!isJsdom) {
-              if (visionJson.code === "NO_KEY") {
-                setOcrModeNote(
-                  "Cursive doctor handwriting requires Vision AI on the server (GEMINI_API_KEY in Settings > Secrets). Running offline browser OCR instead, which works best on clear printed text.",
-                );
-              } else {
-                setOcrModeNote(t("rxVisionUnavailableFallback"));
-              }
+              setOcrModeNote(t("rxVisionUnavailableFallback"));
             }
           } catch {
             if (!isJsdom) {
@@ -719,7 +713,7 @@ export function PrescriptionExplainerPanel() {
 
       {analysis && (
         <div className="mt-5 space-y-4">
-          {ocrModeNote && <Note warning>{ocrModeNote}</Note>}
+          {ocrModeNote && !analysis.needsReupload && <Note warning>{ocrModeNote}</Note>}
           {analysis.safetyFlags.length > 0 && (
             <div role="alert" className="error-summary">
               <div className="flex items-center gap-2 font-semibold">
@@ -738,6 +732,7 @@ export function PrescriptionExplainerPanel() {
             <Note warning>
               <strong>{t("rxUnreadableHeading")}</strong>
               <p className="mt-1">{analysis.unreadableReason}</p>
+              {ocrModeNote && <p className="mt-2 text-xs opacity-90">{ocrModeNote}</p>}
             </Note>
           ) : (
             <>

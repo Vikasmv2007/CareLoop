@@ -958,8 +958,14 @@ export function PermissionsView() {
   );
 }
 export function RemindersView() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, isRoleLocked, sessionMode } = useCare();
   const [channel, setChannel] = useState<"care" | "marketing">("care");
+  const isSignedIn = isRoleLocked || sessionMode === "backend";
+  const patientFirstName = state.patient.name.split(/\s+/)[0] || "Patient";
+  const careReminderText =
+    state.patient.name !== "Ananya Sharma"
+      ? t("reminderMessage").replace(/Ananya|ಅನನ್ಯಾ|अनन्या/g, patientFirstName)
+      : t("reminderMessage");
   return (
     <>
       <PageHeading title={t("reminders")} subtitle={t("remindersSub")} />
@@ -993,8 +999,8 @@ export function RemindersView() {
         <div className="mock-phone">
           <strong>{t(channel === "care" ? "careChannel" : "marketingChannel")}</strong>
           <div className="mock-message">
-            {t(channel === "care" ? "reminderMessage" : "marketingMessage")}
-            <small>{t("automated")}</small>
+            {channel === "care" ? careReminderText : t("marketingMessage")}
+            <small>{t(isSignedIn ? "automatedPreview" : "automated")}</small>
           </div>
         </div>
         <Button
@@ -1005,7 +1011,7 @@ export function RemindersView() {
           }}
         >
           <Send />
-          {t("simulate")}
+          {t(isSignedIn ? "previewReminder" : "simulate")}
         </Button>
         {((channel === "care" && !state.consent.reminders) ||
           (channel === "marketing" && !state.consent.marketing)) && (

@@ -279,11 +279,16 @@ export const en = {
     "It’s okay to need a little help. Your care team has been asked to check in after two missed doses.",
   reminderPreview: "Reminder preview",
   automated: "This is an automated demo message. You can ask a human for help.",
+  automatedPreview: "This is an automated care reminder preview. You can ask a human for help.",
   reminderMessage:
     "Hello Ananya, this is your care reminder from your hospital. Please follow the medicine timing in your prescription. Reply HUMAN to reach staff.",
   sms: "SMS",
   whatsapp: "WhatsApp",
   simulate: "Simulate reminder",
+  previewReminder: "Preview reminder",
+  reminderPreviewLogged: "Reminder preview recorded. No external message was sent.",
+  nextDueSchedule: "Scheduled medicines today",
+  allDosesLogged: "All scheduled doses for today are already logged.",
   noSend: "Preview only. No message is sent.",
   reminderOff: "Care reminders are off in your consent settings.",
   photoReader: "Prescription photo reader",
@@ -781,7 +786,7 @@ export const en = {
   rxNoFileSelected: "No file selected",
   rxDropzoneHint: "Click Choose file or drag & drop a PDF, JPG, or PNG here.",
   rxVisionUnavailableFallback:
-    "Vision AI is temporarily unavailable on the server (check GEMINI_API_KEY in Settings > Secrets). Running offline browser OCR instead, which works best on clear printed text and never invents missing details.",
+    "Server handwriting Vision AI is currently unavailable; running offline browser OCR instead (works best on clear printed prescriptions and never invents missing details).",
   rxAcceptedFormatsNote:
     "Accepted formats: PDF, JPG/JPEG, PNG (up to 5 MB). Documents remain private to your patient account and never invent missing dosages.",
   rxInvalidFileType: "Rejected: only valid PDF, JPG/JPEG, or PNG prescription files are supported.",
@@ -1191,11 +1196,16 @@ const kn: Record<TextKey, string> = {
   nudge: "ಸ್ವಲ್ಪ ಸಹಾಯ ಕೇಳುವುದು ಸಹಜ. ಎರಡು ಡೋಸ್ ತಪ್ಪಿದ ನಂತರ ನಿಮ್ಮ ಆರೈಕೆ ತಂಡಕ್ಕೆ ತಿಳಿಸಲಾಗಿದೆ.",
   reminderPreview: "ಜ್ಞಾಪನೆ ಮುನ್ನೋಟ",
   automated: "ಇದು ಸ್ವಯಂಚಾಲಿತ ಡೆಮೊ ಸಂದೇಶ. ಸಹಾಯಕ್ಕಾಗಿ ನೀವು ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಬಹುದು.",
+  automatedPreview: "ಇದು ಸ್ವಯಂಚಾಲಿತ ಆರೈಕೆ ಜ್ಞಾಪನೆ ಮುನ್ನೋಟ. ಸಹಾಯಕ್ಕಾಗಿ ನೀವು ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಬಹುದು.",
   reminderMessage:
     "ನಮಸ್ಕಾರ ಅನನ್ಯಾ, ಇದು ನಿಮ್ಮ ಆಸ್ಪತ್ರೆಯ ಆರೈಕೆ ಜ್ಞಾಪನೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಔಷಧ ಚೀಟಿಯ ಸಮಯವನ್ನು ಪಾಲಿಸಿ. ಸಿಬ್ಬಂದಿಗಾಗಿ HUMAN ಎಂದು ಉತ್ತರಿಸಿ.",
   sms: "SMS",
   whatsapp: "WhatsApp",
   simulate: "ಜ್ಞಾಪನೆ ಸಿಮ್ಯುಲೇಟ್ ಮಾಡಿ",
+  previewReminder: "ಜ್ಞಾಪನೆ ಮುನ್ನೋಟ ನೋಡಿ",
+  reminderPreviewLogged: "ಜ್ಞಾಪನೆ ಮುನ್ನೋಟ ದಾಖಲಾಗಿದೆ. ಯಾವುದೇ ಹೊರಗಿನ ಸಂದೇಶ ಕಳುಹಿಸಲಾಗಿಲ್ಲ.",
+  nextDueSchedule: "ಇಂದಿನ ನಿಗದಿತ ಔಷಧಿಗಳು",
+  allDosesLogged: "ಇಂದಿನ ಎಲ್ಲಾ ನಿಗದಿತ ಡೋಸ್‌ಗಳನ್ನು ಈಗಾಗಲೇ ದಾಖಲಿಸಲಾಗಿದೆ.",
   noSend: "ಮುನ್ನೋಟ ಮಾತ್ರ. ಯಾವುದೇ ಸಂದೇಶ ಕಳುಹಿಸಲಾಗಿಲ್ಲ.",
   reminderOff: "ನಿಮ್ಮ ಸಮ್ಮತಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಆರೈಕೆ ಜ್ಞಾಪನೆಗಳು ಆಫ್ ಆಗಿವೆ.",
   photoReader: "ಔಷಧ ಚೀಟಿ ಫೋಟೋ ರೀಡರ್",
@@ -1679,7 +1689,7 @@ const kn: Record<TextKey, string> = {
   rxNoFileSelected: "ಯಾವುದೇ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿಲ್ಲ",
   rxDropzoneHint: "ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ ಬಟನ್ ಒತ್ತಿ ಅಥವಾ PDF, JPG, PNG ಫೈಲ್ ಇಲ್ಲಿ ಎಳೆದು ಬಿಡಿ.",
   rxVisionUnavailableFallback:
-    "ಸರ್ವರ್‌ನಲ್ಲಿ Vision AI ತಾತ್ಕಾಲಿಕವಾಗಿ ಲಭ್ಯವಿಲ್ಲ (Settings > Secrets ನಲ್ಲಿ GEMINI_API_KEY ಪರಿಶೀಲಿಸಿ). ಬದಲಿಗೆ ಆಫ್‌ಲೈನ್ ಬ್ರೌಸರ್ OCR ಬಳಸಲಾಗುತ್ತಿದೆ; ಇದು ಸ್ಪಷ್ಟ ಮುದ್ರಿತ ಪಠ್ಯಕ್ಕೆ ಉತ್ತಮವಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.",
+    "ಸರ್ವರ್ ಕೈಬರಹದ Vision AI ಪ್ರಸ್ತುತ ಲಭ್ಯವಿಲ್ಲ; ಬದಲಿಗೆ ಆಫ್‌ಲೈನ್ ಬ್ರೌಸರ್ OCR ಬಳಸಲಾಗುತ್ತಿದೆ (ಸ್ಪಷ್ಟ ಮುದ್ರಿತ ಔಷಧ ಚೀಟಿಗಳಿಗೆ ಇದು ಉತ್ತಮವಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ).",
   rxAcceptedFormatsNote:
     "ಅನುಮೋದಿತ ಸ್ವರೂಪಗಳು: PDF, JPG/JPEG, PNG (5 MB ವರೆಗೆ). ದಾಖಲೆಗಳು ನಿಮ್ಮ ಖಾತೆಗೆ ಮಾತ್ರ ಖಾಸಗಿಯಾಗಿರುತ್ತವೆ.",
   rxInvalidFileType: "ತಿರಸ್ಕರಿಸಲಾಗಿದೆ: ಮಾನ್ಯ PDF, JPG/JPEG ಅಥವಾ PNG ಔಷಧ ಚೀಟಿ ಫೈಲ್‌ಗಳು ಮಾತ್ರ ಸ್ವೀಕರಿಸಲ್ಪಡುತ್ತವೆ.",
@@ -2083,11 +2093,16 @@ const hi: Record<TextKey, string> = {
   nudge: "मदद की ज़रूरत होना सामान्य है। दो खुराक छूटने पर आपकी देखभाल टीम को सूचित किया गया है।",
   reminderPreview: "रिमाइंडर पूर्वावलोकन",
   automated: "यह एक स्वचालित डेमो संदेश है। आप सहायता के लिए स्टाफ से पूछ सकते हैं।",
+  automatedPreview: "यह एक स्वचालित देखभाल रिमाइंडर पूर्वावलोकन है। आप सहायता के लिए स्टाफ से पूछ सकते हैं।",
   reminderMessage:
     "नमस्ते अनन्या, यह आपके अस्पताल से आपका देखभाल रिमाइंडर है। कृपया नुस्खे के अनुसार दवा का समय मानें। स्टाफ के लिए HUMAN लिखें।",
   sms: "SMS",
   whatsapp: "WhatsApp",
   simulate: "रिमाइंडर सिम्युलेट करें",
+  previewReminder: "रिमाइंडर पूर्वावलोकन देखें",
+  reminderPreviewLogged: "रिमाइंडर पूर्वावलोकन सहेजा गया। कोई बाहरी संदेश नहीं भेजा गया।",
+  nextDueSchedule: "आज की निर्धारित दवाइयाँ",
+  allDosesLogged: "आज की सभी निर्धारित खुराकें पहले ही दर्ज की जा चुकी हैं।",
   noSend: "केवल पूर्वावलोकन। कोई संदेश नहीं भेजा गया।",
   reminderOff: "आपकी सहमति सेटिंग्स में देखभाल रिमाइंडर बंद हैं।",
   photoReader: "नुस्खा फोटो रीडर",
@@ -2569,7 +2584,7 @@ const hi: Record<TextKey, string> = {
   rxNoFileSelected: "कोई फ़ाइल नहीं चुनी गई",
   rxDropzoneHint: "फ़ाइल चुनें पर क्लिक करें या PDF, JPG, PNG यहाँ ड्रैग और ड्रॉप करें।",
   rxVisionUnavailableFallback:
-    "सर्वर पर Vision AI अस्थायी रूप से उपलब्ध नहीं है (Settings > Secrets में GEMINI_API_KEY जांचें)। इसके बजाय ऑफ़लाइन ब्राउज़र OCR चल रहा है, जो साफ़ छपे हुए पाठ पर सबसे अच्छा काम करता है।",
+    "सर्वर लिखावट Vision AI अभी उपलब्ध नहीं है; इसके बजाय ऑफ़लाइन ब्राउज़र OCR चल रहा है (यह साफ़ छपे हुए नुस्खों पर सबसे अच्छा काम करता है)।",
   rxAcceptedFormatsNote:
     "स्वीकृत फ़ॉर्मेट: PDF, JPG/JPEG, PNG (5 MB तक)। दस्तावेज़ आपके खाते में निजी रहते हैं और खुराक का अनुमान कभी नहीं लगाते।",
   rxInvalidFileType: "अस्वीकृत: केवल मान्य PDF, JPG/JPEG या PNG नुस्खा फ़ाइलें स्वीकार की जाती हैं।",

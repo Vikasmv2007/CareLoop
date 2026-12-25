@@ -50,6 +50,7 @@ function preprocessCanvasForOcr(
   source: HTMLImageElement | ImageBitmap | HTMLCanvasElement,
   srcWidth: number,
   srcHeight: number,
+  binarizeInk = false,
 ): HTMLCanvasElement | null {
   if (!hasBrowserCanvas() || srcWidth <= 0 || srcHeight <= 0) return null;
 
@@ -155,9 +156,10 @@ function preprocessCanvasForOcr(
 
   for (let p = 0, i = 0; p < totalPixels; p++, i += 4) {
     const stretched = Math.max(0, Math.min(255, Math.round(((normalized[p]! - low) / span) * 255)));
-    data[i] = stretched;
-    data[i + 1] = stretched;
-    data[i + 2] = stretched;
+    const pixel = binarizeInk ? (stretched < 168 ? 0 : 255) : stretched;
+    data[i] = pixel;
+    data[i + 1] = pixel;
+    data[i + 2] = pixel;
   }
   ctx.putImageData(imgData, 0, 0);
   return canvas;
@@ -167,6 +169,7 @@ async function recognizeCanvasWithTesseract(
   canvas: HTMLCanvasElement,
   onProgress?: (update: OcrProgressUpdate) => void,
   labelPrefix = "Reading text from prescription",
+  singleBlock = false,
 ): Promise<BrowserOcrResult> {
   const { createWorker, PSM } = await import("tesseract.js");
   const worker = await createWorker("eng", 1, {
@@ -183,7 +186,7 @@ async function recognizeCanvasWithTesseract(
 
   try {
     await worker.setParameters({
-      tessedit_pageseg_mode: PSM.AUTO,
+      tessedit_pageseg_mode: singleBlock ? PSM.SINGLE_BLOCK : PSM.AUTO,
       preserve_interword_spaces: "1",
     });
     const result = await worker.recognize(canvas);
@@ -269,13 +272,44 @@ export async function runBrowserOcrOnImageWithMeta(
 
     const w = img instanceof ImageBitmap ? img.width : img.naturalWidth || img.width;
     const h = img instanceof ImageBitmap ? img.height : img.naturalHeight || img.height;
-    const canvas = preprocessCanvasForOcr(img, w, h);
+    const canvas = preprocessCanvasForOcr(img, w, h, false);
+    if (!canvas) {
+      if (img instanceof ImageBitmap && typeof img.close === "function") {
+        img.close();
+      }
+      return { text: "", confidence: 0 };
+    }
+
+    const firstPass = await recognizeCanvasWithTesseract(
+      canvas,
+      onProgress,
+      "Reading prescription image",
+      false,
+    );
+    const alnumCount = firstPass.text.replace(/[^A-Za-z0-9]/g, "").length;
+    if (firstPass.confidence >= 62 && alnumCount >= 30) {
+      if (img instanceof ImageBitmap && typeof img.close === "function") {
+        img.close();
+      }
+      return firstPass;
+    }
+
+    const binaryCanvas = preprocessCanvasForOcr(img, w, h, true);
     if (img instanceof ImageBitmap && typeof img.close === "function") {
       img.close();
     }
-    if (!canvas) return { text: "", confidence: 0 };
+    if (!binaryCanvas) return firstPass;
 
-    return await recognizeCanvasWithTesseract(canvas, onProgress, "Reading prescription image");
+    const secondPass = await recognizeCanvasWithTesseract(
+      binaryCanvas,
+      onProgress,
+      "Enhancing handwriting contrast",
+      true,
+    );
+    const firstScore = alnumCount * (0.4 + Math.max(0, firstPass.confidence) / 100);
+    const secondAlnum = secondPass.text.replace(/[^A-Za-z0-9]/g, "").length;
+    const secondScore = secondAlnum * (0.4 + Math.max(0, secondPass.confidence) / 100);
+    return secondScore > firstScore ? secondPass : firstPass;
   } catch {
     return { text: "", confidence: 0 };
   }

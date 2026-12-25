@@ -1249,5 +1249,20 @@ describe("CareLoop UI end-to-end audit flows", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Vikas M V" })).toBeInTheDocument();
     });
     expect(screen.queryByText(/Ananya Sharma/i)).not.toBeInTheDocument();
+
+    // 4) Medicine schedule Reminder preview uses Vikas (never Ananya), hides "demo", includes scheduled doses, and logs channel preview
+    await r.navigate({ to: "/workspace/$view", params: { view: "medicines" } });
+    expect(await screen.findByRole("heading", { name: /Reminder preview/i })).toBeInTheDocument();
+    expect(screen.getByText(/Hello Vikas, this is your care reminder/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Ananya/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/automated demo message/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Scheduled medicines today/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^SMS$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Preview reminder/i }));
+    expect(
+      await screen.findByText(
+        /Reminder preview recorded\. No external message was sent\. \(SMS\)/i,
+      ),
+    ).toBeInTheDocument();
   });
 });
