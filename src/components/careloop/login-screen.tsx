@@ -120,7 +120,7 @@ function getIdentifierMeta(role: Role): { label: string; placeholder: string; is
   }
   return {
     label: "Hospital ID",
-    placeholder: "Enter your hospital ID",
+    placeholder: "Enter your hospital ID or staff email",
     isEmail: false,
   };
 }
@@ -518,9 +518,11 @@ export function LoginScreen({
       }
     } else if (
       !HOSPITAL_ID_PATTERN.test(trimmedIdentifier) &&
-      !(useBackendApi && EMAIL_PATTERN.test(normalizedIdentifier))
+      !EMAIL_PATTERN.test(normalizedIdentifier)
     ) {
-      recordFailedAttempt("Enter a valid hospital ID (4–32 letters, numbers, or - _ .).");
+      recordFailedAttempt(
+        "Enter a valid hospital ID (4–32 letters, numbers, or - _ .) or hospital email.",
+      );
       return;
     }
 
@@ -1084,7 +1086,7 @@ export function LoginScreen({
                           autoComplete={identifierMeta.isEmail ? "email" : "username"}
                           spellCheck={false}
                           autoCapitalize="none"
-                          maxLength={identifierMeta.isEmail ? 254 : 32}
+                          maxLength={254}
                           required
                           aria-invalid={Boolean(error)}
                           value={email}
