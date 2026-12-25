@@ -453,10 +453,6 @@ describe("CareLoop UI end-to-end audit flows", () => {
       fireEvent.click(screen.getByRole("button", { name: /Enter Patient Portal/i }));
       fireEvent.click(screen.getByText("view-followup"));
       expect(screen.getByText(/Automated 7-day check-in message/i)).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: /Save simulated call recording clip/i }),
-      ).toBeDisabled();
-
       fireEvent.click(screen.getByText("view-consent"));
       const consentSwitches = screen.getAllByRole("switch");
       expect(consentSwitches).toHaveLength(6);
@@ -464,10 +460,9 @@ describe("CareLoop UI end-to-end audit flows", () => {
       expect(screen.getByRole("switch", { name: /^Family helper$/i })).not.toBeChecked();
       fireEvent.click(screen.getByRole("switch", { name: /AI call recording/i }));
       fireEvent.click(screen.getByText("view-followup"));
-      const recordBtn = screen.getByRole("button", { name: /Save simulated call recording clip/i });
-      expect(recordBtn).not.toBeDisabled();
-      fireEvent.click(recordBtn);
-      expect(screen.getByText(/Simulated voice clip noted in demo audit log/i)).toBeInTheDocument();
+      expect(screen.getByText(/Automated 7-day check-in message/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Feeling better$/i }));
+      expect(screen.getByText(/Thank you\. Your response is shared/i)).toBeInTheDocument();
 
       fireEvent.click(screen.getByText("switch-doctor"));
       fireEvent.click(screen.getByText("view-brief"));

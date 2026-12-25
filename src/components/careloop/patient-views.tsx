@@ -1355,7 +1355,13 @@ export function FollowupView() {
             </Button>
           </div>
           {state.checkin !== "pending" && (
-            <Note>{state.checkin === "unwell" ? t("routedTask") : t("checkinThanks")}</Note>
+            <Note>
+              {state.checkin === "unwell"
+                ? t("routedTask")
+                : state.checkin === "fine"
+                  ? t("checkinThanks")
+                  : ""}
+            </Note>
           )}
           <div className="safe-footnote">
             <ShieldCheck size={14} />
@@ -1363,78 +1369,7 @@ export function FollowupView() {
           </div>
         </Section>
       </div>
-      <div className="two-columns mt-6">
-        <Section title={t("voice")} action={<Status tone="amber">{t("tierSimulated")}</Status>}>
-          <p className="muted-copy mb-3">{t("voiceSub")}</p>
-          <div className="segmented mb-4">
-            <Button
-              variant={voiceLang === "kn" ? "default" : "ghost"}
-              onClick={() => setVoiceLang("kn")}
-            >
-              ಕನ್ನಡ (Kannada)
-            </Button>
-            <Button
-              variant={voiceLang === "hi" ? "default" : "ghost"}
-              onClick={() => setVoiceLang("hi")}
-            >
-              Hinglish
-            </Button>
-          </div>
-          <div className="mock-phone">
-            <strong>
-              {voiceLang === "kn" ? "Kannada AI Voice Script" : "Hinglish AI Voice Script"}
-            </strong>
-            <div className="mock-message">
-              {voiceLang === "kn"
-                ? `Namaskara ${patientFirstName}, idu nimma aspatreya swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri.`
-                : `Namaste ${patientFirstName}, yeh aapke hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein.`}
-              <small>{t(state.consent.recording ? "voiceRecordingOn" : "voiceRecordingOff")}</small>
-            </div>
-          </div>
-          <div className="row-actions mt-4">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setVoicePlayed(true);
-                dispatch({
-                  type: "log",
-                  message: `Previewed ${voiceLang.toUpperCase()} AI voice check-in (human option shown)`,
-                });
-              }}
-            >
-              {t("voicePlay")}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!state.consent.recording}
-              onClick={() => {
-                setRecordingSaved(true);
-                dispatch({
-                  type: "log",
-                  message: `Simulated ${voiceLang.toUpperCase()} call recording saved (recording consent ON)`,
-                });
-                toast.success(t("recordingSavedToast"));
-              }}
-            >
-              {t("recordAudioCheckin")}
-            </Button>
-            <Button
-              onClick={() => {
-                dispatch({
-                  type: "task",
-                  title: "Patient requested human callback during voice check-in",
-                  priority: "high",
-                });
-                toast.success(t("routedTask"));
-              }}
-            >
-              {t("voiceHuman")}
-            </Button>
-          </div>
-          {!state.consent.recording && <Note warning>{t("recordingOffBlocked")}</Note>}
-          {recordingSaved && state.consent.recording && <Note>{t("recordingSavedToast")}</Note>}
-          {voicePlayed && <Note>{t("noOffers")}</Note>}
-        </Section>
+      <div className="mt-6">
         <Section title={t("healthTipsLibrary")}>
           {hospitalHealthTips.map((tip) => (
             <div className="list-row" key={tip.code}>
