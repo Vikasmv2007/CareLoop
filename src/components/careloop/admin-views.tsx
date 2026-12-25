@@ -469,9 +469,7 @@ export function CalendarView() {
                 </select>
               </Field>
             </div>
-            <p className="muted-copy">
-              {t("doctorName")} · {walkinSlot}
-            </p>
+            <p className="muted-copy">General Medicine · {walkinSlot}</p>
             {walkinError && (
               <p id="walkin-form-error" role="alert" aria-live="assertive" className="field-error">
                 {walkinError}

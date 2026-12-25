@@ -25,6 +25,7 @@ export interface BackendAuthSession {
   email: string;
   role: Role;
   backendRole: string;
+  name?: string;
 }
 
 export interface BackendDoctor {
@@ -167,6 +168,9 @@ export function mapBackendRole(backendRole: string): Role {
   switch (backendRole.toUpperCase()) {
     case "DOCTOR":
       return "doctor";
+    case "AYURVEDA":
+    case "AYURVEDIC_PRACTITIONER":
+      return "ayurveda";
     case "ADMIN":
       return "admin";
     case "PHARMACIST":
@@ -182,6 +186,8 @@ export function mapFrontendRole(role: Role): string {
   switch (role) {
     case "doctor":
       return "DOCTOR";
+    case "ayurveda":
+      return "AYURVEDA";
     case "admin":
       return "ADMIN";
     case "pharmacist":
@@ -288,6 +294,7 @@ export async function loginBackend(email: string, password: string): Promise<Bac
     accessToken: string;
     email: string;
     role: string;
+    name?: string;
   }>("/api/v1/auth/login", {
     method: "POST",
     body: JSON.stringify({ email: email.trim(), password }),
@@ -297,6 +304,7 @@ export async function loginBackend(email: string, password: string): Promise<Bac
     email: data.email,
     role: mapBackendRole(data.role),
     backendRole: data.role,
+    ...(data.name ? { name: data.name } : {}),
   };
 }
 
@@ -310,6 +318,7 @@ export async function registerBackend(params: {
     accessToken: string;
     email: string;
     role: string;
+    name?: string;
   }>("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify({
@@ -324,6 +333,7 @@ export async function registerBackend(params: {
     email: data.email,
     role: mapBackendRole(data.role),
     backendRole: data.role,
+    ...(data.name ? { name: data.name } : { name: params.name.trim() }),
   };
 }
 
@@ -341,12 +351,14 @@ export async function refreshBackendSession(): Promise<BackendAuthSession | null
       accessToken: string;
       email: string;
       role: string;
+      name?: string;
     };
     memoryAccessToken = data.accessToken;
     return {
       email: data.email,
       role: mapBackendRole(data.role),
       backendRole: data.role,
+      ...(data.name ? { name: data.name } : {}),
     };
   } catch {
     memoryAccessToken = null;
@@ -396,7 +408,7 @@ function mapDoctorKey(name: string): string {
   if (lower.includes("meera")) return "meera";
   if (lower.includes("arjun")) return "arjun";
   if (lower.includes("kavya")) return "kavya";
-  return "meera";
+  return lower.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "assigned";
 }
 
 export async function hydrateCareStateFromBackend(
@@ -553,7 +565,7 @@ export async function hydrateCareStateFromBackend(
     }
   }
 
-  if (role === "admin" || role === "doctor" || role === "pharmacist") {
+  if (role === "admin" || role === "doctor" || role === "pharmacist" || role === "ayurveda") {
     const [tasksRes, calendarRes, refillsRes, auditsRes, breachesRes] = await Promise.allSettled([
       apiFetch<BackendTask[]>("/api/v1/tasks"),
       role === "admin"

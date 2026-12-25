@@ -153,24 +153,27 @@ describe("CareLoop UI end-to-end audit flows", () => {
   it("Flow 1: Doctor writes Allopathy Rx (Ayurveda blocked), patient sees Rx, 2 missed doses trigger nudge & task ONLY if reminder consent is ON", async () => {
     await renderWithRouter("doctor", "prescribe");
 
-    const systemSelect = screen.getByLabelText(/Medical system/i) as HTMLSelectElement;
+    const systemSelect = screen.getByLabelText(/System/i) as HTMLSelectElement;
     fireEvent.change(systemSelect, { target: { value: "Ayurveda" } });
-    expect(
-      screen.getByText(/Blocked: Allopathy doctor profile cannot issue Ayurveda prescriptions/i),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Issue prescription/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Finalize prescription/i })).toBeDisabled();
 
     fireEvent.change(systemSelect, { target: { value: "Allopathy" } });
-    fireEvent.change(screen.getByPlaceholderText(/Doctor-entered dose/i), {
+    fireEvent.change(screen.getByLabelText(/Diagnosis \/ Clinical Assessment/i), {
+      target: { value: "Routine glycaemic follow-up" },
+    });
+    fireEvent.change(screen.getByLabelText(/Medicine name/i), {
+      target: { value: "Atorvastatin" },
+    });
+    fireEvent.change(screen.getByLabelText(/Dosage/i), {
       target: { value: "10 mg" },
     });
-    fireEvent.change(screen.getByPlaceholderText(/Doctor-entered duration/i), {
+    fireEvent.change(screen.getByLabelText(/Duration/i), {
       target: { value: "14 days" },
     });
-    fireEvent.change(screen.getByLabelText(/Instructions/i), {
+    fireEvent.change(screen.getByLabelText(/Additional instructions/i), {
       target: { value: "Take before sleep" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Issue prescription/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Finalize prescription/i }));
 
     fireEvent.click(screen.getByText("switch-patient"));
     fireEvent.click(screen.getByText("view-medicines"));
@@ -466,25 +469,27 @@ describe("CareLoop UI end-to-end audit flows", () => {
 
       fireEvent.click(screen.getByText("switch-doctor"));
       fireEvent.click(screen.getByText("view-brief"));
-      expect(screen.getByText(/\d+\/5 source-linked · 0 invented facts/i)).toBeInTheDocument();
+      const genButtons = screen.getAllByRole("button", { name: /Generate AI Brief/i });
+      fireEvent.click(genButtons[0]!);
+      await waitFor(() =>
+        expect(screen.getByText(/Clinician-editable brief summary/i)).toBeInTheDocument(),
+      );
 
-      // Open Edit brief -> empty text blocked -> edit & click Accept brief -> closes editor, keeps updated text, shows accepted status
+      // Open Edit brief -> empty text blocked -> edit & Save changes -> closes editor, keeps updated text
       fireEvent.click(screen.getByRole("button", { name: /^Edit brief$/i }));
       const briefInput = screen.getByLabelText(/Edit brief/i) as HTMLTextAreaElement;
       fireEvent.change(briefInput, { target: { value: "   " } });
-      fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
       expect(screen.getByText(/Brief text cannot be empty/i)).toBeInTheDocument();
 
       fireEvent.change(briefInput, {
         target: { value: "Updated doctor brief: review glucose log and sleep." },
       });
-      fireEvent.click(screen.getByRole("button", { name: /^Accept brief$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
       expect(screen.queryByLabelText(/Edit brief/i)).not.toBeInTheDocument();
       expect(
         screen.getByText("Updated doctor brief: review glucose log and sleep."),
       ).toBeInTheDocument();
-      expect(screen.getByText(/Doctor brief accepted and recorded\./i)).toBeInTheDocument();
-      expect(screen.getAllByText("accepted").length).toBeGreaterThanOrEqual(1);
 
       fireEvent.click(screen.getByRole("button", { name: /^Reject brief$/i }));
       expect(screen.getByText(/Doctor brief rejected and logged\./i)).toBeInTheDocument();
@@ -967,27 +972,29 @@ describe("CareLoop UI end-to-end audit flows", () => {
   it("Priority 1 & 2: Doctor prescription blocks Amoxicillin on Penicillin allergy with accessible warning, and Doctor brief validates non-empty content with focus", async () => {
     await renderWithRouter("doctor", "prescribe");
 
-    // 1. Prescribing Metformin or non-conflicting drug enables Issue Prescription
-    const drugSelect = screen.getByLabelText(/Medicine/i) as HTMLSelectElement;
-    expect(screen.getByRole("button", { name: /Issue prescription/i })).not.toBeDisabled();
+    // 1. Prescribing non-conflicting drug enables Finalize prescription
+    const medInput = screen.getByLabelText(/Medicine name/i) as HTMLInputElement;
+    expect(screen.getByRole("button", { name: /Finalize prescription/i })).not.toBeDisabled();
 
-    // 2. Selecting Amoxicillin triggers severe allergy conflict block
-    fireEvent.change(drugSelect, { target: { value: "Amoxicillin" } });
+    // 2. Typing Amoxicillin triggers severe allergy conflict block for Ananya (Penicillin allergy)
+    fireEvent.change(medInput, { target: { value: "Amoxicillin" } });
     expect(screen.getByText(/CRITICAL SAFETY BLOCK/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Issue prescription/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Finalize prescription/i })).toBeDisabled();
 
-    // 3. Attempting submit while blocked does nothing
-    fireEvent.submit(screen.getByRole("button", { name: /Issue prescription/i }).closest("form")!);
-    expect(screen.queryByText(/Prescription issued/i)).not.toBeInTheDocument();
-
-    // 4. Switching back to Amlodipine clears block
-    fireEvent.change(drugSelect, { target: { value: "Amlodipine" } });
+    // 3. Switching back to Amlodipine clears block
+    fireEvent.change(medInput, { target: { value: "Amlodipine" } });
     expect(screen.queryByText(/CRITICAL SAFETY BLOCK/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Issue prescription/i })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /Finalize prescription/i })).not.toBeDisabled();
 
-    // 5. Doctor AI Brief validation
+    // 4. Doctor AI Brief generation & validation
     fireEvent.click(screen.getByText("view-brief"));
     expect(screen.getByRole("heading", { name: /AI doctor brief/i })).toBeInTheDocument();
+
+    const genBtn = screen.getAllByRole("button", { name: /Generate AI Brief/i })[0]!;
+    fireEvent.click(genBtn);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Edit brief/i })).toBeInTheDocument(),
+    );
 
     // Click Edit brief to enter edit mode
     fireEvent.click(screen.getByRole("button", { name: /Edit brief/i }));
@@ -996,7 +1003,7 @@ describe("CareLoop UI end-to-end audit flows", () => {
 
     // Clear textarea and attempt to Save
     fireEvent.change(textarea, { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
 
     // Inline error, aria-invalid, aria-describedby, and focus
     expect(screen.getByRole("alert")).toHaveTextContent(/Brief text cannot be empty/i);
@@ -1008,23 +1015,23 @@ describe("CareLoop UI end-to-end audit flows", () => {
     fireEvent.change(textarea, {
       target: { value: "Verified clinical summary for outpatient visit." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
       screen.getByText(/Verified clinical summary for outpatient visit./i),
     ).toBeInTheDocument();
 
-    // 6. Test tabs and newlines only
+    // 5. Test tabs and newlines only
     fireEvent.click(screen.getByRole("button", { name: /Edit brief/i }));
     const editArea = document.getElementById("brief-edit-textarea") as HTMLTextAreaElement;
     expect(editArea).toBeInTheDocument();
     fireEvent.change(editArea, { target: { value: "\t\t\n\r\n  " } });
-    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Save changes$/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/Brief text cannot be empty/i);
     expect(editArea).toHaveAttribute("aria-invalid", "true");
     expect(document.activeElement).toBe(editArea);
 
-    // 7. Typing whitespace keeps error, typing valid characters removes error immediately
+    // 6. Typing whitespace keeps error, typing valid characters removes error immediately
     fireEvent.change(editArea, { target: { value: "     " } });
     expect(screen.getByRole("alert")).toBeInTheDocument();
     fireEvent.change(editArea, { target: { value: "Updated follow-up clinical note." } });

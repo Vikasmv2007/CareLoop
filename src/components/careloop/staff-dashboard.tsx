@@ -18,9 +18,11 @@ import {
   HeartHandshake,
   MapPin,
   MessageCircle,
+  Leaf,
+  LifeBuoy,
 } from "lucide-react";
 import { useCare } from "@/lib/careloop/store";
-import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
+import { formatRelativeDisplayDate } from "@/lib/careloop/data";
 import {
   PageHeading,
   Section,
@@ -31,6 +33,7 @@ import {
   AttentionStrip,
   type AttentionItem,
 } from "./shared";
+import { AyurvedaDashboard } from "./ayurveda-views";
 import careTeam from "@/assets/care-team.jpg";
 const weekly = [
   { day: "Mon", visits: 24, followups: 18 },
@@ -42,8 +45,19 @@ const weekly = [
   { day: "Sun", visits: 31, followups: 28 },
 ];
 export function StaffDashboard() {
-  const { state, t, language } = useCare();
+  const {
+    state,
+    t,
+    language,
+    activeDoctorProfile,
+    allDoctors,
+    isRoleLocked,
+    treatmentRequests,
+    supportTickets,
+    aiBriefs,
+  } = useCare();
   const role = state.role;
+  if (role === "ayurveda") return <AyurvedaDashboard />;
   if (role === "walkin")
     return (
       <>
@@ -127,6 +141,46 @@ export function StaffDashboard() {
     });
   }
 
+  const pendingTreatmentRequests = treatmentRequests.filter(
+    (r) =>
+      r.status === "pending" ||
+      r.status === "under_review" ||
+      r.status === "consultation_requested",
+  ).length;
+  const openSupportTickets = supportTickets.filter(
+    (tItem) => tItem.status === "open" || tItem.status === "in_progress",
+  ).length;
+  const completedBriefsCount = Object.values(aiBriefs).filter(
+    (b) => b.status === "completed",
+  ).length;
+  const isCustomDoctor =
+    isDoctor && activeDoctorProfile && (isRoleLocked || activeDoctorProfile.id !== "meera");
+  const doctorGreetingTitle = isCustomDoctor
+    ? `Welcome, ${activeDoctorProfile.name}`
+    : t("doctorWelcome");
+  const doctorBadgeText = activeDoctorProfile
+    ? isCustomDoctor
+      ? `${activeDoctorProfile.name} · ${activeDoctorProfile.system}`
+      : t("allopathyProfile")
+    : t("allopathyProfile");
+
+  if (isDoctor && pendingTreatmentRequests > 0) {
+    attentionItems.push({
+      count: pendingTreatmentRequests,
+      label: "Treatment requests",
+      tone: "blue",
+      view: "treatment-requests",
+    });
+  }
+  if (isAdmin && openSupportTickets > 0) {
+    attentionItems.push({
+      count: openSupportTickets,
+      label: "Support tickets",
+      tone: "amber",
+      view: "support",
+    });
+  }
+
   const metrics = isAdmin
     ? [
         {
@@ -146,22 +200,24 @@ export function StaffDashboard() {
           icon: Pill,
         },
         {
-          label: t("tasks"),
-          value: `${state.tasks.filter((task) => task.status === "open").length}`,
-          icon: ClipboardList,
+          label: isDoctor ? "Treatment requests" : t("tasks"),
+          value: `${isDoctor ? pendingTreatmentRequests : state.tasks.filter((task) => task.status === "open").length}`,
+          icon: isDoctor ? Leaf : ClipboardList,
         },
         {
           label: t("metricAI"),
-          value: `${briefReviewed} / 1`,
+          value: `${Math.max(briefReviewed, completedBriefsCount)} / 4`,
           icon: ShieldCheck,
         },
       ];
   return (
     <>
       <PageHeading
-        title={t(isAdmin ? "adminWelcome" : isDoctor ? "doctorWelcome" : "pharmacistWelcome")}
+        title={
+          isAdmin ? t("adminWelcome") : isDoctor ? doctorGreetingTitle : t("pharmacistWelcome")
+        }
         subtitle={t(isAdmin ? "adminSub" : isDoctor ? "doctorSub" : "pharmacistSub")}
-        action={<Status>{isDoctor ? t("allopathyProfile") : t("hospital")}</Status>}
+        action={<Status>{isDoctor ? doctorBadgeText : t("hospital")}</Status>}
       />
       <AttentionStrip items={attentionItems} />
       <div className="stats-grid stats-wide">
@@ -283,7 +339,8 @@ export function StaffDashboard() {
                 <div>
                   <h3>{a.patient}</h3>
                   <p>
-                    {a.slot} · {doctors.find((d) => d.id === a.doctorId)?.department}
+                    {a.slot} ·{" "}
+                    {allDoctors.find((d) => d.id === a.doctorId)?.department ?? "General Medicine"}
                   </p>
                 </div>
                 <Go view="patients">{t("viewDetails")}</Go>
@@ -333,17 +390,41 @@ export function StaffDashboard() {
           </Go>
         </Section>
       </div>
-      {isAdmin && (
+      {isDoctor && (
         <div className="care-note justify-between">
           <div className="flex items-center gap-2">
-            <ShieldCheck size={18} />
+            <Leaf size={18} />
             <div>
-              {t("metricAI")}: {totalReviewedDrafts}/2 ({approvedCount} {t("approved")} ·{" "}
-              {editedCount} {t("editedLabel")} · {rejectedCount} {t("rejected")}) ·{" "}
-              {pendingDraftsCount} {t("pendingHuman")}
+              <strong>Ayurvedic treatment requests:</strong> {pendingTreatmentRequests} pending
+              review. Approving sends a referral without replacing modern prescriptions.
             </div>
           </div>
-          <Go view="approvals">{t("approvals")}</Go>
+          <Go view="treatment-requests">Review requests</Go>
+        </div>
+      )}
+      {isAdmin && (
+        <div className="space-y-3">
+          <div className="care-note justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldCheck size={18} />
+              <div>
+                {t("metricAI")}: {totalReviewedDrafts}/2 ({approvedCount} {t("approved")} ·{" "}
+                {editedCount} {t("editedLabel")} · {rejectedCount} {t("rejected")}) ·{" "}
+                {pendingDraftsCount} {t("pendingHuman")}
+              </div>
+            </div>
+            <Go view="approvals">{t("approvals")}</Go>
+          </div>
+          <div className="care-note justify-between">
+            <div className="flex items-center gap-2">
+              <LifeBuoy size={18} />
+              <div>
+                <strong>Support queue:</strong> {openSupportTickets} open ticket(s) waiting for
+                Reception/Admin response.
+              </div>
+            </div>
+            <Go view="support">Open support</Go>
+          </div>
         </div>
       )}
       <Note>{t("safety")}</Note>

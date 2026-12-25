@@ -18,6 +18,7 @@ import {
   RotateCcw,
   X,
   AlertTriangle,
+  Leaf,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SquishSwitch } from "./motion-ui";
@@ -30,6 +31,11 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { PrescriptionExplainerPanel } from "./prescription-explainer-panel";
+import { PrescriptionDocument } from "./prescription-document";
+import {
+  RequestAyurvedicTreatmentDialog,
+  PatientTreatmentRequestsList,
+} from "./treatment-requests-panel";
 import { useCare, deriveDisplayNameFromIdentifier } from "@/lib/careloop/store";
 import {
   doctors,
@@ -419,7 +425,7 @@ export function AppointmentsView() {
             <DialogTitle>{t("whyMissed")}</DialogTitle>
             <DialogDescription>
               {missedAppt
-                ? `${doctors.find((d) => d.id === missedAppt.doctorId)?.name ?? t("doctorName")} · ${formatDate(missedAppt.date)} · ${missedAppt.slot}`
+                ? `${doctors.find((d) => d.id === missedAppt.doctorId)?.name ?? "Assigned clinician"} · ${formatDate(missedAppt.date)} · ${missedAppt.slot}`
                 : t("followupSub")}
             </DialogDescription>
           </DialogHeader>
@@ -971,40 +977,87 @@ export function ProfileView() {
   );
 }
 export function PrescriptionsView() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, digitalPrescriptions, allDoctors } = useCare();
   const [explain, setExplain] = useState(false);
   const [refill, setRefill] = useState("");
   const [preferredPharmacy, setPreferredPharmacy] = useState(t("pharmacy1"));
+  const [requestDialogOpen, setRequestDialogOpen] = useState(false);
+  const [selectedRxForRequest, setSelectedRxForRequest] = useState<{
+    id?: string;
+    summary: string;
+    doctorId?: string;
+    doctorName?: string;
+  } | null>(null);
   const meds = state.medicines.filter((m) => m.active);
   const eligible = eligibleRefills(state.medicines);
   const pending = state.refills.some(
     (r) => r.medicineId === refill && !["approved", "rejected"].includes(r.status),
   );
+  const finalizedDigitalRx = digitalPrescriptions.filter(
+    (rx) =>
+      rx.status === "finalized" &&
+      (rx.patientName.toLowerCase() === state.patient.name.toLowerCase() ||
+        rx.patientId === "pat-ananya"),
+  );
+  const primaryRx = finalizedDigitalRx[0];
+  const latestDoctorName =
+    primaryRx?.doctorName ??
+    allDoctors.find((d) => d.system === "Allopathy")?.name ??
+    "Assigned clinician";
+  const openAyurvedaRequest = (rx?: typeof primaryRx) => {
+    setSelectedRxForRequest({
+      id: rx?.id,
+      summary: rx
+        ? `${rx.prescriptionNumber} — ${rx.items.map((i) => `${i.medicineName} ${i.strength || i.dosage}`).join(", ")}`
+        : meds.map((m) => `${m.name} ${m.dose}`).join(", ") || "Active prescription",
+      doctorId: rx?.doctorId,
+      doctorName: rx?.doctorName ?? latestDoctorName,
+    });
+    setRequestDialogOpen(true);
+  };
   return (
     <>
       <PageHeading
         title={t("prescriptions")}
         subtitle={t("prescriptionSub")}
         action={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setExplain(!explain);
-              document
-                .getElementById("voice-prescription-explainer")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          >
-            <MessageCircle />
-            {t("rxExplainerTitle")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              className="border-ayurveda/40 text-ayurveda hover:bg-ayurveda-soft/50"
+              onClick={() => openAyurvedaRequest(primaryRx)}
+            >
+              <Leaf className="h-4 w-4" />
+              Request Ayurvedic Treatment
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setExplain(!explain);
+                document
+                  .getElementById("voice-prescription-explainer")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            >
+              <MessageCircle />
+              {t("rxExplainerTitle")}
+            </Button>
+          </div>
         }
       />
       <div className="view-stack">
         <div id="voice-prescription-explainer" className="scroll-mt-24">
           <PrescriptionExplainerPanel />
         </div>
-        <Section title={t("prescription")} action={<Status>{t("doctorName")}</Status>}>
+        <PatientTreatmentRequestsList />
+        {finalizedDigitalRx.length > 0 && (
+          <div className="space-y-4">
+            {finalizedDigitalRx.map((rx) => (
+              <PrescriptionDocument key={rx.id} prescription={rx} />
+            ))}
+          </div>
+        )}
+        <Section title={t("prescription")} action={<Status>{latestDoctorName}</Status>}>
           {meds.length === 0 ? (
             <Empty text={t("noActivePrescriptions")} />
           ) : (
@@ -1036,12 +1089,35 @@ export function PrescriptionsView() {
               </table>
             </div>
           )}
-          <p className="small-copy mt-4">{t("doctorIssuedNote")}</p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="small-copy">{t("doctorIssuedNote")}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-ayurveda/40 text-ayurveda hover:bg-ayurveda-soft/50"
+              onClick={() => openAyurvedaRequest(primaryRx)}
+            >
+              <Leaf className="h-3.5 w-3.5" />
+              Request Ayurvedic Treatment
+            </Button>
+          </div>
         </Section>
+        <RequestAyurvedicTreatmentDialog
+          open={requestDialogOpen}
+          onOpenChange={setRequestDialogOpen}
+          prescriptionId={selectedRxForRequest?.id}
+          prescriptionSummary={
+            selectedRxForRequest?.summary ||
+            meds.map((m) => `${m.name} ${m.dose}`).join(", ") ||
+            "Active prescription"
+          }
+          assignedDoctorId={selectedRxForRequest?.doctorId}
+          assignedDoctorName={selectedRxForRequest?.doctorName ?? latestDoctorName}
+        />
         {explain && (
           <Section title={t("explain")}>
             <p>{t("explained")}</p>
-            <Trust source={t("medicineRecord")} reviewed />
+            <Trust source={t("medicineRecord")} reviewed reviewerName={latestDoctorName} />
           </Section>
         )}
         <div className="two-columns">
@@ -1290,7 +1366,12 @@ export function FollowupView() {
             <div>
               <h3>{formatRelativeDisplayDate(7, "medium", language)} · 10:30 AM</h3>
               <p>
-                {t("doctorName")} · {t("inPerson")}
+                {doctors.find(
+                  (d) =>
+                    d.id ===
+                    state.appointments.find((a) => a.patient === state.patient.name)?.doctorId,
+                )?.name ?? "Assigned clinician"}{" "}
+                · {t("inPerson")}
               </p>
             </div>
           </div>

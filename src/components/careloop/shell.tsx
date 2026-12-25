@@ -35,6 +35,10 @@ import {
   RotateCcw,
   AlertTriangle,
   X,
+  Leaf,
+  LifeBuoy,
+  BookOpen,
+  ClipboardPlus,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -95,12 +99,19 @@ const icons: Record<string, typeof Activity> = {
   teleconsult: CalendarDays,
   consult: Stethoscope,
   hospitals: Hospital,
+  support: LifeBuoy,
+  "treatment-requests": Leaf,
+  consultations: ClipboardPlus,
+  "ayurveda-prescribe": FileText,
+  requests: Send,
+  library: BookOpen,
   "implementation-status": ClipboardList,
 };
-const roles: Role[] = ["patient", "doctor", "admin", "pharmacist", "walkin"];
+const roles: Role[] = ["patient", "doctor", "ayurveda", "admin", "pharmacist", "walkin"];
 const roleDescriptions: Record<Role, TextKey> = {
   patient: "rolePatientDesc",
   doctor: "roleDoctorDesc",
+  ayurveda: "roleAyurvedaDesc",
   admin: "roleAdminDesc",
   pharmacist: "rolePharmacistDesc",
   walkin: "roleWalkinDesc",
@@ -108,6 +119,7 @@ const roleDescriptions: Record<Role, TextKey> = {
 const roleIcons: Record<Role, typeof Activity> = {
   patient: HeartHandshake,
   doctor: Stethoscope,
+  ayurveda: Leaf,
   admin: Hospital,
   pharmacist: Pill,
   walkin: UserRoundCheck,
@@ -137,6 +149,10 @@ export function CareShell({ children }: { children: ReactNode }) {
     isRoleLocked,
     authUserEmail,
     authUserName,
+    activeDoctorProfile,
+    visibleNotices,
+    markNoticeRead,
+    markAllNoticesRead,
     signOutSession,
   } = useCare();
   const prefersReducedMotion = useReducedMotion();
@@ -158,7 +174,7 @@ export function CareShell({ children }: { children: ReactNode }) {
     : "overview";
   const pendingWorkspaceView = pathname.startsWith("/workspace/") ? activeView : null;
   const role = state.role;
-  const unreadNoticeCount = state.notices.filter((n) => !n.read).length;
+  const unreadNoticeCount = visibleNotices.filter((n) => !n.read).length;
   const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
 
   useEffect(() => {
@@ -233,24 +249,22 @@ export function CareShell({ children }: { children: ReactNode }) {
   const fallbackLockedName =
     authUserName || (authUserEmail ? deriveDisplayNameFromIdentifier(authUserEmail) : null);
   const name =
-    role === "patient"
-      ? isRoleLocked && state.patient.name === "Ananya Sharma"
-        ? (fallbackLockedName ?? "Patient")
-        : state.patient.name
-      : role === "walkin"
-        ? state.walkinGuestName || fallbackLockedName || "Guest"
-        : fallbackLockedName ||
-          (role === "doctor"
-            ? t("doctorName")
-            : role === "admin"
-              ? "Nisha Rao"
-              : role === "pharmacist"
-                ? "Sanjay Desai"
-                : "Guest");
+    role === "doctor" || role === "ayurveda"
+      ? activeDoctorProfile?.name ||
+        fallbackLockedName ||
+        (role === "ayurveda" ? "Ayurvedic Practitioner" : "Doctor")
+      : role === "patient"
+        ? isRoleLocked && state.patient.name === "Ananya Sharma"
+          ? (fallbackLockedName ?? "Patient")
+          : state.patient.name
+        : role === "walkin"
+          ? state.walkinGuestName || fallbackLockedName || "Guest"
+          : fallbackLockedName ||
+            (role === "admin" ? "Nisha Rao" : role === "pharmacist" ? "Sanjay Desai" : "Guest");
   const signOutLabel = t(isRoleLocked || sessionMode === "backend" ? "signOutAccount" : "signOut");
   const initials =
     name
-      .replace(/^(Dr\.?|Mr\.?|Ms\.?|Mrs\.?)\s+/i, "")
+      .replace(/^(Dr\.?|Vaidya|Mr\.?|Ms\.?|Mrs\.?)\s+/i, "")
       .trim()
       .split(/\s+/)
       .slice(0, 2)
@@ -327,7 +341,7 @@ export function CareShell({ children }: { children: ReactNode }) {
           <div className="nav-group-label">{t(role === "patient" ? "myCare" : "teamCare")}</div>
           <nav className="main-nav">
             {nav
-              .filter((v) => !settings.includes(v))
+              .filter((v) => !settings.includes(v) && v !== "support")
               .map((v) => {
                 const Icon = icons[v] ?? Activity;
                 const label = v in en ? t(v as TextKey) : v;
@@ -395,15 +409,15 @@ export function CareShell({ children }: { children: ReactNode }) {
             <Button
               asChild
               variant="ghost"
-              className="nav-item"
+              className={`nav-item ${activeView === "support" ? "nav-active" : ""}`}
               title={collapsed ? t("getSupport") : undefined}
             >
               <Link
                 to="/workspace/$view"
-                params={{ view: role === "patient" ? "assistant" : "coming-soon" }}
+                params={{ view: "support" }}
                 onClick={() => setMobile(false)}
               >
-                <HeartHandshake />
+                <LifeBuoy />
                 <span>{t("getSupport")}</span>
               </Link>
             </Button>
@@ -694,28 +708,54 @@ export function CareShell({ children }: { children: ReactNode }) {
         </Dialog>
       )}
       <Dialog open={notifications} onOpenChange={setNotifications}>
-        <DialogContent>
+        <DialogContent className="max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{t("notifications")}</DialogTitle>
-            <DialogDescription>{t("hospital")}</DialogDescription>
+            <DialogTitle>
+              {t("notifications")} {unreadNoticeCount > 0 ? `(${unreadNoticeCount} unread)` : ""}
+            </DialogTitle>
+            <DialogDescription>
+              {t("hospital")} · Role-specific updates for {name}
+            </DialogDescription>
           </DialogHeader>
-          <Button variant="link" onClick={() => dispatch({ type: "readNotices" })}>
+          <Button variant="link" onClick={markAllNoticesRead} disabled={unreadNoticeCount === 0}>
             <CheckCheck />
             {t("allRead")}
           </Button>
-          {state.notices.length === 0 ? (
-            <p>{t("noNotifications")}</p>
+          {visibleNotices.length === 0 ? (
+            <p className="py-4 text-sm text-muted-foreground">{t("noNotifications")}</p>
           ) : (
-            state.notices.map((n) => (
-              <div className={`notice-item ${n.read ? "notice-read" : ""}`} key={n.id}>
-                <Bell size={18} />
-                <div>
-                  <strong>{n.title}</strong>
-                  <p>{n.body}</p>
-                </div>
-                {!n.read && <span className="hospital-live" />}
-              </div>
-            ))
+            <div className="space-y-2">
+              {visibleNotices.map((n) => (
+                <button
+                  type="button"
+                  key={n.id}
+                  className={`notice-item w-full text-left cursor-pointer ${n.read ? "notice-read" : ""}`}
+                  onClick={() => {
+                    markNoticeRead(n.id);
+                    if (n.targetView && role && canAccess(role, n.targetView)) {
+                      setNotifications(false);
+                      void router.navigate({
+                        to: "/workspace/$view",
+                        params: { view: n.targetView },
+                      });
+                    }
+                  }}
+                >
+                  <Bell size={18} />
+                  <div className="flex-1 min-w-0">
+                    <strong>{n.title}</strong>
+                    <p>{n.body}</p>
+                    {n.createdAt && (
+                      <small className="text-[11px] text-muted-foreground">
+                        {new Date(n.createdAt).toLocaleString("en-IN")}
+                        {n.targetView ? ` · Click to open ${n.targetView}` : ""}
+                      </small>
+                    )}
+                  </div>
+                  {!n.read && <span className="hospital-live" />}
+                </button>
+              ))}
+            </div>
           )}
         </DialogContent>
       </Dialog>

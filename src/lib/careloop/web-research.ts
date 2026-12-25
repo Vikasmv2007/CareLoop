@@ -58,6 +58,15 @@ export const APPROVED_HEALTH_SOURCES: ApprovedHealthSource[] = [
     category: "Clinical Guidelines",
     description: "ICMR standard treatment workflows and biomedical guidelines.",
   },
+  {
+    id: "PUBMED",
+    organization: "PubMed (NCBI / NLM)",
+    domain: "pubmed.ncbi.nlm.nih.gov",
+    seedUrl: "https://pubmed.ncbi.nlm.nih.gov/",
+    category: "Peer-Reviewed Research",
+    description:
+      "Live biomedical research articles, clinical trials, systematic reviews, and abstracts.",
+  },
 ];
 
 export const DEFAULT_ALLOWED_DOMAINS = [
@@ -70,6 +79,7 @@ export const DEFAULT_ALLOWED_DOMAINS = [
   "nih.gov",
   "medlineplus.gov",
   "ncbi.nlm.nih.gov",
+  "pubmed.ncbi.nlm.nih.gov",
   "mohfw.gov.in",
   "www.mohfw.gov.in",
   "icmr.gov.in",

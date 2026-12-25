@@ -19,6 +19,7 @@ import {
   Stethoscope,
   Sun,
   UserRoundCheck,
+  Leaf,
 } from "lucide-react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -62,11 +63,12 @@ import loginSanctuary from "@/assets/images/careloop_login_sanctuary_17960537038
 import doctorBriefImg from "@/assets/images/careloop_doctor_brief_1796053908866.jpg";
 import pharmacyCareImg from "@/assets/images/careloop_pharmacy_care_1796053908897.jpg";
 
-const roles: Role[] = ["patient", "doctor", "admin", "pharmacist", "walkin"];
+const roles: Role[] = ["patient", "doctor", "ayurveda", "admin", "pharmacist", "walkin"];
 
 const roleDescriptions: Record<Role, TextKey> = {
   patient: "rolePatientDesc",
   doctor: "roleDoctorDesc",
+  ayurveda: "roleAyurvedaDesc",
   admin: "roleAdminDesc",
   pharmacist: "rolePharmacistDesc",
   walkin: "roleWalkinDesc",
@@ -75,6 +77,7 @@ const roleDescriptions: Record<Role, TextKey> = {
 const roleIcons: Record<Role, typeof Activity> = {
   patient: HeartHandshake,
   doctor: Stethoscope,
+  ayurveda: Leaf,
   admin: Hospital,
   pharmacist: Pill,
   walkin: UserRoundCheck,
@@ -82,7 +85,8 @@ const roleIcons: Record<Role, typeof Activity> = {
 
 const rolePresets: Record<Role, { persona: string }> = {
   patient: { persona: "Ananya Sharma" },
-  doctor: { persona: "Dr. Meera Krishnan · Allopathy" },
+  doctor: { persona: "Clinical Workspace · Allopathy" },
+  ayurveda: { persona: "Ayurvedic Practice · Holistics" },
   admin: { persona: "Nisha Rao · Reception & Ops" },
   pharmacist: { persona: "Sanjay Desai · Pharmacy" },
   walkin: { persona: "Guest Check-in" },
@@ -272,6 +276,8 @@ export function LoginScreen({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [qualifications, setQualifications] = useState("");
+  const [registrationNumber, setRegistrationNumber] = useState("");
   const [signUpConsent, setSignUpConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -571,6 +577,8 @@ export function LoginScreen({
         email: normalizedIdentifier,
         mode: authMode === "signup" ? "signup" : "credentials",
         name: trimmedName || undefined,
+        qualifications: qualifications.trim() || undefined,
+        registrationNumber: registrationNumber.trim() || undefined,
       });
       if (typeof window !== "undefined") {
         const currentPath = window.location.pathname;
@@ -986,7 +994,7 @@ export function LoginScreen({
                             ? "Select account role"
                             : t("loginSubtitle")}
                         </span>
-                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                           {roles.map((r) => (
                             <button
                               key={r}
@@ -1036,6 +1044,37 @@ export function LoginScreen({
                               }
                             />
                           </label>
+                        )}
+
+                      {(selectedRole === "doctor" || selectedRole === "ayurveda") &&
+                        (authMode === "signup" || authMode === "credentials") &&
+                        !useBackendApi && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <label className="care-field">
+                              <span>Qualifications (optional)</span>
+                              <input
+                                type="text"
+                                value={qualifications}
+                                onChange={(e) => setQualifications(e.target.value)}
+                                placeholder={
+                                  selectedRole === "ayurveda" ? "e.g., BAMS, MD" : "e.g., MBBS, MD"
+                                }
+                              />
+                            </label>
+                            <label className="care-field">
+                              <span>Registration No. (optional)</span>
+                              <input
+                                type="text"
+                                value={registrationNumber}
+                                onChange={(e) => setRegistrationNumber(e.target.value)}
+                                placeholder={
+                                  selectedRole === "ayurveda"
+                                    ? "e.g., KAUPB-1234"
+                                    : "e.g., KMC-12345"
+                                }
+                              />
+                            </label>
+                          </div>
                         )}
 
                       <label className="care-field">

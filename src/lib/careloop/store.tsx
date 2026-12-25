@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -12,6 +13,8 @@ import {
 import { toast } from "sonner";
 import {
   careReducer,
+  doctors as seedDoctors,
+  demoDate,
   initialState,
   scoreMissedVisitRisk,
   validateAppointmentBooking,
@@ -20,8 +23,31 @@ import {
   type CareAction,
   type ConsentHistoryEntry,
   type ConsentKey,
+  type Notice,
   type Role,
 } from "./data";
+import {
+  computePrescriptionSignature,
+  createDoctorProfileFromAuth,
+  createInitialPatientRecords,
+  createInitialPrescriptions,
+  createTicketId,
+  readPersistedWorkspaceData,
+  slugifyId,
+  validateSupportTicket,
+  writePersistedWorkspaceData,
+  type AyurvedaConsultation,
+  type AyurvedaReferral,
+  type DigitalPrescription,
+  type DoctorProfile,
+  type PatientClinicalRecord,
+  type SupportCategory,
+  type SupportTicket,
+  type SupportTicketStatus,
+  type TreatmentPreferenceRequest,
+  type TreatmentRequestStatus,
+} from "./clinical-records";
+import type { AiDoctorBrief } from "./clinical-brief";
 import { translations, en, type Language, type TextKey } from "./translations";
 import {
   checkBackendHealth,
@@ -63,6 +89,31 @@ export interface BookingSaveResult {
   pendingSync?: Promise<void>;
 }
 
+export interface ActiveUserIdentity {
+  id: string;
+  name: string;
+  email: string | null;
+  role: Role | null;
+  initials: string;
+  department?: string;
+  system?: "Allopathy" | "Ayurveda";
+  qualifications?: string;
+  registrationNumber?: string;
+}
+
+export interface SaveDigitalRxResult {
+  ok: boolean;
+  prescription?: DigitalPrescription;
+  error?: string;
+  duplicate?: boolean;
+}
+
+export interface SaveSupportTicketResult {
+  ok: boolean;
+  ticket?: SupportTicket;
+  errors?: string[];
+}
+
 interface Context {
   state: CareState;
   dispatch: Dispatch<CareAction>;
@@ -85,6 +136,9 @@ interface Context {
     email: string;
     mode: "credentials" | "signup";
     name?: string;
+    qualifications?: string;
+    registrationNumber?: string;
+    department?: string;
   }) => void;
   signInWithBackend: (email: string, password: string) => Promise<Role>;
   registerWithBackend: (params: {
@@ -94,6 +148,62 @@ interface Context {
     name: string;
   }) => Promise<Role>;
   signOutSession: () => Promise<void>;
+  // Dynamic identity & clinical records
+  allDoctors: DoctorProfile[];
+  activeDoctorProfile: DoctorProfile | null;
+  activeUser: ActiveUserIdentity;
+  updateActiveDoctorProfile: (patch: {
+    name?: string;
+    department?: string;
+    qualifications?: string;
+    registrationNumber?: string;
+  }) => void;
+  patientRecords: PatientClinicalRecord[];
+  aiBriefs: Record<string, AiDoctorBrief>;
+  setAiBrief: (brief: AiDoctorBrief) => void;
+  digitalPrescriptions: DigitalPrescription[];
+  saveDigitalPrescription: (rx: DigitalPrescription) => SaveDigitalRxResult;
+  treatmentRequests: TreatmentPreferenceRequest[];
+  submitTreatmentRequest: (input: {
+    currentPrescriptionId?: string;
+    currentPrescriptionSummary: string;
+    preferredSystem: "Ayurvedic Medicine" | "Allopathic / Modern Medicine";
+    reason: string;
+    comments: string;
+    assignedDoctorId?: string;
+    assignedDoctorName?: string;
+  }) => TreatmentPreferenceRequest;
+  decideTreatmentRequest: (input: {
+    requestId: string;
+    status: TreatmentRequestStatus;
+    clinicalNotes: string;
+    practitionerId?: string;
+  }) => { ok: boolean; referral?: AyurvedaReferral };
+  ayurvedaReferrals: AyurvedaReferral[];
+  updateAyurvedaReferral: (input: {
+    referralId: string;
+    status: AyurvedaReferral["status"];
+    outcomeSummary: string;
+  }) => void;
+  ayurvedaConsultations: AyurvedaConsultation[];
+  addAyurvedaConsultation: (consult: AyurvedaConsultation) => void;
+  supportTickets: SupportTicket[];
+  createSupportTicket: (input: {
+    userName: string;
+    contactEmail: string;
+    category: SupportCategory;
+    subject: string;
+    description: string;
+  }) => SaveSupportTicketResult;
+  updateSupportTicketStatus: (input: {
+    ticketId: string;
+    status: SupportTicketStatus;
+    staffResponse?: string;
+  }) => void;
+  visibleNotices: Notice[];
+  addTargetedNotice: (notice: Omit<Notice, "id" | "read" | "createdAt">) => void;
+  markNoticeRead: (id: string) => void;
+  markAllNoticesRead: () => void;
 }
 
 const CareContext = createContext<Context | null>(null);
@@ -107,7 +217,17 @@ export const LOCAL_ACCOUNTS_STORAGE_KEY = "careloop_local_accounts";
 export const CONSENT_STORAGE_KEY = "careloop_demo_consent";
 export const APPOINTMENTS_STORAGE_KEY = "careloop_demo_appointments";
 
-const VALID_ROLES = new Set<Role>(["patient", "doctor", "admin", "pharmacist", "walkin"]);
+export const NOTICES_STORAGE_KEY = "careloop_notices_v1";
+export const BRIEFS_STORAGE_KEY = "careloop_briefs_v1";
+
+const VALID_ROLES = new Set<Role>([
+  "patient",
+  "doctor",
+  "admin",
+  "pharmacist",
+  "walkin",
+  "ayurveda",
+]);
 const VALID_AUTH_TYPES = new Set<SessionAuthType>(["demo", "credentials", "signup", "backend"]);
 const VALID_APPT_STATUSES = new Set<Appointment["status"]>([
   "confirmed",
@@ -214,6 +334,9 @@ function writeStoredAuthMeta(meta: {
 export interface LocalAccountProfile {
   name: string;
   role: Role;
+  qualifications?: string;
+  registrationNumber?: string;
+  department?: string;
 }
 
 export function deriveDisplayNameFromIdentifier(identifier: string): string {
@@ -248,7 +371,19 @@ export function readLocalAccountProfile(identifier: string): LocalAccountProfile
       rec["name"].trim() &&
       VALID_ROLES.has(rec["role"] as Role)
     ) {
-      return { name: rec["name"].trim(), role: rec["role"] as Role };
+      return {
+        name: rec["name"].trim(),
+        role: rec["role"] as Role,
+        ...(typeof rec["qualifications"] === "string" && rec["qualifications"].trim()
+          ? { qualifications: rec["qualifications"].trim() }
+          : {}),
+        ...(typeof rec["registrationNumber"] === "string" && rec["registrationNumber"].trim()
+          ? { registrationNumber: rec["registrationNumber"].trim() }
+          : {}),
+        ...(typeof rec["department"] === "string" && rec["department"].trim()
+          ? { department: rec["department"].trim() }
+          : {}),
+      };
     }
   } catch {
     // ignore malformed storage
@@ -265,11 +400,84 @@ function writeLocalAccountProfile(identifier: string, profile: LocalAccountProfi
     const existing = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
     const next = {
       ...(existing && typeof existing === "object" ? existing : {}),
-      [key]: { name: profile.name.trim(), role: profile.role },
+      [key]: {
+        name: profile.name.trim(),
+        role: profile.role,
+        ...(profile.qualifications ? { qualifications: profile.qualifications } : {}),
+        ...(profile.registrationNumber ? { registrationNumber: profile.registrationNumber } : {}),
+        ...(profile.department ? { department: profile.department } : {}),
+      },
     };
     window.localStorage.setItem(LOCAL_ACCOUNTS_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // ignore storage errors
+  }
+}
+
+const DEFAULT_DOCTOR_CREDENTIALS: Record<
+  string,
+  { qualifications: string; registrationNumber: string }
+> = {
+  meera: { qualifications: "MBBS, MD (General Medicine)", registrationNumber: "KMC-48219" },
+  arjun: { qualifications: "MBBS, DM (Cardiology)", registrationNumber: "KMC-51042" },
+  kavya: { qualifications: "BAMS, MD (Ayurveda)", registrationNumber: "KAUPB-19344" },
+};
+
+const SEED_DOCTOR_PROFILES: DoctorProfile[] = seedDoctors.map((d) => ({
+  ...d,
+  qualifications: DEFAULT_DOCTOR_CREDENTIALS[d.id]?.qualifications,
+  registrationNumber: DEFAULT_DOCTOR_CREDENTIALS[d.id]?.registrationNumber,
+  isCustom: false,
+}));
+
+function readStoredNotices(): Notice[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(NOTICES_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    return parsed.filter(
+      (n): n is Notice =>
+        Boolean(n) &&
+        typeof n === "object" &&
+        typeof (n as Notice).id === "string" &&
+        typeof (n as Notice).title === "string" &&
+        typeof (n as Notice).body === "string" &&
+        typeof (n as Notice).read === "boolean",
+    );
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredNotices(notices: Notice[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(NOTICES_STORAGE_KEY, JSON.stringify(notices.slice(0, 80)));
+  } catch {
+    // ignore
+  }
+}
+
+function readStoredBriefs(): Record<string, AiDoctorBrief> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(BRIEFS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, AiDoctorBrief>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredBriefs(briefs: Record<string, AiDoctorBrief>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BRIEFS_STORAGE_KEY, JSON.stringify(briefs));
+  } catch {
+    // ignore
   }
 }
 
@@ -450,13 +658,51 @@ export function CareProvider({ children }: { children: ReactNode }) {
     doseIdsByMedId: {},
   });
 
+  const [customDoctors, setCustomDoctors] = useState<DoctorProfile[]>([]);
+  const [patientRecords, setPatientRecords] = useState<PatientClinicalRecord[]>(() =>
+    createInitialPatientRecords(demoDate),
+  );
+  const [aiBriefs, setAiBriefs] = useState<Record<string, AiDoctorBrief>>({});
+  const [digitalPrescriptions, setDigitalPrescriptions] = useState<DigitalPrescription[]>(() =>
+    createInitialPrescriptions(demoDate),
+  );
+  const [treatmentRequests, setTreatmentRequests] = useState<TreatmentPreferenceRequest[]>([]);
+  const [ayurvedaReferrals, setAyurvedaReferrals] = useState<AyurvedaReferral[]>([]);
+  const [ayurvedaConsultations, setAyurvedaConsultations] = useState<AyurvedaConsultation[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [workspaceHydrated, setWorkspaceHydrated] = useState(false);
+
   useEffect(() => {
     const storedLang = readStoredLanguage();
     if (storedLang !== "en") {
       setLanguageState(storedLang);
     }
+    const storedWs = readPersistedWorkspaceData();
+    const initialCustomDocs = storedWs?.customDoctors ?? [];
+    if (storedWs?.customDoctors) setCustomDoctors(storedWs.customDoctors);
+    if (storedWs?.patientRecords && storedWs.patientRecords.length > 0) {
+      setPatientRecords(storedWs.patientRecords);
+    }
+    if (storedWs?.digitalPrescriptions) {
+      setDigitalPrescriptions(storedWs.digitalPrescriptions);
+    }
+    if (storedWs?.treatmentRequests) setTreatmentRequests(storedWs.treatmentRequests);
+    if (storedWs?.ayurvedaReferrals) setAyurvedaReferrals(storedWs.ayurvedaReferrals);
+    if (storedWs?.ayurvedaConsultations) setAyurvedaConsultations(storedWs.ayurvedaConsultations);
+    if (storedWs?.supportTickets) setSupportTickets(storedWs.supportTickets);
+    setAiBriefs(readStoredBriefs());
+    setWorkspaceHydrated(true);
+
     const authMeta = readStoredAuthMeta();
     const patch = readStoredHydrationPatch();
+    const storedNotices = readStoredNotices();
+    if (storedNotices && storedNotices.length > 0) {
+      if (patch) {
+        patch.notices = storedNotices;
+      } else {
+        rawDispatch({ type: "hydrate", state: { notices: storedNotices } });
+      }
+    }
     if (authMeta.authType !== "demo" && patch?.role) {
       const savedAccount = authMeta.email ? readLocalAccountProfile(authMeta.email) : null;
       const resolvedName =
@@ -469,6 +715,21 @@ export function CareProvider({ children }: { children: ReactNode }) {
       setAuthUserName(resolvedName);
       if (authMeta.authType === "backend") {
         setSessionMode("backend");
+      }
+      if ((patch.role === "doctor" || patch.role === "ayurveda") && resolvedName) {
+        const docProfile = createDoctorProfileFromAuth({
+          name: resolvedName,
+          email: authMeta.email ?? undefined,
+          role: patch.role,
+          department: savedAccount?.department,
+          qualifications: savedAccount?.qualifications,
+          registrationNumber: savedAccount?.registrationNumber,
+        });
+        if (!initialCustomDocs.some((d) => d.id === docProfile.id)) {
+          setCustomDoctors((prev) =>
+            prev.some((d) => d.id === docProfile.id) ? prev : [...prev, docProfile],
+          );
+        }
       }
       if (resolvedName && patch.role === "patient") {
         const baseAppts = patch.appointments ?? initialState.appointments;
@@ -491,6 +752,39 @@ export function CareProvider({ children }: { children: ReactNode }) {
       rawDispatch({ type: "hydrate", state: patch });
     }
   }, []);
+
+  useEffect(() => {
+    if (!workspaceHydrated) return;
+    writePersistedWorkspaceData({
+      version: 1,
+      customDoctors,
+      patientRecords,
+      digitalPrescriptions,
+      treatmentRequests,
+      ayurvedaReferrals,
+      ayurvedaConsultations,
+      supportTickets,
+    });
+  }, [
+    workspaceHydrated,
+    customDoctors,
+    patientRecords,
+    digitalPrescriptions,
+    treatmentRequests,
+    ayurvedaReferrals,
+    ayurvedaConsultations,
+    supportTickets,
+  ]);
+
+  useEffect(() => {
+    if (!workspaceHydrated) return;
+    writeStoredNotices(state.notices);
+  }, [workspaceHydrated, state.notices]);
+
+  useEffect(() => {
+    if (!workspaceHydrated) return;
+    writeStoredBriefs(aiBriefs);
+  }, [workspaceHydrated, aiBriefs]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -552,11 +846,24 @@ export function CareProvider({ children }: { children: ReactNode }) {
   }, [checkBackend]);
 
   const signInLocalAccount = useCallback(
-    (params: { role: Role; email: string; mode: "credentials" | "signup"; name?: string }) => {
+    (params: {
+      role: Role;
+      email: string;
+      mode: "credentials" | "signup";
+      name?: string;
+      qualifications?: string;
+      registrationNumber?: string;
+      department?: string;
+    }) => {
       const normalizedId = params.email.trim().toLowerCase();
       const savedAccount = readLocalAccountProfile(normalizedId);
       const resolvedName =
         params.name?.trim() || savedAccount?.name || deriveDisplayNameFromIdentifier(normalizedId);
+      const qualifications = params.qualifications?.trim() || savedAccount?.qualifications;
+      const registrationNumber =
+        params.registrationNumber?.trim() || savedAccount?.registrationNumber;
+      const department = params.department?.trim() || savedAccount?.department;
+
       lockedRoleRef.current = params.role;
       setSessionMode("demo");
       setSessionAuthType(params.mode);
@@ -568,7 +875,33 @@ export function CareProvider({ children }: { children: ReactNode }) {
         email: normalizedId,
         name: resolvedName,
       });
-      writeLocalAccountProfile(normalizedId, { name: resolvedName, role: params.role });
+      writeLocalAccountProfile(normalizedId, {
+        name: resolvedName,
+        role: params.role,
+        ...(qualifications ? { qualifications } : {}),
+        ...(registrationNumber ? { registrationNumber } : {}),
+        ...(department ? { department } : {}),
+      });
+
+      if (params.role === "doctor" || params.role === "ayurveda") {
+        const docProfile = createDoctorProfileFromAuth({
+          name: resolvedName,
+          email: normalizedId,
+          role: params.role,
+          department,
+          qualifications,
+          registrationNumber,
+        });
+        setCustomDoctors((prev) => {
+          const existingIdx = prev.findIndex((d) => d.id === docProfile.id);
+          if (existingIdx >= 0) {
+            const updated = [...prev];
+            updated[existingIdx] = { ...prev[existingIdx]!, ...docProfile };
+            return updated;
+          }
+          return [...prev, docProfile];
+        });
+      }
 
       const patch: Partial<CareState> = { role: params.role };
       if (params.role === "patient") {
@@ -599,15 +932,26 @@ export function CareProvider({ children }: { children: ReactNode }) {
     const session = await loginBackend(email, password);
     const { patch, maps } = await hydrateCareStateFromBackend(session.role);
     mapsRef.current = maps;
+    const resolvedName = session.name?.trim() || deriveDisplayNameFromIdentifier(session.email);
     lockedRoleRef.current = session.role;
     setSessionMode("backend");
     setSessionAuthType("backend");
     setAuthUserEmail(session.email);
-    setAuthUserName(null);
+    setAuthUserName(resolvedName);
     setBackendOnline(true);
     setBackendStatus("UP");
     writeStoredDemoRole(session.role);
-    writeStoredAuthMeta({ authType: "backend", email: session.email, name: null });
+    writeStoredAuthMeta({ authType: "backend", email: session.email, name: resolvedName });
+    if (session.role === "doctor" || session.role === "ayurveda") {
+      const docProfile = createDoctorProfileFromAuth({
+        name: resolvedName,
+        email: session.email,
+        role: session.role,
+      });
+      setCustomDoctors((prev) =>
+        prev.some((d) => d.id === docProfile.id) ? prev : [...prev, docProfile],
+      );
+    }
     rawDispatch({ type: "hydrate", state: { ...patch, role: session.role } });
     return session.role;
   }, []);
@@ -617,7 +961,7 @@ export function CareProvider({ children }: { children: ReactNode }) {
       const session = await registerBackend(params);
       const { patch, maps } = await hydrateCareStateFromBackend(session.role);
       mapsRef.current = maps;
-      const trimmedName = params.name.trim() || null;
+      const trimmedName = params.name.trim() || session.name?.trim() || null;
       lockedRoleRef.current = session.role;
       setSessionMode("backend");
       setSessionAuthType("backend");
@@ -627,6 +971,16 @@ export function CareProvider({ children }: { children: ReactNode }) {
       setBackendStatus("UP");
       writeStoredDemoRole(session.role);
       writeStoredAuthMeta({ authType: "backend", email: session.email, name: trimmedName });
+      if ((session.role === "doctor" || session.role === "ayurveda") && trimmedName) {
+        const docProfile = createDoctorProfileFromAuth({
+          name: trimmedName,
+          email: session.email,
+          role: session.role,
+        });
+        setCustomDoctors((prev) =>
+          prev.some((d) => d.id === docProfile.id) ? prev : [...prev, docProfile],
+        );
+      }
       rawDispatch({
         type: "hydrate",
         state: {
@@ -1011,6 +1365,660 @@ export function CareProvider({ children }: { children: ReactNode }) {
     [authUserEmail, sessionAuthType, sessionMode, state],
   );
 
+  const allDoctors = useMemo<DoctorProfile[]>(() => {
+    const merged = new Map<string, DoctorProfile>();
+    for (const d of SEED_DOCTOR_PROFILES) merged.set(d.id, d);
+    for (const d of customDoctors) merged.set(d.id, d);
+    return Array.from(merged.values());
+  }, [customDoctors]);
+
+  const activeDoctorProfile = useMemo<DoctorProfile | null>(() => {
+    if (state.role !== "doctor" && state.role !== "ayurveda") return null;
+    if (sessionAuthType !== "demo" && (authUserName || authUserEmail)) {
+      const id = authUserEmail
+        ? `${state.role}-${slugifyId(authUserEmail)}`
+        : `${state.role}-${slugifyId(authUserName ?? "clinician")}`;
+      const existing = allDoctors.find((d) => d.id === id);
+      if (existing) return existing;
+      return createDoctorProfileFromAuth({
+        id,
+        name: authUserName ?? deriveDisplayNameFromIdentifier(authUserEmail ?? "Clinician"),
+        email: authUserEmail ?? undefined,
+        role: state.role,
+      });
+    }
+    if (state.role === "ayurveda") {
+      return (
+        allDoctors.find((d) => d.id === "kavya") ??
+        allDoctors.find((d) => d.system === "Ayurveda") ??
+        null
+      );
+    }
+    return (
+      allDoctors.find((d) => d.id === "meera") ??
+      allDoctors.find((d) => d.system === "Allopathy") ??
+      null
+    );
+  }, [allDoctors, authUserEmail, authUserName, sessionAuthType, state.role]);
+
+  const activeUser = useMemo<ActiveUserIdentity>(() => {
+    const role = state.role;
+    if (role === "doctor" || role === "ayurveda") {
+      const doc = activeDoctorProfile;
+      return {
+        id: doc?.id ?? role,
+        name: doc?.name ?? (role === "ayurveda" ? "Ayurvedic Practitioner" : "Doctor"),
+        email: authUserEmail ?? doc?.email ?? null,
+        role,
+        initials: doc?.initials ?? (role === "ayurveda" ? "AY" : "DR"),
+        department: doc?.department,
+        system: doc?.system,
+        qualifications: doc?.qualifications,
+        registrationNumber: doc?.registrationNumber,
+      };
+    }
+    if (role === "patient") {
+      const name = (sessionAuthType !== "demo" && authUserName) || state.patient.name;
+      return {
+        id: authUserEmail ? `pat-${slugifyId(authUserEmail)}` : "pat-ananya",
+        name,
+        email: authUserEmail,
+        role,
+        initials:
+          name
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((p) => p[0]?.toUpperCase() ?? "")
+            .join("") || "PT",
+      };
+    }
+    if (role === "walkin") {
+      const name =
+        (sessionAuthType !== "demo" && authUserName) || state.walkinGuestName || "Walk-in Guest";
+      return {
+        id: authUserEmail ? `walkin-${slugifyId(authUserEmail)}` : "walkin-guest",
+        name,
+        email: authUserEmail,
+        role,
+        initials: name.slice(0, 2).toUpperCase(),
+      };
+    }
+    if (role === "admin") {
+      const name = (sessionAuthType !== "demo" && authUserName) || "Reception Desk";
+      return {
+        id: authUserEmail ? `admin-${slugifyId(authUserEmail)}` : "admin-desk",
+        name,
+        email: authUserEmail,
+        role,
+        initials: name.slice(0, 2).toUpperCase(),
+      };
+    }
+    if (role === "pharmacist") {
+      const name = (sessionAuthType !== "demo" && authUserName) || "Pharmacist";
+      return {
+        id: authUserEmail ? `pharm-${slugifyId(authUserEmail)}` : "pharm-desk",
+        name,
+        email: authUserEmail,
+        role,
+        initials: name.slice(0, 2).toUpperCase(),
+      };
+    }
+    return {
+      id: "signed-out",
+      name: "CareLoop User",
+      email: null,
+      role: null,
+      initials: "CL",
+    };
+  }, [
+    activeDoctorProfile,
+    authUserEmail,
+    authUserName,
+    sessionAuthType,
+    state.patient.name,
+    state.role,
+    state.walkinGuestName,
+  ]);
+
+  const addTargetedNotice = useCallback(
+    (noticeInput: Omit<Notice, "id" | "read" | "createdAt">) => {
+      const entry: Notice = {
+        ...noticeInput,
+        id: `nt-${crypto.randomUUID()}`,
+        read: false,
+        createdAt: new Date().toISOString(),
+      };
+      rawDispatch({
+        type: "hydrate",
+        state: {
+          notices: [entry, ...state.notices].slice(0, 80),
+        },
+      });
+    },
+    [state.notices],
+  );
+
+  const markNoticeRead = useCallback(
+    (id: string) => {
+      rawDispatch({
+        type: "hydrate",
+        state: {
+          notices: state.notices.map((n) => (n.id === id ? { ...n, read: true } : n)),
+        },
+      });
+    },
+    [state.notices],
+  );
+
+  const markAllNoticesRead = useCallback(() => {
+    rawDispatch({ type: "readNotices" });
+  }, []);
+
+  const visibleNotices = useMemo(() => {
+    if (!state.role) return [];
+    return state.notices.filter((n) => {
+      if (n.recipientRole === "all") return true;
+      if (n.recipientId && n.recipientId === activeUser.id) return true;
+      if (n.recipientRole === state.role) {
+        if (!n.recipientId) return true;
+        return n.recipientId === activeUser.id;
+      }
+      if (!n.recipientRole && state.role === "patient") return true;
+      return false;
+    });
+  }, [activeUser.id, state.notices, state.role]);
+
+  const updateActiveDoctorProfile = useCallback(
+    (patch: {
+      name?: string;
+      department?: string;
+      qualifications?: string;
+      registrationNumber?: string;
+    }) => {
+      if (!activeDoctorProfile || (state.role !== "doctor" && state.role !== "ayurveda")) return;
+      const updated = createDoctorProfileFromAuth({
+        id: activeDoctorProfile.id,
+        name: patch.name?.trim() || activeDoctorProfile.name,
+        email: activeDoctorProfile.email ?? authUserEmail ?? undefined,
+        role: state.role,
+        department: patch.department?.trim() || activeDoctorProfile.department,
+        qualifications: patch.qualifications ?? activeDoctorProfile.qualifications,
+        registrationNumber: patch.registrationNumber ?? activeDoctorProfile.registrationNumber,
+      });
+      setCustomDoctors((prev) => {
+        const idx = prev.findIndex((d) => d.id === updated.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = updated;
+          return copy;
+        }
+        return [...prev, updated];
+      });
+      setAuthUserName(updated.name);
+      if (sessionAuthType !== "demo") {
+        writeStoredAuthMeta({
+          authType: sessionAuthType,
+          email: authUserEmail,
+          name: updated.name,
+        });
+      }
+      if (authUserEmail) {
+        writeLocalAccountProfile(authUserEmail, {
+          name: updated.name,
+          role: state.role,
+          ...(updated.qualifications ? { qualifications: updated.qualifications } : {}),
+          ...(updated.registrationNumber ? { registrationNumber: updated.registrationNumber } : {}),
+          ...(updated.department ? { department: updated.department } : {}),
+        });
+      }
+    },
+    [activeDoctorProfile, authUserEmail, sessionAuthType, state.role],
+  );
+
+  const setAiBrief = useCallback((brief: AiDoctorBrief) => {
+    setAiBriefs((prev) => ({ ...prev, [brief.patientId]: brief }));
+    if (brief.patientId === "pat-ananya") {
+      const decisionStatus: CareState["brief"] =
+        brief.doctorDecision === "accepted"
+          ? "accepted"
+          : brief.doctorDecision === "edited"
+            ? "edited"
+            : brief.doctorDecision === "rejected"
+              ? "rejected"
+              : "pending";
+      rawDispatch({
+        type: "hydrate",
+        state: {
+          brief: decisionStatus,
+          briefText: brief.editableSummary,
+        },
+      });
+    }
+  }, []);
+
+  const saveDigitalPrescription = useCallback(
+    (rx: DigitalPrescription): SaveDigitalRxResult => {
+      const sig = computePrescriptionSignature({
+        patientId: rx.patientId,
+        doctorId: rx.doctorId,
+        diagnosis: rx.diagnosis,
+        items: rx.items,
+        followUpDate: rx.followUpDate,
+      });
+      const existingIdx = digitalPrescriptions.findIndex((p) => p.id === rx.id);
+      if (rx.status === "finalized" && existingIdx < 0) {
+        const dup = digitalPrescriptions.find(
+          (p) =>
+            p.status === "finalized" &&
+            computePrescriptionSignature({
+              patientId: p.patientId,
+              doctorId: p.doctorId,
+              diagnosis: p.diagnosis,
+              items: p.items,
+              followUpDate: p.followUpDate,
+            }) === sig,
+        );
+        if (dup) {
+          return {
+            ok: false,
+            duplicate: true,
+            error: `An identical finalized prescription (${dup.prescriptionNumber}) already exists.`,
+          };
+        }
+      }
+      setDigitalPrescriptions((prev) => {
+        const idx = prev.findIndex((p) => p.id === rx.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = rx;
+          return copy;
+        }
+        return [rx, ...prev];
+      });
+      if (rx.status === "finalized") {
+        addTargetedNotice({
+          title:
+            rx.system === "Ayurveda"
+              ? "New Ayurvedic prescription issued"
+              : "New digital prescription issued",
+          body: `${rx.prescriptionNumber} by ${rx.doctorName} for ${rx.patientName} (${rx.items.length} item${rx.items.length === 1 ? "" : "s"}).`,
+          recipientRole: "patient",
+          type: "prescription",
+          targetView: "prescriptions",
+        });
+        // Add primary finalized medicine into patient active list if not already present by same name/dose
+        const newMeds = rx.items
+          .filter(
+            (item) =>
+              !state.medicines.some(
+                (m) =>
+                  m.active &&
+                  m.name.toLowerCase() === item.medicineName.trim().toLowerCase() &&
+                  m.system === rx.system,
+              ),
+          )
+          .map((item) => ({
+            id: `${rx.id}-${item.id}`,
+            name: item.medicineName.trim(),
+            dose: item.strength.trim() || item.dosage.trim(),
+            frequency: item.frequency.trim(),
+            timing:
+              [item.foodTiming.trim(), item.instructions.trim()].filter(Boolean).join(" — ") ||
+              "As directed",
+            duration: item.duration.trim(),
+            system: rx.system,
+            active: true,
+            refill: Boolean(item.refillAllowed && rx.system === "Allopathy"),
+            status: "pending" as const,
+            misses: 0,
+          }));
+        if (
+          newMeds.length > 0 &&
+          rx.patientName.toLowerCase() === state.patient.name.toLowerCase()
+        ) {
+          rawDispatch({
+            type: "hydrate",
+            state: {
+              medicines: [...state.medicines, ...newMeds],
+              followup: rx.followUpDate || state.followup,
+            },
+          });
+        }
+      }
+      return { ok: true, prescription: rx };
+    },
+    [addTargetedNotice, digitalPrescriptions, state.followup, state.medicines, state.patient.name],
+  );
+
+  const submitTreatmentRequest = useCallback(
+    (input: {
+      currentPrescriptionId?: string;
+      currentPrescriptionSummary: string;
+      preferredSystem: "Ayurvedic Medicine" | "Allopathic / Modern Medicine";
+      reason: string;
+      comments: string;
+      assignedDoctorId?: string;
+      assignedDoctorName?: string;
+    }) => {
+      const nowIso = new Date().toISOString();
+      const targetDoctor =
+        allDoctors.find((d) => d.id === input.assignedDoctorId) ??
+        allDoctors.find((d) => d.system === "Allopathy") ??
+        allDoctors[0];
+      const req: TreatmentPreferenceRequest = {
+        id: `tr-${crypto.randomUUID().slice(0, 8)}`,
+        patientId: activeUser.id || "pat-ananya",
+        patientName: state.patient.name,
+        assignedDoctorId: input.assignedDoctorId || targetDoctor?.id || "meera",
+        assignedDoctorName: input.assignedDoctorName || targetDoctor?.name || "Assigned doctor",
+        ...(input.currentPrescriptionId
+          ? { currentPrescriptionId: input.currentPrescriptionId }
+          : {}),
+        currentPrescriptionSummary: input.currentPrescriptionSummary,
+        preferredSystem: input.preferredSystem,
+        reason: input.reason.trim(),
+        comments: input.comments.trim(),
+        status: "pending",
+        doctorClinicalNotes: "",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      setTreatmentRequests((prev) => [req, ...prev]);
+      addTargetedNotice({
+        title: `Treatment preference request: ${req.preferredSystem}`,
+        body: `${req.patientName} requested review of ${req.currentPrescriptionSummary}. Original prescription stays unchanged.`,
+        recipientRole: "doctor",
+        type: "treatment_request",
+        targetView: "treatment-requests",
+      });
+      rawDispatch({
+        type: "log",
+        message: `${req.patientName} submitted ${req.preferredSystem} preference request (${req.id})`,
+      });
+      return req;
+    },
+    [activeUser.id, addTargetedNotice, allDoctors, state.patient.name],
+  );
+
+  const decideTreatmentRequest = useCallback(
+    (input: {
+      requestId: string;
+      status: TreatmentRequestStatus;
+      clinicalNotes: string;
+      practitionerId?: string;
+    }) => {
+      const target = treatmentRequests.find((r) => r.id === input.requestId);
+      if (!target) return { ok: false };
+      const nowIso = new Date().toISOString();
+      const reviewerName = activeDoctorProfile?.name ?? activeUser.name;
+      const reviewerId = activeDoctorProfile?.id ?? activeUser.id;
+      let createdReferral: AyurvedaReferral | undefined;
+
+      if (input.status === "approved" && target.preferredSystem === "Ayurvedic Medicine") {
+        const practitioner =
+          allDoctors.find((d) => d.id === input.practitionerId) ??
+          allDoctors.find((d) => d.system === "Ayurveda");
+        const patRec = patientRecords.find(
+          (p) => p.name.toLowerCase() === target.patientName.toLowerCase(),
+        );
+        createdReferral = {
+          id: `ref-${crypto.randomUUID().slice(0, 8)}`,
+          requestId: target.id,
+          patientId: patRec?.id ?? target.patientId,
+          patientName: target.patientName,
+          referringDoctorId: reviewerId,
+          referringDoctorName: reviewerName,
+          practitionerId: practitioner?.id ?? "kavya",
+          practitionerName: practitioner?.name ?? "Ayurvedic Practitioner",
+          currentModernPrescriptionSummary: target.currentPrescriptionSummary,
+          allergies: patRec?.allergies || state.patient.allergies || "Not recorded",
+          conditions: patRec?.conditions || state.patient.conditions || "Not recorded",
+          reason: target.reason,
+          referringDoctorNotes: input.clinicalNotes.trim(),
+          status: "pending",
+          outcomeSummary: "",
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        setAyurvedaReferrals((prev) => [createdReferral!, ...prev]);
+        addTargetedNotice({
+          title: "New patient referral from doctor",
+          body: `${reviewerName} approved an Ayurvedic evaluation referral for ${target.patientName}. Modern Rx remains unchanged.`,
+          recipientRole: "ayurveda",
+          type: "referral",
+          targetView: "requests",
+        });
+      }
+
+      setTreatmentRequests((prev) =>
+        prev.map((r) =>
+          r.id === input.requestId
+            ? {
+                ...r,
+                status: input.status,
+                doctorClinicalNotes: input.clinicalNotes.trim() || r.doctorClinicalNotes,
+                reviewedByDoctorId: reviewerId,
+                reviewedByDoctorName: reviewerName,
+                ...(createdReferral ? { referralId: createdReferral.id } : {}),
+                updatedAt: nowIso,
+              }
+            : r,
+        ),
+      );
+
+      const statusLabel =
+        input.status === "approved"
+          ? "approved and referred to Ayurvedic care"
+          : input.status === "rejected"
+            ? "declined after clinician review"
+            : input.status === "consultation_requested"
+              ? "marked for further consultation"
+              : "under review";
+
+      addTargetedNotice({
+        title: `Treatment request ${input.status.replace("_", " ")}`,
+        body: `${reviewerName} updated your ${target.preferredSystem} request: ${statusLabel}. Original prescription remains unchanged.`,
+        recipientRole: "patient",
+        type: "treatment_request",
+        targetView: "prescriptions",
+      });
+      rawDispatch({
+        type: "log",
+        message: `${reviewerName} set treatment request ${target.id} to ${input.status}`,
+      });
+      return { ok: true, referral: createdReferral };
+    },
+    [
+      activeDoctorProfile,
+      activeUser.id,
+      activeUser.name,
+      addTargetedNotice,
+      allDoctors,
+      patientRecords,
+      state.patient.allergies,
+      state.patient.conditions,
+      treatmentRequests,
+    ],
+  );
+
+  const updateAyurvedaReferral = useCallback(
+    (input: { referralId: string; status: AyurvedaReferral["status"]; outcomeSummary: string }) => {
+      const target = ayurvedaReferrals.find((r) => r.id === input.referralId);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+      const practitionerName = activeDoctorProfile?.name ?? activeUser.name;
+      setAyurvedaReferrals((prev) =>
+        prev.map((r) =>
+          r.id === input.referralId
+            ? {
+                ...r,
+                status: input.status,
+                outcomeSummary: input.outcomeSummary.trim(),
+                updatedAt: nowIso,
+                ...(input.status === "completed" ? { completedAt: nowIso } : {}),
+              }
+            : r,
+        ),
+      );
+      if (input.status === "completed") {
+        addTargetedNotice({
+          title: "Ayurvedic referral outcome recorded",
+          body: `${practitionerName} completed evaluation for ${target.patientName}: ${input.outcomeSummary.trim() || "Outcome saved."}`,
+          recipientRole: "doctor",
+          type: "referral",
+          targetView: "treatment-requests",
+        });
+        addTargetedNotice({
+          title: "Ayurvedic consultation update",
+          body: `${practitionerName} shared an update on your referral. Existing modern medicines remain active unless reviewed with your doctor.`,
+          recipientRole: "patient",
+          type: "referral",
+          targetView: "prescriptions",
+        });
+      }
+    },
+    [activeDoctorProfile, activeUser.name, addTargetedNotice, ayurvedaReferrals],
+  );
+
+  const addAyurvedaConsultation = useCallback(
+    (consult: AyurvedaConsultation) => {
+      setAyurvedaConsultations((prev) => [consult, ...prev]);
+      setPatientRecords((prev) =>
+        prev.map((p) =>
+          p.id === consult.patientId
+            ? {
+                ...p,
+                previousConsultations: [
+                  {
+                    id: consult.id,
+                    date: consult.date,
+                    doctorId: consult.practitionerId,
+                    doctorName: consult.practitionerName,
+                    system: "Ayurveda",
+                    summary: consult.ayurvedicAssessment || consult.complaints,
+                    notes: consult.recommendations,
+                  },
+                  ...p.previousConsultations,
+                ],
+              }
+            : p,
+        ),
+      );
+      if (consult.linkedReferralId) {
+        updateAyurvedaReferral({
+          referralId: consult.linkedReferralId,
+          status: "completed",
+          outcomeSummary:
+            consult.ayurvedicAssessment || consult.recommendations || "Consultation completed.",
+        });
+      }
+    },
+    [updateAyurvedaReferral],
+  );
+
+  const createSupportTicket = useCallback(
+    (input: {
+      userName: string;
+      contactEmail: string;
+      category: SupportCategory;
+      subject: string;
+      description: string;
+    }): SaveSupportTicketResult => {
+      const check = validateSupportTicket(input);
+      if (!check.valid) return { ok: false, errors: check.errors };
+      const nowIso = new Date().toISOString();
+      const ticket: SupportTicket = {
+        id: createTicketId(),
+        userId: activeUser.id,
+        userName: input.userName.trim(),
+        userRole: state.role ?? "patient",
+        contactEmail: input.contactEmail.trim(),
+        category: input.category,
+        subject: input.subject.trim(),
+        description: input.description.trim(),
+        status: "open",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      const nextTickets = [ticket, ...supportTickets];
+      const ok = writePersistedWorkspaceData({
+        version: 1,
+        customDoctors,
+        patientRecords,
+        digitalPrescriptions,
+        treatmentRequests,
+        ayurvedaReferrals,
+        ayurvedaConsultations,
+        supportTickets: nextTickets,
+      });
+      if (!ok) {
+        return {
+          ok: false,
+          errors: [
+            "Unable to save support ticket to local storage. Check browser storage settings.",
+          ],
+        };
+      }
+      setSupportTickets(nextTickets);
+      addTargetedNotice({
+        title: `New support ticket ${ticket.id}`,
+        body: `${ticket.userName} (${ticket.userRole}): ${ticket.subject}`,
+        recipientRole: "admin",
+        type: "support",
+        targetView: "support",
+      });
+      rawDispatch({
+        type: "log",
+        message: `Support ticket ${ticket.id} created by ${ticket.userName} (${ticket.userRole})`,
+      });
+      return { ok: true, ticket };
+    },
+    [
+      activeUser.id,
+      addTargetedNotice,
+      ayurvedaConsultations,
+      ayurvedaReferrals,
+      customDoctors,
+      digitalPrescriptions,
+      patientRecords,
+      state.role,
+      supportTickets,
+      treatmentRequests,
+    ],
+  );
+
+  const updateSupportTicketStatus = useCallback(
+    (input: { ticketId: string; status: SupportTicketStatus; staffResponse?: string }) => {
+      const target = supportTickets.find((tItem) => tItem.id === input.ticketId);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+      setSupportTickets((prev) =>
+        prev.map((tItem) =>
+          tItem.id === input.ticketId
+            ? {
+                ...tItem,
+                status: input.status,
+                ...(input.staffResponse !== undefined
+                  ? { staffResponse: input.staffResponse.trim() }
+                  : {}),
+                updatedAt: nowIso,
+              }
+            : tItem,
+        ),
+      );
+      addTargetedNotice({
+        title: `Support ticket ${target.id} updated`,
+        body: `Status changed to ${input.status.replace("_", " ")}${input.staffResponse?.trim() ? `: ${input.staffResponse.trim()}` : "."}`,
+        recipientRole: target.userRole,
+        recipientId: target.userId,
+        type: "support",
+        targetView: "support",
+      });
+    },
+    [addTargetedNotice, supportTickets],
+  );
+
   return (
     <CareContext.Provider
       value={{
@@ -1034,6 +2042,29 @@ export function CareProvider({ children }: { children: ReactNode }) {
         signInWithBackend,
         registerWithBackend,
         signOutSession,
+        allDoctors,
+        activeDoctorProfile,
+        activeUser,
+        updateActiveDoctorProfile,
+        patientRecords,
+        aiBriefs,
+        setAiBrief,
+        digitalPrescriptions,
+        saveDigitalPrescription,
+        treatmentRequests,
+        submitTreatmentRequest,
+        decideTreatmentRequest,
+        ayurvedaReferrals,
+        updateAyurvedaReferral,
+        ayurvedaConsultations,
+        addAyurvedaConsultation,
+        supportTickets,
+        createSupportTicket,
+        updateSupportTicketStatus,
+        visibleNotices,
+        addTargetedNotice,
+        markNoticeRead,
+        markAllNoticesRead,
       }}
     >
       {children}

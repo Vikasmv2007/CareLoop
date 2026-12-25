@@ -215,8 +215,8 @@
   --danger-soft: oklch(0.95 0.024 25);
   --info: oklch(0.48 0.12 250);
   --info-soft: oklch(0.955 0.02 250);
-  --ayurveda: oklch(0.47 0.125 275);
-  --ayurveda-soft: oklch(0.95 0.02 275);
+  --ayurveda: oklch(0.45 0.105 152);
+  --ayurveda-soft: oklch(0.95 0.025 152);
   --emergency: oklch(0.38 0.12 24);
   --chart-1: var(--primary);
   --chart-2: var(--info);
@@ -276,8 +276,8 @@
   --danger-soft: oklch(0.23 0.032 24);
   --info: oklch(0.76 0.095 248);
   --info-soft: oklch(0.23 0.03 248);
-  --ayurveda: oklch(0.78 0.085 275);
-  --ayurveda-soft: oklch(0.23 0.032 275);
+  --ayurveda: oklch(0.75 0.105 152);
+  --ayurveda-soft: oklch(0.22 0.038 152);
   --emergency: oklch(0.25 0.075 24);
   --chart-1: var(--primary);
   --chart-2: var(--info);

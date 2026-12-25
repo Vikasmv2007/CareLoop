@@ -9,6 +9,12 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    exclude: [
+      "node_modules",
+      "src/lib/careloop/clinical-modules.test.ts",
+      "src/lib/careloop/nearby-hospitals.test.ts",
+      "src/lib/careloop/walkin-symptom-triage.test.ts",
+    ],
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

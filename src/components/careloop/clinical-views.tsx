@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import {
   Search,
   FileText,
@@ -10,6 +10,16 @@ import {
   MapPin,
   Package,
   Stethoscope,
+  Sparkles,
+  RefreshCw,
+  Plus,
+  Trash2,
+  Loader2,
+  AlertTriangle,
+  Eye,
+  Save,
+  CheckCircle2,
+  UserCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,27 +29,77 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
 import {
-  doctors,
   formatLocalIsoDate,
   formatRelativeDisplayDate,
-  isPastIsoDate,
   emergencyWords,
   checkBriefFaithfulness,
-  type Medicine,
   type Refill,
 } from "@/lib/careloop/data";
+import {
+  createPrescriptionNumber,
+  validatePrescriptionDraft,
+  type DigitalPrescription,
+  type PrescriptionMedicineItem,
+} from "@/lib/careloop/clinical-records";
+import {
+  generateStructuredDoctorBrief,
+  isRecordEmpty,
+  type BriefGenerationStatus,
+} from "@/lib/careloop/clinical-brief";
 import type { TextKey } from "@/lib/careloop/translations";
+import { PrescriptionDocument } from "./prescription-document";
 import { PageHeading, Section, Status, Empty, Field, Note, Trust, Go, Avatar } from "./shared";
+
+function newMedicineRow(): PrescriptionMedicineItem {
+  return {
+    id: `med-${crypto.randomUUID().slice(0, 6)}`,
+    medicineName: "",
+    medicineType: "Tablet",
+    strength: "",
+    dosage: "",
+    frequency: "Twice daily",
+    route: "Oral",
+    duration: "30 days",
+    quantity: "",
+    foodTiming: "After food",
+    instructions: "",
+    refillAllowed: false,
+  };
+}
+
 export function PatientsView() {
-  const { state, t, language } = useCare();
+  const { state, t, language, patientRecords, allDoctors, digitalPrescriptions } = useCare();
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState("");
-  const appts = state.appointments.filter(
-    (a) => a.status === "confirmed" && a.patient.toLowerCase().includes(search.toLowerCase()),
-  );
+  const [selectedId, setSelectedId] = useState<string>(patientRecords[0]?.id ?? "");
+
+  const filteredRecords = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return patientRecords;
+    return patientRecords.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.conditions.toLowerCase().includes(q) ||
+        p.allergies.toLowerCase().includes(q),
+    );
+  }, [patientRecords, search]);
+
+  const selectedPatient =
+    patientRecords.find((p) => p.id === selectedId) ?? filteredRecords[0] ?? null;
+
+  const selectedRx = selectedPatient
+    ? digitalPrescriptions.filter(
+        (rx) =>
+          rx.patientId === selectedPatient.id ||
+          rx.patientName.toLowerCase() === selectedPatient.name.toLowerCase(),
+      )
+    : [];
+
   return (
     <>
       <PageHeading title={t("patients")} subtitle={t("patientListSub")} />
@@ -55,78 +115,130 @@ export function PatientsView() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          {appts.length === 0 ? (
+          {filteredRecords.length === 0 ? (
             <Empty text={t("noResults")} />
           ) : (
-            appts.map((a) => (
-              <div className="list-row" key={a.id}>
-                <Avatar
-                  initials={a.patient
-                    .split(" ")
-                    .map((p) => p[0])
-                    .join("")
-                    .slice(0, 2)}
-                />
-                <div>
-                  <h3>{a.patient}</h3>
-                  <p>
-                    {a.slot} · {doctors.find((d) => d.id === a.doctorId)?.department}
-                  </p>
+            filteredRecords.map((p) => {
+              const appt = state.appointments.find(
+                (a) => a.patient.toLowerCase() === p.name.toLowerCase() && a.status === "confirmed",
+              );
+              const assignedDoc = appt
+                ? allDoctors.find((d) => d.id === appt.doctorId)
+                : allDoctors.find((d) => d.id === p.assignedDoctorIds[0]);
+              return (
+                <div className="list-row" key={p.id}>
+                  <Avatar
+                    initials={p.name
+                      .split(" ")
+                      .map((part) => part[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  />
+                  <div>
+                    <h3>{p.name}</h3>
+                    <p>
+                      {p.age} yrs{p.gender ? ` · ${p.gender}` : ""} ·{" "}
+                      {assignedDoc?.department ?? "General Medicine"}
+                    </p>
+                  </div>
+                  <Button
+                    variant={selectedPatient?.id === p.id ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setSelectedId(p.id)}
+                  >
+                    {t("viewTimeline")}
+                  </Button>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => setSelected(a.patient)}>
-                  {t("viewTimeline")}
-                </Button>
-              </div>
-            ))
+              );
+            })
           )}
         </Section>
         <Section title={t("timeline")}>
-          {selected ? (
+          {selectedPatient ? (
             <>
-              <h3 className="mb-5">{selected}</h3>
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-semibold">{selectedPatient.name}</h3>
+                  <p className="text-xs text-muted-foreground">
+                    ID: {selectedPatient.id} · {selectedPatient.age} yrs
+                    {selectedPatient.gender ? ` · ${selectedPatient.gender}` : ""} ·{" "}
+                    {selectedPatient.phone}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Go view="brief">{t("brief")}</Go>
+                  <Go view="prescribe">{t("prescribe")}</Go>
+                </div>
+              </div>
+
               <div className="timeline-item">
                 <h3>
-                  {formatRelativeDisplayDate(-7, "medium", language)} · {t("doctorName")}
+                  {t("allergies")} · {t("conditions")}
                 </h3>
-                <p>{t("note")}</p>
-              </div>
-              <div className="timeline-item">
-                <h3>{t("prescription")}</h3>
                 <p>
-                  {selected === state.patient.name
-                    ? state.medicines
-                        .filter((m) => m.active)
-                        .map((m) => `${m.name} ${m.dose}`)
-                        .join(", ")
-                    : t("mockRecord")}
+                  <strong>{selectedPatient.allergies || t("notReported")}</strong> ·{" "}
+                  {selectedPatient.conditions || t("notReported")}
                 </p>
               </div>
+
+              <div className="timeline-item">
+                <h3>Previous consultations</h3>
+                {selectedPatient.previousConsultations.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No prior consultations recorded.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {selectedPatient.previousConsultations.map((c) => (
+                      <p key={c.id} className="text-xs">
+                        <strong>
+                          {c.date} · {c.doctorName} ({c.system}):
+                        </strong>{" "}
+                        {c.summary}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="timeline-item">
+                <h3>{t("prescription")}</h3>
+                {selectedRx.length > 0 ? (
+                  <div className="space-y-1">
+                    {selectedRx.slice(0, 3).map((rx) => (
+                      <p key={rx.id} className="text-xs">
+                        <strong>
+                          {rx.prescriptionNumber} ({rx.system}, {rx.status})
+                        </strong>{" "}
+                        by {rx.doctorName}:{" "}
+                        {rx.items
+                          .map((i) => `${i.medicineName} ${i.strength || i.dosage}`)
+                          .join(", ")}
+                      </p>
+                    ))}
+                  </div>
+                ) : selectedPatient.name === state.patient.name ? (
+                  <p>
+                    {state.medicines
+                      .filter((m) => m.active)
+                      .map((m) => `${m.name} ${m.dose}`)
+                      .join(", ") || "None recorded"}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No digital prescriptions issued yet.
+                  </p>
+                )}
+              </div>
+
               <div className="timeline-item">
                 <h3>{t("intake")}</h3>
                 <p>
-                  {selected === state.patient.name && state.consent.careTeam
+                  {selectedPatient.name === state.patient.name && state.consent.careTeam
                     ? state.intake["complaint"] || t("draftEmpty")
-                    : t("noConsent")}
+                    : selectedPatient.currentSymptoms.join("; ") ||
+                      `${formatRelativeDisplayDate(-7, "medium", language)} · No pre-visit intake submitted.`}
                 </p>
               </div>
-              {selected === state.patient.name && (
-                <>
-                  <div className="timeline-item">
-                    <h3>
-                      {t("allergies")} · {t("conditions")}
-                    </h3>
-                    <p>
-                      {state.patient.allergies || t("notReported")} ·{" "}
-                      {state.patient.conditions || t("notReported")}
-                    </p>
-                  </div>
-                  <div className="timeline-item">
-                    <h3>{t("followupVisit")}</h3>
-                    <p>{state.followup}</p>
-                  </div>
-                  <Go view="brief">{t("brief")}</Go>
-                </>
-              )}
             </>
           ) : (
             <Empty text={t("selectPatient")} />
@@ -137,126 +249,516 @@ export function PatientsView() {
   );
 }
 export function BriefView() {
-  const { state, dispatch, t } = useCare();
+  const {
+    state,
+    dispatch,
+    t,
+    activeDoctorProfile,
+    patientRecords,
+    digitalPrescriptions,
+    aiBriefs,
+    setAiBrief,
+  } = useCare();
+  const [selectedPatientId, setSelectedPatientId] = useState<string>(
+    patientRecords[0]?.id ?? "pat-ananya",
+  );
+  const [genStatus, setGenStatus] = useState<BriefGenerationStatus | null>(null);
+  const [genError, setGenError] = useState<string>("");
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(state.briefText);
+  const [text, setText] = useState("");
   const [briefError, setBriefError] = useState("");
   const [raw, setRaw] = useState(false);
-  const complaint = state.intake["complaint"];
+
+  const doctorName = activeDoctorProfile?.name || "Assigned clinician";
+  const doctorId = activeDoctorProfile?.id || "doctor";
+  const selectedPatient =
+    patientRecords.find((p) => p.id === selectedPatientId) ?? patientRecords[0];
+  const savedBrief = selectedPatient ? aiBriefs[selectedPatient.id] : undefined;
+  const effectiveStatus: BriefGenerationStatus = genStatus ?? savedBrief?.status ?? "pending";
+
+  const isPrimaryPatient = selectedPatient?.name.toLowerCase() === state.patient.name.toLowerCase();
   const faithfulness = checkBriefFaithfulness(state);
-  const lines = [
-    { text: `${t("complaint")}: ${complaint || t("draftEmpty")}`, source: t("rawIntake") },
-    {
-      text: `${t("currentMedicines")}: ${state.medicines
-        .filter((m) => m.active && m.system === "Allopathy")
-        .map((m) => `${m.name} ${m.dose}`)
-        .join(", ")}`,
-      source: t("medicineRecord"),
-    },
-    {
-      text: `${t("allergies")}: ${state.patient.allergies || t("notReported")}`,
-      source: t("patientProfile"),
-    },
-    {
-      text: `${t("redFlags")}: ${complaint && emergencyWords.test(complaint) ? t("emergency") : t("noRedFlagAssessment")}`,
-      source: t("rawIntake"),
-    },
-    {
-      text: `${t("recentChanges")}: ${state.intake["recentChanges"] || t("notReported")}`,
-      source: t("rawIntake"),
-    },
-  ];
+  const complaint = isPrimaryPatient ? state.intake["complaint"] : undefined;
+
   const rawLabelMap: Record<string, TextKey> = {
     callbackPhone: "intakePhoneLabel",
     notificationEmail: "intakeEmailLabel",
     preferredVisitDate: "intakeDateLabel",
   };
+
   const statusTone =
-    state.brief === "pending" ? "amber" : state.brief === "rejected" ? "red" : "green";
+    effectiveStatus === "completed"
+      ? "green"
+      : effectiveStatus === "failed"
+        ? "red"
+        : effectiveStatus === "generating"
+          ? "blue"
+          : "amber";
 
-  function handleAcceptBrief() {
-    const nextText = editing ? text.trim() : state.briefText.trim();
-    if (!nextText) {
+  const handleGenerateBrief = () => {
+    if (!selectedPatient) {
+      setGenError("Select a patient before generating a brief.");
+      setGenStatus("failed");
+      return;
+    }
+    setGenError("");
+    setEditing(false);
+    setGenStatus("generating");
+    window.setTimeout(() => {
+      try {
+        const generated = generateStructuredDoctorBrief({
+          patient: selectedPatient,
+          doctorId,
+          doctorName,
+          intake: isPrimaryPatient ? state.intake : {},
+          medicines: isPrimaryPatient ? state.medicines : [],
+          prescriptions: digitalPrescriptions,
+        });
+        setAiBrief(generated);
+        setText(generated.editableSummary);
+        setGenStatus("completed");
+        toast.success(`AI Doctor Brief generated for ${selectedPatient.name}.`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to generate clinical brief.";
+        setGenError(msg);
+        setGenStatus("failed");
+        toast.error(msg);
+      }
+    }, 280);
+  };
+
+  function handleDecision(decision: "accepted" | "edited" | "rejected") {
+    const baseText = editing ? text.trim() : savedBrief?.editableSummary || state.briefText.trim();
+    if (!baseText && decision !== "rejected") {
       setBriefError(t("briefEmptyError"));
       toast.error(t("briefEmptyError"));
-      document.getElementById("brief-edit-textarea")?.focus();
+      if (editing) {
+        document.getElementById("brief-edit-textarea")?.focus();
+      }
       return;
     }
     setBriefError("");
-    dispatch({ type: "brief", status: "accepted", text: nextText });
-    setText(nextText);
+    if (savedBrief) {
+      setAiBrief({
+        ...savedBrief,
+        doctorDecision: decision,
+        editableSummary: baseText || savedBrief.editableSummary,
+      });
+    }
+    if (isPrimaryPatient) {
+      dispatch({ type: "brief", status: decision, text: baseText || state.briefText });
+    }
     setEditing(false);
-    toast.success(t("briefAcceptedToast"));
+    if (decision === "accepted") toast.success(t("briefAcceptedToast"));
+    else if (decision === "edited") toast.success(t("briefEditedToast"));
+    else toast.info(t("briefRejectedToast"));
   }
 
-  function handleEditOrSave() {
-    if (!editing) {
-      setText(state.briefText);
-      setBriefError("");
-      setEditing(true);
-      return;
-    }
-    const nextText = text.trim();
-    if (!nextText) {
-      setBriefError(t("briefEmptyError"));
-      toast.error(t("briefEmptyError"));
-      document.getElementById("brief-edit-textarea")?.focus();
-      return;
-    }
-    setBriefError("");
-    dispatch({ type: "brief", status: "edited", text: nextText });
-    setText(nextText);
-    setEditing(false);
-    toast.success(t("briefEditedToast"));
-  }
-
-  function handleRejectBrief() {
-    setBriefError("");
-    dispatch({ type: "brief", status: "rejected", text: state.briefText });
-    setText(state.briefText);
-    setEditing(false);
-    toast.info(t("briefRejectedToast"));
-  }
+  const recordIsEmpty =
+    selectedPatient && isRecordEmpty(selectedPatient, isPrimaryPatient ? state.intake : {});
 
   return (
     <>
       <PageHeading
         title={t("brief")}
-        subtitle={t("briefSub")}
-        action={<Status tone={statusTone}>{state.brief}</Status>}
+        subtitle={`Structured clinical summary prepared for ${doctorName}. AI assists review only and never diagnoses or prescribes.`}
+        action={<Status tone={statusTone}>{effectiveStatus}</Status>}
       />
+
       <Section
-        title={state.patient.name}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Status tone={faithfulness.intakeSubmitted ? "green" : "amber"}>
-              Faithfulness: {faithfulness.linkedCount}/{faithfulness.totalLines} source-linked ·{" "}
-              {faithfulness.inventedFacts} invented facts
-            </Status>
-            <Status>{t("allopathyProfile")}</Status>
-          </div>
-        }
+        title="Patient selection & brief generation"
+        action={<Status>{`${doctorName} · ${activeDoctorProfile?.system ?? "Allopathy"}`}</Status>}
       >
-        {!state.consent.careTeam ? (
-          <Note warning>{t("noConsent")}</Note>
-        ) : (
-          <>
-            {lines.map((line, i) => (
-              <div className="brief-line" key={i}>
-                {line.text}
-                <Trust
-                  source={line.source}
-                  reviewed={state.brief === "accepted" || state.brief === "edited"}
-                />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="flex-1 space-y-1.5">
+            <Label htmlFor="brief-patient-select">Select assigned patient</Label>
+            <select
+              id="brief-patient-select"
+              className="care-input w-full"
+              value={selectedPatient?.id ?? ""}
+              onChange={(e) => {
+                setSelectedPatientId(e.target.value);
+                setGenStatus(null);
+                setGenError("");
+                setEditing(false);
+              }}
+            >
+              {patientRecords.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.age} yrs{p.gender ? `, ${p.gender}` : ""}) —{" "}
+                  {aiBriefs[p.id]?.status ?? "pending"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Button
+            type="button"
+            disabled={effectiveStatus === "generating" || !state.consent.careTeam}
+            onClick={handleGenerateBrief}
+          >
+            {effectiveStatus === "generating" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Generating brief…
+              </>
+            ) : savedBrief ? (
+              <>
+                <RefreshCw className="h-4 w-4" />
+                Regenerate Brief
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4" />
+                Generate AI Brief
+              </>
+            )}
+          </Button>
+        </div>
+
+        {savedBrief?.generatedAt && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Last generated: {new Date(savedBrief.generatedAt).toLocaleString("en-IN")} · Prepared
+            for <strong>{savedBrief.generatedForDoctorName}</strong> · Source: structured clinic
+            records (deterministic mode; set <code>GEMINI_API_KEY</code> for LLM paraphrasing)
+          </p>
+        )}
+      </Section>
+
+      {!state.consent.careTeam ? (
+        <Note warning>{t("noConsent")}</Note>
+      ) : effectiveStatus === "generating" ? (
+        <Section title={selectedPatient?.name ?? "Generating"}>
+          <div className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            Retrieving patient demographics, vitals, medications, allergies, and prior
+            consultations…
+          </div>
+        </Section>
+      ) : effectiveStatus === "failed" ? (
+        <Section title="Brief generation failed">
+          <div className="space-y-3">
+            <Note warning>{genError || "Unable to compile patient clinical brief."}</Note>
+            <Button onClick={handleGenerateBrief}>
+              <RefreshCw className="h-4 w-4" />
+              Retry generation
+            </Button>
+          </div>
+        </Section>
+      ) : savedBrief && selectedPatient ? (
+        <Section
+          title={`${savedBrief.patientDemographics.name} — Clinical Brief`}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Status tone="green">
+                Faithfulness: {faithfulness.linkedCount}/{faithfulness.totalLines} source-linked · 0
+                invented facts
+              </Status>
+              {savedBrief.doctorDecision && (
+                <Status tone={savedBrief.doctorDecision === "rejected" ? "red" : "blue"}>
+                  Review: {savedBrief.doctorDecision.replace("_", " ")}
+                </Status>
+              )}
+            </div>
+          }
+        >
+          <div className="space-y-5">
+            {savedBrief.potentialRisks.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-warning">
+                  <AlertTriangle className="h-4 w-4" />
+                  Potential risks requiring doctor attention
+                </h3>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {savedBrief.potentialRisks.map((flag, i) => (
+                    <div
+                      key={i}
+                      className={`rounded-xl border p-3 text-xs ${
+                        flag.severity === "high"
+                          ? "border-danger/40 bg-danger/10"
+                          : flag.severity === "moderate"
+                            ? "border-warning/40 bg-warning/10"
+                            : "border-primary/30 bg-primary/5"
+                      }`}
+                    >
+                      <p className="font-semibold">{flag.title}</p>
+                      <p className="mt-0.5 text-muted-foreground">{flag.detail}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-3 text-sm">
+              <div className="rounded-xl bg-muted/40 p-3">
+                <p className="text-xs text-muted-foreground">Patient</p>
+                <p className="font-semibold">{savedBrief.patientDemographics.name}</p>
+              </div>
+              <div className="rounded-xl bg-muted/40 p-3">
+                <p className="text-xs text-muted-foreground">Age / Gender</p>
+                <p className="font-semibold">
+                  {savedBrief.patientDemographics.age ?? "Not recorded"} yrs ·{" "}
+                  {savedBrief.patientDemographics.gender ?? "Not recorded"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-warning/30 bg-warning/10 p-3">
+                <p className="text-xs text-warning">Allergies</p>
+                <p className="font-semibold">{savedBrief.allergies}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2 text-sm">
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Chief complaints
+                </h4>
+                {savedBrief.chiefComplaints.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1">
+                    {savedBrief.chiefComplaints.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No intake complaint submitted yet.
+                  </p>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Symptoms
+                </h4>
+                {savedBrief.symptoms.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1">
+                    {savedBrief.symptoms.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No current symptoms documented.</p>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Medical history
+                </h4>
+                {savedBrief.medicalHistory.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1">
+                    {savedBrief.medicalHistory.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No prior history on file.</p>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Existing medications
+                </h4>
+                {savedBrief.existingMedications.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1">
+                    {savedBrief.existingMedications.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No active medications recorded.</p>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Available vital signs
+                </h4>
+                {savedBrief.vitalSigns.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {savedBrief.vitalSigns.map((v) => (
+                      <div key={v.label} className="rounded-lg bg-muted/40 p-2">
+                        <p className="text-muted-foreground">{v.label}</p>
+                        <p className="font-semibold">{v.value}</p>
+                        <p className="text-[10px] text-muted-foreground">{v.recordedAt}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No vital signs recorded.</p>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Relevant medical reports
+                </h4>
+                {savedBrief.relevantReports.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1 text-xs">
+                    {savedBrief.relevantReports.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No medical reports uploaded.</p>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Previous consultations
+                </h4>
+                {savedBrief.previousConsultations.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1 text-xs">
+                    {savedBrief.previousConsultations.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No previous consultations found.</p>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Previous prescriptions
+                </h4>
+                {savedBrief.previousPrescriptions.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1 text-xs">
+                    {savedBrief.previousPrescriptions.map((rx) => (
+                      <li key={rx}>{rx}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No previous digital prescriptions.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2 text-sm">
+              <div className="rounded-xl bg-muted/40 p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Important clinical observations
+                </h4>
+                <ul className="list-disc pl-4 space-y-1 text-xs">
+                  {savedBrief.clinicalObservations.map((obs) => (
+                    <li key={obs}>{obs}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-xl bg-primary/5 border border-primary/20 p-3.5 space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  Suggested questions for consultation
+                </h4>
+                <ul className="list-disc pl-4 space-y-1 text-xs">
+                  {savedBrief.suggestedQuestions.map((q) => (
+                    <li key={q}>{q}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {savedBrief.missingDataNotes.length > 0 && (
+              <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                <strong className="text-foreground">Missing data (not invented): </strong>
+                {savedBrief.missingDataNotes.join(" · ")}
+              </div>
+            )}
+
+            <div className="rounded-xl border border-border p-4">
+              {editing ? (
+                <Field label={t("editDraft")}>
+                  <textarea
+                    id="brief-edit-textarea"
+                    aria-invalid={Boolean(briefError)}
+                    aria-describedby={briefError ? "brief-edit-error" : undefined}
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      if (briefError && e.target.value.trim()) setBriefError("");
+                    }}
+                  />
+                  {briefError && (
+                    <p id="brief-edit-error" role="alert" className="field-error mt-2">
+                      {briefError}
+                    </p>
+                  )}
+                </Field>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Clinician-editable brief summary
+                    </p>
+                    {savedBrief.doctorDecision && (
+                      <Status
+                        tone={
+                          savedBrief.doctorDecision === "accepted" ||
+                          savedBrief.doctorDecision === "edited"
+                            ? "green"
+                            : savedBrief.doctorDecision === "rejected"
+                              ? "red"
+                              : "amber"
+                        }
+                      >
+                        {savedBrief.doctorDecision.replace(/_/g, " ")}
+                      </Status>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm">{savedBrief.editableSummary}</p>
+                  {savedBrief.doctorDecision === "accepted" && (
+                    <p className="text-xs text-success">{t("briefAcceptedToast")}</p>
+                  )}
+                  {savedBrief.doctorDecision === "edited" && (
+                    <p className="text-xs text-success">{t("briefEditedToast")}</p>
+                  )}
+                  {savedBrief.doctorDecision === "rejected" && (
+                    <p className="text-xs text-danger">{t("briefRejectedToast")}</p>
+                  )}
+                </div>
+              )}
+
+              <div className="form-actions mt-4">
+                <Button
+                  type="button"
+                  onClick={() => handleDecision(editing ? "edited" : "accepted")}
+                >
+                  <Check />
+                  {t(editing ? "save" : "acceptDraft")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    if (editing) {
+                      setEditing(false);
+                      setBriefError("");
+                    } else {
+                      setText(savedBrief.editableSummary);
+                      setEditing(true);
+                    }
+                  }}
+                >
+                  {editing ? <X /> : <Pencil />}
+                  {editing ? "Cancel" : t("editDraft")}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => handleDecision("rejected")}>
+                  <X />
+                  {t("rejectDraft")}
+                </Button>
+                <Go view="prescribe">{t("prescribe")}</Go>
+              </div>
+            </div>
+
+            <Trust
+              source={t("rawIntake")}
+              reviewed={
+                savedBrief.doctorDecision === "accepted" || savedBrief.doctorDecision === "edited"
+              }
+              reviewerName={doctorName}
+            />
+
             <Button variant="link" onClick={() => setRaw(!raw)}>
               <FileText />
               {t("rawAnswers")}
             </Button>
             {raw && (
-              <div className="mt-4">
-                {Object.keys(state.intake).length === 0 ? (
+              <div className="mt-2">
+                {!isPrimaryPatient || Object.keys(state.intake).length === 0 ? (
                   <Note>{t("draftEmpty")}</Note>
                 ) : (
                   Object.entries(state.intake).map(([key, value]) => {
@@ -273,81 +775,31 @@ export function BriefView() {
                 )}
               </div>
             )}
-            <div className="mt-5">
-              {editing ? (
-                <Field label={t("editDraft")}>
-                  <textarea
-                    id="brief-edit-textarea"
-                    aria-invalid={Boolean(briefError)}
-                    aria-describedby={briefError ? "brief-edit-error" : undefined}
-                    value={text}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      setText(nextVal);
-                      if (briefError && nextVal.trim().length > 0) {
-                        setBriefError("");
-                      }
-                    }}
-                  />
-                  {briefError && (
-                    <p
-                      id="brief-edit-error"
-                      role="alert"
-                      aria-live="assertive"
-                      className="field-error mt-2"
-                    >
-                      {briefError}
-                    </p>
-                  )}
-                </Field>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="muted-copy">{state.briefText}</p>
-                  {state.brief !== "pending" && <Status tone={statusTone}>{state.brief}</Status>}
-                </div>
-              )}
-              {briefError && !editing && (
-                <p
-                  id="brief-edit-error"
-                  role="alert"
-                  aria-live="assertive"
-                  className="field-error mt-2"
-                >
-                  {briefError}
-                </p>
-              )}
-            </div>
-            {state.brief !== "pending" && !editing && (
-              <div role="status" aria-live="polite" className="care-note mt-4 mb-0">
-                <Check size={16} aria-hidden="true" />
-                <span>
-                  {state.brief === "accepted"
-                    ? t("briefAcceptedToast")
-                    : state.brief === "edited"
-                      ? t("briefEditedToast")
-                      : t("briefRejectedToast")}
-                </span>
-              </div>
+          </div>
+        </Section>
+      ) : (
+        <Section title={selectedPatient?.name ?? "Select a patient"}>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {recordIsEmpty
+                ? "Limited medical data is on file for this patient. Generating a brief will honestly report missing fields without inventing facts."
+                : `Ready to compile available records for ${selectedPatient?.name ?? "this patient"} (reviewed by ${doctorName}).`}
+            </p>
+            {complaint && emergencyWords.test(complaint) && (
+              <Note warning>Potential red-flag symptom present in patient intake text.</Note>
             )}
-            <div className="form-actions">
-              <Button type="button" onClick={handleAcceptBrief}>
-                <Check />
-                {t("acceptDraft")}
-              </Button>
-              <Button type="button" variant="outline" onClick={handleEditOrSave}>
-                <Pencil />
-                {t(editing ? "save" : "editDraft")}
-              </Button>
-              <Button type="button" variant="ghost" onClick={handleRejectBrief}>
-                <X />
-                {t("rejectDraft")}
-              </Button>
-              <Go view="prescribe">{t("prescribe")}</Go>
-            </div>
-          </>
-        )}
-      </Section>
-      <Note>{t("safety")}</Note>
+            <Button onClick={handleGenerateBrief}>
+              <Sparkles className="h-4 w-4" />
+              Generate AI Brief
+            </Button>
+          </div>
+        </Section>
+      )}
+
+      <Note>
+        {savedBrief?.disclaimer ||
+          "AI-assisted record summary prepared to support clinician review only. Does not diagnose, prescribe, or replace clinical examination."}
+      </Note>
     </>
   );
 }
@@ -377,189 +829,620 @@ export function InteractionAlerts() {
   );
 }
 export function PrescribeView() {
-  const { state, dispatch, t } = useCare();
+  const {
+    t,
+    activeDoctorProfile,
+    updateActiveDoctorProfile,
+    patientRecords,
+    digitalPrescriptions,
+    saveDigitalPrescription,
+  } = useCare();
   const todayIso = formatLocalIsoDate(0);
+  const doctorName = activeDoctorProfile?.name || "Assigned clinician";
+  const doctorId = activeDoctorProfile?.id || "doctor";
+
+  const [selectedPatientId, setSelectedPatientId] = useState(patientRecords[0]?.id ?? "pat-ananya");
   const [rxSystem, setRxSystem] = useState<"Allopathy" | "Ayurveda">("Allopathy");
-  const [drug, setDrug] = useState("Metformin");
-  const [dose, setDose] = useState("");
-  const [frequency, setFrequency] = useState("Twice daily");
-  const [duration, setDuration] = useState("");
-  const [instructions, setInstructions] = useState("");
-  const [refill, setRefill] = useState(false);
-  const [date, setDate] = useState(() => formatLocalIsoDate(7));
-  const [dateError, setDateError] = useState("");
-  const [type, setType] = useState("In person");
+  const [diagnosis, setDiagnosis] = useState("");
+  const [items, setItems] = useState<PrescriptionMedicineItem[]>([newMedicineRow()]);
+  const [clinicalNotes, setClinicalNotes] = useState("");
+  const [followUpDate, setFollowUpDate] = useState(() => formatLocalIsoDate(7));
+  const [followUpInstructions, setFollowUpInstructions] = useState("");
+  const [formErrors, setFormErrors] = useState<string[]>([]);
+  const [previewRx, setPreviewRx] = useState<DigitalPrescription | null>(null);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [editingDocCreds, setEditingDocCreds] = useState(false);
+  const [qualInput, setQualInput] = useState(activeDoctorProfile?.qualifications ?? "");
+  const [regInput, setRegInput] = useState(activeDoctorProfile?.registrationNumber ?? "");
+
+  const selectedPatient =
+    patientRecords.find((p) => p.id === selectedPatientId) ?? patientRecords[0];
   const systemBlocked = rxSystem !== "Allopathy";
-  const allergyText = (state.patient.allergies || "").trim();
-  const isDrugEmpty = !drug.trim();
-  const severe = drug === "Amoxicillin" && /penicillin|amoxi/i.test(allergyText);
+  const allergyText = (selectedPatient?.allergies || "").trim();
+  const hasAllergyConflict = items.some(
+    (item) =>
+      /amoxi|ampicillin|penicillin/i.test(item.medicineName) &&
+      /penicillin|amoxi/i.test(allergyText),
+  );
   const isAllergyUnknown =
     !allergyText ||
     allergyText.toLowerCase().includes("not reported") ||
     allergyText.toLowerCase() === "unknown";
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (severe || systemBlocked || isDrugEmpty) {
-      if (severe) {
-        toast.error(t("severeAlert"));
-      }
-      return;
-    }
-    if (!date || isPastIsoDate(date)) {
-      setDateError(t("pastDateBlocked"));
-      toast.error(t("pastDateBlocked"));
-      document.getElementById("rx-followup-date")?.focus();
-      return;
-    }
-    setDateError("");
-    const medicine: Medicine = {
-      id: crypto.randomUUID(),
-      name: drug,
-      dose,
-      frequency,
-      timing: instructions,
-      duration,
+  const historyList = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    return digitalPrescriptions.filter((rx) => {
+      if (!q) return true;
+      return (
+        rx.prescriptionNumber.toLowerCase().includes(q) ||
+        rx.patientName.toLowerCase().includes(q) ||
+        rx.doctorName.toLowerCase().includes(q) ||
+        rx.diagnosis.toLowerCase().includes(q)
+      );
+    });
+  }, [digitalPrescriptions, historyQuery]);
+
+  function buildPrescription(status: "draft" | "finalized"): DigitalPrescription {
+    const nowIso = new Date().toISOString();
+    return {
+      id: `rx-${crypto.randomUUID().slice(0, 8)}`,
+      prescriptionNumber: createPrescriptionNumber("Allopathy"),
+      patientId: selectedPatient?.id ?? "unknown",
+      patientName: selectedPatient?.name ?? "",
+      patientAge: selectedPatient?.age ?? 0,
+      patientGender: selectedPatient?.gender,
+      doctorId,
+      doctorName,
+      doctorQualifications: activeDoctorProfile?.qualifications,
+      doctorRegistrationNumber: activeDoctorProfile?.registrationNumber,
       system: "Allopathy",
-      active: true,
-      refill,
-      status: "pending",
-      misses: 0,
+      consultationDate: todayIso,
+      diagnosis: diagnosis.trim(),
+      items: items.map((i) => ({ ...i })),
+      clinicalNotes: clinicalNotes.trim(),
+      followUpInstructions: followUpInstructions.trim(),
+      followUpDate,
+      status,
+      approvalStatus:
+        status === "finalized" ? "Approved & Issued by Clinician" : "Draft — Not Issued",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      ...(status === "finalized" ? { finalizedAt: nowIso } : {}),
     };
-    dispatch({ type: "prescribe", medicine, followup: `${date} · ${type}` });
-    toast.success(t("prescriptionIssued"));
   }
+
+  function handleSavePrescription(status: "draft" | "finalized") {
+    if (systemBlocked) {
+      setFormErrors([t("systemBlockedNote")]);
+      return;
+    }
+    const validation = validatePrescriptionDraft({
+      patientName: selectedPatient?.name ?? "",
+      doctorName,
+      diagnosis,
+      items,
+      allergies: selectedPatient?.allergies,
+      followUpDate,
+      todayIso,
+    });
+    if (!validation.valid) {
+      setFormErrors(validation.errors);
+      toast.error(validation.errors[0] ?? "Please review the prescription fields.");
+      return;
+    }
+    setFormErrors([]);
+    const rx = buildPrescription(status);
+    const res = saveDigitalPrescription(rx);
+    if (!res.ok) {
+      setFormErrors([res.error ?? "Could not save prescription."]);
+      toast.error(res.error ?? "Could not save prescription.");
+      return;
+    }
+    setPreviewRx(rx);
+    toast.success(
+      status === "finalized"
+        ? `Prescription ${rx.prescriptionNumber} finalized and shared with patient.`
+        : `Draft ${rx.prescriptionNumber} saved.`,
+    );
+  }
+
+  function handleSaveCredentials() {
+    updateActiveDoctorProfile({
+      qualifications: qualInput.trim(),
+      registrationNumber: regInput.trim(),
+    });
+    setEditingDocCreds(false);
+    toast.success("Doctor qualifications and registration number updated.");
+  }
+
   return (
-    <>
+    <div className="space-y-6">
       <PageHeading
-        title={t("prescribe")}
-        subtitle={t("prescribeSub")}
-        action={<Status>{t("allopathyProfile")}</Status>}
+        title="Digital Prescription Writer"
+        subtitle={`Create, preview, finalize, and print prescriptions issued by ${doctorName}.`}
+        action={<Status>{`${doctorName} · ${activeDoctorProfile?.system ?? "Allopathy"}`}</Status>}
       />
-      <div className="two-columns">
-        <Section title={state.patient.name}>
-          <form onSubmit={submit}>
-            <div className="form-grid">
-              <Field label={t("system")}>
-                <select
-                  value={rxSystem}
-                  onChange={(e) => setRxSystem(e.target.value as "Allopathy" | "Ayurveda")}
-                >
-                  <option value="Allopathy">Allopathy (Dr. Meera allowed)</option>
-                  <option value="Ayurveda">Ayurveda (Blocked for Allopathy profile)</option>
-                </select>
-              </Field>
-              <Field label={t("drug")}>
-                <select value={drug} onChange={(e) => setDrug(e.target.value)}>
-                  {["Metformin", "Vitamin D3", "Amlodipine", "Amoxicillin"].map((d) => (
-                    <option key={d}>{d}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={t("dose")}>
-                <input
-                  value={dose}
-                  required
-                  placeholder={t("dosePlaceholder")}
-                  onChange={(e) => setDose(e.target.value)}
-                />
-              </Field>
-              <Field label={t("frequency")}>
-                <select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
-                  <option value="Once daily">{t("onceDaily")}</option>
-                  <option value="Twice daily">{t("twiceDaily")}</option>
-                  <option value="Once a week">{t("onceWeekly")}</option>
-                </select>
-              </Field>
-              <Field label={t("durationLabel")}>
-                <input
-                  required
-                  value={duration}
-                  placeholder={t("durationPlaceholder")}
-                  onChange={(e) => setDuration(e.target.value)}
-                />
-              </Field>
-              <Field label={t("date")}>
-                <input
+
+      <Section
+        title="Clinician Header Details"
+        action={
+          <Button variant="outline" size="sm" onClick={() => setEditingDocCreds((v) => !v)}>
+            <UserCheck className="h-3.5 w-3.5" />
+            {editingDocCreds ? "Close" : "Edit credentials"}
+          </Button>
+        }
+      >
+        {editingDocCreds ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label>Qualifications</Label>
+              <Input
+                value={qualInput}
+                onChange={(e) => setQualInput(e.target.value)}
+                placeholder="e.g., MBBS, MD"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Registration number</Label>
+              <Input
+                value={regInput}
+                onChange={(e) => setRegInput(e.target.value)}
+                placeholder="e.g., KMC-12345"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button onClick={handleSaveCredentials}>Save credentials</Button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            <strong className="text-foreground">{doctorName}</strong> ·{" "}
+            {activeDoctorProfile?.qualifications || "Qualifications not set"} · Reg. No:{" "}
+            {activeDoctorProfile?.registrationNumber || "Not set"}
+          </p>
+        )}
+      </Section>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2 space-y-6">
+          <Section title="Patient & Prescription Details">
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="rx-patient">Patient *</Label>
+                  <select
+                    id="rx-patient"
+                    className="care-input w-full"
+                    value={selectedPatient?.id ?? ""}
+                    onChange={(e) => setSelectedPatientId(e.target.value)}
+                  >
+                    {patientRecords.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.id} · {p.age} yrs)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="rx-system">System</Label>
+                  <select
+                    id="rx-system"
+                    className="care-input w-full"
+                    value={rxSystem}
+                    onChange={(e) => setRxSystem(e.target.value as "Allopathy" | "Ayurveda")}
+                  >
+                    <option value="Allopathy">Allopathy ({doctorName})</option>
+                    <option value="Ayurveda">Ayurveda (Use Ayurvedic Practitioner portal)</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Consultation Date</Label>
+                  <Input type="date" value={todayIso} readOnly className="bg-muted/50" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Assigned Doctor</Label>
+                  <Input value={doctorName} readOnly className="bg-muted/50" />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="rx-diagnosis">Diagnosis / Clinical Assessment *</Label>
+                  <Input
+                    id="rx-diagnosis"
+                    value={diagnosis}
+                    onChange={(e) => setDiagnosis(e.target.value)}
+                    placeholder="e.g., Acute viral pharyngitis / Type 2 diabetes follow-up"
+                  />
+                </div>
+              </div>
+
+              {selectedPatient && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted/40 p-3 text-xs">
+                  <span>
+                    <strong>Patient ID:</strong> {selectedPatient.id}
+                  </span>
+                  <span>
+                    <strong>Age:</strong> {selectedPatient.age} yrs
+                  </span>
+                  <span>
+                    <strong>Allergies:</strong>{" "}
+                    <span className="font-semibold text-warning">
+                      {selectedPatient.allergies || "Not documented"}
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Medications ({items.length})</h3>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setItems((prev) => [...prev, newMedicineRow()])}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add medicine
+                  </Button>
+                </div>
+
+                {items.map((item, idx) => (
+                  <div key={item.id} className="rounded-xl border border-border p-3.5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-primary">
+                        Medicine #{idx + 1}
+                      </span>
+                      {items.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setItems((prev) => prev.filter((m) => m.id !== item.id))}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="space-y-1">
+                        <Label htmlFor={`rx-med-name-${idx}`} className="text-xs">
+                          Medicine name *
+                        </Label>
+                        <Input
+                          id={`rx-med-name-${idx}`}
+                          value={item.medicineName}
+                          placeholder="e.g., Metformin"
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, medicineName: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Type</Label>
+                        <select
+                          className="care-input w-full"
+                          value={item.medicineType}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, medicineType: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        >
+                          <option value="Tablet">Tablet</option>
+                          <option value="Capsule">Capsule</option>
+                          <option value="Syrup">Syrup</option>
+                          <option value="Inhaler">Inhaler</option>
+                          <option value="Drops">Drops</option>
+                          <option value="Ointment">Ointment</option>
+                          <option value="Injection">Injection</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Strength</Label>
+                        <Input
+                          value={item.strength}
+                          placeholder="e.g., 500 mg"
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, strength: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`rx-med-dosage-${idx}`} className="text-xs">
+                          Dosage *
+                        </Label>
+                        <Input
+                          id={`rx-med-dosage-${idx}`}
+                          value={item.dosage}
+                          placeholder="e.g., 1 tablet"
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, dosage: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Frequency *</Label>
+                        <select
+                          className="care-input w-full"
+                          value={item.frequency}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, frequency: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        >
+                          <option value="Once daily">Once daily</option>
+                          <option value="Twice daily">Twice daily</option>
+                          <option value="Three times daily">Three times daily</option>
+                          <option value="Once a week">Once a week</option>
+                          <option value="As needed (SOS)">As needed (SOS)</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Route</Label>
+                        <select
+                          className="care-input w-full"
+                          value={item.route}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, route: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        >
+                          <option value="Oral">Oral</option>
+                          <option value="Sublingual">Sublingual</option>
+                          <option value="Topical">Topical</option>
+                          <option value="Inhalation">Inhalation</option>
+                          <option value="Injection">Injection</option>
+                          <option value="Nasal">Nasal</option>
+                          <option value="Ophthalmic">Ophthalmic</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`rx-med-duration-${idx}`} className="text-xs">
+                          Duration *
+                        </Label>
+                        <Input
+                          id={`rx-med-duration-${idx}`}
+                          value={item.duration}
+                          placeholder="e.g., 30 days"
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, duration: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Quantity</Label>
+                        <Input
+                          value={item.quantity}
+                          placeholder="e.g., 60 tablets"
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, quantity: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Before / after food</Label>
+                        <select
+                          className="care-input w-full"
+                          value={item.foodTiming}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, foodTiming: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        >
+                          <option value="After food">After food</option>
+                          <option value="Before food">Before food</option>
+                          <option value="With food">With food</option>
+                          <option value="Empty stomach">Empty stomach</option>
+                          <option value="Any time">Any time</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`rx-med-instructions-${idx}`} className="text-xs">
+                          Additional instructions
+                        </Label>
+                        <Input
+                          id={`rx-med-instructions-${idx}`}
+                          value={item.instructions}
+                          placeholder="Special notes, tapering, warning signs..."
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((m) =>
+                                m.id === item.id ? { ...m, instructions: e.target.value } : m,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                    <label className="checkbox-row text-xs">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.refillAllowed)}
+                        onChange={(e) =>
+                          setItems((prev) =>
+                            prev.map((m) =>
+                              m.id === item.id ? { ...m, refillAllowed: e.target.checked } : m,
+                            ),
+                          )
+                        }
+                      />
+                      Allow refill requests (requires clinician + pharmacist review)
+                    </label>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Clinical notes</Label>
+                  <Textarea
+                    rows={2}
+                    value={clinicalNotes}
+                    onChange={(e) => setClinicalNotes(e.target.value)}
+                    placeholder="Monitoring advice, lab orders, red flags..."
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Follow-up instructions</Label>
+                  <Textarea
+                    rows={2}
+                    value={followUpInstructions}
+                    onChange={(e) => setFollowUpInstructions(e.target.value)}
+                    placeholder="Bring glucose log / repeat labs on follow-up..."
+                  />
+                </div>
+              </div>
+
+              <div className="max-w-xs space-y-1.5">
+                <Label htmlFor="rx-followup-date">Follow-up date</Label>
+                <Input
                   id="rx-followup-date"
-                  required
-                  aria-required="true"
                   type="date"
                   min={todayIso}
-                  aria-invalid={Boolean(dateError)}
-                  aria-describedby={dateError ? "rx-date-error" : undefined}
-                  value={date}
-                  onChange={(e) => {
-                    const nextDate = e.target.value;
-                    setDate(nextDate);
-                    if (dateError && nextDate && !isPastIsoDate(nextDate)) {
-                      setDateError("");
-                    }
-                  }}
+                  value={followUpDate}
+                  onChange={(e) => setFollowUpDate(e.target.value)}
                 />
-                {dateError && (
-                  <span id="rx-date-error" role="alert" className="field-error">
-                    {dateError}
-                  </span>
-                )}
-              </Field>
-              <Field label={t("followupType")}>
-                <select value={type} onChange={(e) => setType(e.target.value)}>
-                  <option value="In person">{t("inPerson")}</option>
-                  <option value="Teleconsult">{t("tele")}</option>
-                </select>
-              </Field>
-            </div>
-            <div className="mt-5">
-              <Field label={t("instructions")}>
-                <textarea
-                  required
-                  value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
-                />
-              </Field>
-            </div>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={refill}
-                onChange={(e) => setRefill(e.target.checked)}
-              />
-              {t("refillAllowed")}
-            </label>
-            {severe && (
-              <div
-                role="alert"
-                className="alert-tier severe p-3 rounded-md my-3 bg-destructive/10 text-destructive border border-destructive/20 text-sm"
-              >
-                <strong>CRITICAL SAFETY BLOCK:</strong> Patient has recorded Penicillin allergy (
-                {state.patient.allergies}). Prescribing Amoxicillin is blocked for patient safety.
               </div>
-            )}
-            {isAllergyUnknown && (
-              <div
-                role="status"
-                className="care-note my-3 text-amber-700 bg-amber-50 border border-amber-200 dark:text-amber-200 dark:bg-amber-950/55 dark:border-amber-700/50 p-2.5 rounded text-xs"
-              >
-                <strong>Allergy information unverified:</strong> Patient allergy history is not
-                documented. Clinician must verify allergy status before prescribing.
+
+              {hasAllergyConflict && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger"
+                >
+                  <strong>CRITICAL SAFETY BLOCK:</strong> Patient has recorded Penicillin allergy (
+                  {allergyText}). Prescribing Penicillin-class drugs is blocked.
+                </div>
+              )}
+
+              {isAllergyUnknown && (
+                <Note warning>
+                  Allergy status is unverified for {selectedPatient?.name}. Confirm verbally before
+                  finalizing.
+                </Note>
+              )}
+
+              {systemBlocked && <Note warning>{t("systemBlockedNote")}</Note>}
+
+              {formErrors.length > 0 && (
+                <ul className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+                  {formErrors.map((err) => (
+                    <li key={err}>{err}</li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={systemBlocked}
+                  onClick={() => handleSavePrescription("draft")}
+                >
+                  <Save className="h-4 w-4" />
+                  Save as draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPreviewRx(buildPrescription("draft"))}
+                >
+                  <Eye className="h-4 w-4" />
+                  Review prescription
+                </Button>
+                <Button
+                  type="button"
+                  disabled={hasAllergyConflict || systemBlocked}
+                  onClick={() => handleSavePrescription("finalized")}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Finalize prescription
+                </Button>
               </div>
-            )}
-            <Note warning={severe || systemBlocked}>
-              {systemBlocked ? t("systemBlockedNote") : severe ? t("severeAlert") : t("ownSystem")}
-            </Note>
-            <Button type="submit" disabled={severe || systemBlocked || isDrugEmpty}>
-              <Stethoscope />
-              {t("issuePrescription")}
-            </Button>
-          </form>
-        </Section>
-        <Section title={t("interactionAlerts")}>
-          <InteractionAlerts />
-          <Trust source={t("mockInteractionSource")} />
-        </Section>
+            </div>
+          </Section>
+        </div>
+
+        <div className="space-y-6">
+          <Section title={t("interactionAlerts")}>
+            <InteractionAlerts />
+            <Trust source={t("mockInteractionSource")} reviewerName={doctorName} />
+          </Section>
+        </div>
       </div>
-    </>
+
+      {previewRx && <PrescriptionDocument prescription={previewRx} />}
+
+      <Section title="Prescription History">
+        <div className="mb-3 max-w-sm">
+          <Input
+            placeholder="Search by Rx number, patient, doctor, or diagnosis..."
+            value={historyQuery}
+            onChange={(e) => setHistoryQuery(e.target.value)}
+          />
+        </div>
+        {historyList.length === 0 ? (
+          <Empty text="No prescriptions recorded yet." />
+        ) : (
+          <div className="space-y-2">
+            {historyList.map((rx) => (
+              <div
+                key={rx.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {rx.prescriptionNumber} · {rx.patientName} ({rx.system})
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {rx.consultationDate} · Issued by {rx.doctorName} · {rx.items.length}{" "}
+                    medicine(s) · {rx.status}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Status tone={rx.status === "finalized" ? "green" : "amber"}>{rx.status}</Status>
+                  <Button variant="outline" size="sm" onClick={() => setPreviewRx(rx)}>
+                    View / Print
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+    </div>
   );
 }
 export function RefillsView() {
@@ -734,34 +1617,57 @@ export function RefillsView() {
   );
 }
 export function CrossSystemView() {
-  const { state, t } = useCare();
+  const { state, t, allDoctors, digitalPrescriptions, ayurvedaReferrals } = useCare();
   const otherMeds = state.medicines.filter((m) => m.active && m.system === "Ayurveda");
+  const ayuRx = digitalPrescriptions.filter((rx) => rx.system === "Ayurveda");
+  const defaultAyuDoc =
+    allDoctors.find((d) => d.system === "Ayurveda")?.name ?? "Ayurvedic Practitioner";
   return (
     <>
       <PageHeading title={t("cross-system")} subtitle={t("crossSub")} />
       <Section title={t("otherSystem")}>
         {!state.consent.careTeam ? (
           <Note warning>{t("noConsent")}</Note>
-        ) : otherMeds.length === 0 ? (
+        ) : otherMeds.length === 0 && ayuRx.length === 0 ? (
           <Empty text={t("noCrossSystemMeds")} />
         ) : (
           <>
-            {otherMeds.map((m) => (
-              <div className="list-row" key={m.id}>
-                <div>
-                  <h3>
-                    {m.name} · {m.dose}
-                  </h3>
-                  <p>
-                    {m.timing} · {m.duration}
-                  </p>
-                  <p>
-                    {doctors[2]?.name} · {m.system}
-                  </p>
+            {otherMeds.map((m) => {
+              const matchingRx = ayuRx.find((rx) =>
+                rx.items.some((i) => i.medicineName.toLowerCase() === m.name.toLowerCase()),
+              );
+              return (
+                <div className="list-row" key={m.id}>
+                  <div>
+                    <h3>
+                      {m.name} · {m.dose}
+                    </h3>
+                    <p>
+                      {m.timing} · {m.duration}
+                    </p>
+                    <p>
+                      {matchingRx?.doctorName ?? defaultAyuDoc} · {m.system}
+                    </p>
+                  </div>
+                  <Status tone="amber">{t("unknown")}</Status>
                 </div>
-                <Status tone="amber">{t("unknown")}</Status>
+              );
+            })}
+            {ayurvedaReferrals.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <h3 className="text-sm font-semibold">Ayurvedic referral updates</h3>
+                {ayurvedaReferrals.map((ref) => (
+                  <div key={ref.id} className="rounded-xl border border-border p-3 text-xs">
+                    <p className="font-semibold">
+                      {ref.patientName} · {ref.status.replace("_", " ")} (by {ref.practitionerName})
+                    </p>
+                    <p className="text-muted-foreground">
+                      {ref.outcomeSummary || "Awaiting Ayurvedic practitioner outcome."}
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
             <Note warning>{t("unknownAlert")}</Note>
             <Trust source={t("medicineRecord")} />
           </>

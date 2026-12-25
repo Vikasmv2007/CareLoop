@@ -46,6 +46,15 @@ import {
 import { EvaluationView } from "./evaluation-view";
 import { ImplementationStatusView } from "./implementation-status-view";
 import { WebResearchView } from "./web-research-view";
+import { SupportView } from "./support-view";
+import { DoctorTreatmentRequestsPanel } from "./treatment-requests-panel";
+import {
+  AyurvedaPatientsView,
+  AyurvedaConsultationsView,
+  AyurvedaPrescribeView,
+  AyurvedaLibraryView,
+  AyurvedaRequestsView,
+} from "./ayurveda-views";
 export function WorkspaceView({ view }: { view: string }) {
   const { state, t, isRoleLocked } = useCare();
   if (!isValidWorkspaceView(view)) {
@@ -104,13 +113,23 @@ export function WorkspaceView({ view }: { view: string }) {
       case "assistant":
         return <AssistantView />;
       case "patients":
-        return <PatientsView />;
+        return state.role === "ayurveda" ? <AyurvedaPatientsView /> : <PatientsView />;
       case "brief":
         return <BriefView />;
       case "prescribe":
         return <PrescribeView />;
       case "refills":
         return <RefillsView />;
+      case "treatment-requests":
+        return <DoctorTreatmentRequestsPanel />;
+      case "consultations":
+        return <AyurvedaConsultationsView />;
+      case "ayurveda-prescribe":
+        return <AyurvedaPrescribeView />;
+      case "requests":
+        return <AyurvedaRequestsView />;
+      case "library":
+        return <AyurvedaLibraryView />;
       case "cross-system":
         return <CrossSystemView />;
       case "dispensing":
@@ -149,6 +168,8 @@ export function WorkspaceView({ view }: { view: string }) {
         return <HospitalsView />;
       case "research":
         return <WebResearchView />;
+      case "support":
+        return <SupportView />;
       case "implementation-status":
         return <ImplementationStatusView />;
       default:

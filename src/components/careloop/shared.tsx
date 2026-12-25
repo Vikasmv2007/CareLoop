@@ -178,15 +178,24 @@ export function Status({
 }) {
   return <span className={`status status-${tone}`}>{children}</span>;
 }
-export function Trust({ source, reviewed = false }: { source: string; reviewed?: boolean }) {
-  const { t, language } = useCare();
+export function Trust({
+  source,
+  reviewed = false,
+  reviewerName,
+}: {
+  source: string;
+  reviewed?: boolean;
+  reviewerName?: string;
+}) {
+  const { t, language, activeDoctorProfile } = useCare();
+  const resolvedReviewer = reviewerName || activeDoctorProfile?.name || t("doctorName");
   return (
     <div className="trust-label">
       <ShieldCheck size={14} />
       <span>
         {t("trustPrefix")} {source} | {t("reviewedBy")}{" "}
         {reviewed
-          ? `${t("doctorName")} ${t("reviewOn")} ${formatRelativeDisplayDate(-7, "medium", language)}`
+          ? `${resolvedReviewer} ${t("reviewOn")} ${formatRelativeDisplayDate(-7, "medium", language)}`
           : `${t("pendingHuman")} ${t("reviewOn")} —`}
       </span>
     </div>

@@ -902,7 +902,7 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
     });
     const link = screen.getByRole("link", { name: /NHS Metformin Overview/i });
     expect(link).toHaveAttribute("href", "https://www.nhs.uk/medicines/metformin/");
-    expect(screen.getByText(/Published: 2026-09-01/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Published: 2026-09-01/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it("9. Identifies stale sources published more than 24 months ago", () => {

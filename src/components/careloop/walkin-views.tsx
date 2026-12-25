@@ -287,7 +287,10 @@ export function ConsultView() {
         </Note>
       ) : (
         <div className="two-columns">
-          <Section title={t("doctorName")} action={<Status>{t("registeredDoctor")}</Status>}>
+          <Section
+            title="Assigned Registered Doctor"
+            action={<Status>{t("registeredDoctor")}</Status>}
+          >
             <div className="chat-area">
               <div className="chat-bubble">{t("consultIntro")}</div>
               <div className="chat-bubble chat-user">{t("consultAnswer")}</div>

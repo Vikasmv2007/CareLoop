@@ -294,30 +294,69 @@ export function WebResearchView() {
               <Note warning>{t("researchNoResultsMessage")}</Note>
             ) : (
               <div className="space-y-4">
-                {report.topicGroups.map((group, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-lg border border-border bg-secondary/20 p-4 space-y-3"
-                  >
-                    <h3 className="text-sm font-semibold">{group.topic}</h3>
-                    <div>
-                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {t("researchSourceStatementsHeading")}
-                      </span>
-                      <ul className="mt-1 list-disc pl-5 text-sm space-y-1">
-                        {group.sourceStatements.map((stmt, sIdx) => (
-                          <li key={sIdx}>{stmt}</li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="rounded-md border border-border bg-card p-3">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-primary">
-                        {t("researchAiSummaryHeading")}
-                      </span>
-                      <p className="mt-1 text-sm">{group.aiSummary}</p>
-                    </div>
-                  </div>
-                ))}
+                {report.topicGroups.map((group, idx) => {
+                  const primaryUrl = group.citationUrls[0];
+                  const matchedCitation = report.citations.find((c) => c.url === primaryUrl);
+                  return (
+                    <article
+                      key={idx}
+                      className="rounded-lg border border-border bg-secondary/20 p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0">
+                          <h3 className="text-sm font-semibold leading-snug">{group.topic}</h3>
+                          <p className="text-xs text-muted-foreground">
+                            {group.sourceName ||
+                              matchedCitation?.sourceName ||
+                              matchedCitation?.domain ||
+                              "Approved source"}
+                            {" · "}
+                            {group.publishedDate || matchedCitation?.publishedDate
+                              ? `${t("researchPublishedLabel")}: ${group.publishedDate || matchedCitation?.publishedDate}`
+                              : t("researchMissingDateLabel")}
+                          </p>
+                        </div>
+                        {(group.evidenceType || matchedCitation?.evidenceType) && (
+                          <Status tone="blue">
+                            {group.evidenceType || matchedCitation?.evidenceType}
+                          </Status>
+                        )}
+                      </div>
+                      <div>
+                        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {t("researchSourceStatementsHeading")}
+                        </span>
+                        <ul className="mt-1 list-disc pl-5 text-sm space-y-1">
+                          {group.sourceStatements.map((stmt, sIdx) => (
+                            <li key={sIdx}>{stmt}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="rounded-md border border-border bg-card p-3">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                          {t("researchAiSummaryHeading")}
+                        </span>
+                        <p className="mt-1 text-sm">{group.aiSummary}</p>
+                      </div>
+                      {primaryUrl && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <a
+                            href={primaryUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary underline underline-offset-4"
+                          >
+                            <span>Open original article</span>
+                            <ExternalLink size={12} aria-hidden="true" />
+                          </a>
+                          <span className="text-[11px] text-muted-foreground">
+                            Evidence limitation: verify applicability to individual patient history.
+                          </span>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
 
                 <div>
                   <h3 className="mb-2 text-sm font-semibold">{t("researchCitationsTitle")}</h3>
@@ -335,7 +374,9 @@ export function WebResearchView() {
                             <ExternalLink size={13} aria-hidden="true" />
                           </a>
                           <p className="text-xs text-muted-foreground">
-                            {c.domain} ·{" "}
+                            {c.sourceName || c.domain}
+                            {c.evidenceType ? ` · ${c.evidenceType}` : ""}
+                            {" · "}
                             {c.missingPublicationDate
                               ? t("researchMissingDateLabel")
                               : `${t("researchPublishedLabel")}: ${c.publishedDate}`}{" "}

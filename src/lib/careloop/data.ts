@@ -37,7 +37,7 @@ export {
 };
 export type { RiskInput, RiskAssessment, RiskFactor, KnowledgeDocument, RagCitation, RagResult };
 
-export type Role = "patient" | "doctor" | "admin" | "pharmacist" | "walkin";
+export type Role = "patient" | "doctor" | "admin" | "pharmacist" | "walkin" | "ayurveda";
 export type System = "Allopathy" | "Ayurveda";
 export type ConsentKey =
   "reminders" | "recording" | "careTeam" | "pharmacy" | "family" | "marketing";
@@ -111,6 +111,11 @@ export interface Notice {
   title: string;
   body: string;
   read: boolean;
+  recipientRole?: Role | "all";
+  recipientId?: string;
+  type?: string;
+  targetView?: string;
+  createdAt?: string;
 }
 export interface Breach {
   id: string;
@@ -480,18 +485,27 @@ export const initialState: CareState = {
       title: "Your appointment is confirmed",
       body: `Dr. Meera Krishnan · ${formatRelativeDisplayDate(0, "short")} · 10:30 AM`,
       read: false,
+      recipientRole: "patient",
+      type: "appointment",
+      targetView: "appointments",
     },
     {
       id: "n2",
       title: "A little reminder for today",
       body: "Your morning medicines are ready to track.",
       read: false,
+      recipientRole: "patient",
+      type: "reminder",
+      targetView: "medicines",
     },
     {
       id: "n3",
       title: "Your care team is here",
-      body: "Your prescription was reviewed by Dr. Meera.",
+      body: "Use Prescriptions anytime to review active medicines or request a treatment preference consultation.",
       read: true,
+      recipientRole: "patient",
+      type: "care",
+      targetView: "prescriptions",
     },
   ],
   intake: {},
@@ -523,6 +537,7 @@ export const roleViews: Record<Role, string[]> = {
     "consent",
     "profile",
     "privacy",
+    "support",
     "implementation-status",
     "coming-soon",
   ],
@@ -532,9 +547,23 @@ export const roleViews: Record<Role, string[]> = {
     "brief",
     "prescribe",
     "refills",
+    "treatment-requests",
     "cross-system",
     "research",
     "evaluation",
+    "support",
+    "implementation-status",
+    "coming-soon",
+  ],
+  ayurveda: [
+    "overview",
+    "patients",
+    "consultations",
+    "ayurveda-prescribe",
+    "requests",
+    "library",
+    "research",
+    "support",
     "implementation-status",
     "coming-soon",
   ],
@@ -551,6 +580,7 @@ export const roleViews: Record<Role, string[]> = {
     "billing",
     "audit",
     "breaches",
+    "support",
     "implementation-status",
     "coming-soon",
   ],
@@ -560,6 +590,7 @@ export const roleViews: Record<Role, string[]> = {
     "dispensing",
     "partners",
     "research",
+    "support",
     "implementation-status",
     "coming-soon",
   ],
@@ -570,6 +601,7 @@ export const roleViews: Record<Role, string[]> = {
     "teleconsult",
     "consult",
     "hospitals",
+    "support",
     "implementation-status",
     "coming-soon",
   ],
@@ -914,7 +946,13 @@ export type CareAction =
   | { type: "intake"; answers: Record<string, string>; reports: string[] }
   | { type: "profile"; profile: Patient }
   | { type: "brief"; status: CareState["brief"]; text: string }
-  | { type: "prescribe"; medicine: Medicine; followup: string }
+  | {
+      type: "prescribe";
+      medicine: Medicine;
+      followup: string;
+      doctorName?: string;
+      doctorId?: string;
+    }
   | { type: "followup"; status: string }
   | { type: "checkin"; status: string }
   | { type: "readNotices" }
@@ -1245,8 +1283,9 @@ export function careReducer(state: CareState, action: CareAction): CareState {
         return state;
       next.medicines = [...state.medicines, action.medicine];
       next.followup = action.followup;
-      message = `Dr. Meera issued ${action.medicine.name} prescription`;
-      notice("New prescription", "Reviewed and issued by Dr. Meera Krishnan");
+      const issuerName = action.doctorName?.trim() || "Assigned clinician";
+      message = `${issuerName} issued ${action.medicine.name} prescription`;
+      notice("New prescription", `Reviewed and issued by ${issuerName}`);
       break;
     }
     case "followup":
