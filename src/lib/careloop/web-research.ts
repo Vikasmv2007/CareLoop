@@ -97,6 +97,9 @@ export interface ResearchCitation {
   retrievedAt: string;
   excerpt: string;
   contentHash: string;
+  sourceName?: string;
+  evidenceType?: string;
+  authors?: string | undefined;
 }
 
 export interface TopicResearchFinding {
@@ -104,6 +107,9 @@ export interface TopicResearchFinding {
   sourceStatements: string[];
   aiSummary: string;
   citationUrls: string[];
+  sourceName?: string;
+  publishedDate?: string | null;
+  evidenceType?: string;
 }
 
 export interface ResearchWarning {

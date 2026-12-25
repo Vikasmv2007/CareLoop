@@ -359,6 +359,7 @@ export function CommandPalette({
       const id = window.setTimeout(() => inputRef.current?.focus(), 20);
       return () => window.clearTimeout(id);
     }
+    return undefined;
   }, [open]);
 
   function runAction(action: CommandActionItem) {
