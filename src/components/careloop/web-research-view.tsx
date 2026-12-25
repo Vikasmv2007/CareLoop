@@ -102,8 +102,18 @@ export function WebResearchView() {
             role: state.role,
           }),
         });
-        const data = (await response.json()) as
-          { ok: true; report: WebResearchReport } | { ok: false; error?: string };
+        const rawText = await response.text();
+        let data: { ok: true; report: WebResearchReport } | { ok: false; error?: string };
+        try {
+          data = JSON.parse(rawText) as
+            { ok: true; report: WebResearchReport } | { ok: false; error?: string };
+        } catch {
+          const msg = `${t("researchFailedError")} (HTTP ${response.status})`;
+          setReport(null);
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
         if (!response.ok || !data.ok) {
           const msg = !data.ok && data.error ? data.error : t("researchFailedError");
           setReport(null);
@@ -214,12 +224,20 @@ export function WebResearchView() {
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              {[
-                "Metformin guidance",
-                "Diabetes prevention",
-                "Blood pressure monitoring",
-                "ICMR guidelines",
-              ].map((topic) => (
+              {(state.role === "ayurveda"
+                ? [
+                    "Ashwagandha safety",
+                    "Triphala digestion",
+                    "Turmeric drug interactions",
+                    "Ayurveda diabetes evidence",
+                  ]
+                : [
+                    "Metformin guidance",
+                    "Diabetes prevention",
+                    "Blood pressure monitoring",
+                    "ICMR guidelines",
+                  ]
+              ).map((topic) => (
                 <Button
                   key={topic}
                   type="button"

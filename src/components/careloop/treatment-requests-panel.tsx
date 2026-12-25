@@ -182,8 +182,13 @@ export function RequestAyurvedicTreatmentDialog({
 }
 
 export function PatientTreatmentRequestsList() {
-  const { treatmentRequests } = useCare();
-  if (treatmentRequests.length === 0) return null;
+  const { state, activeUser, treatmentRequests } = useCare();
+  const ownRequests = treatmentRequests.filter(
+    (req) =>
+      req.patientId === activeUser.id ||
+      req.patientName.toLowerCase() === state.patient.name.toLowerCase(),
+  );
+  if (ownRequests.length === 0) return null;
 
   return (
     <Card>
@@ -198,7 +203,7 @@ export function PatientTreatmentRequestsList() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {treatmentRequests.map((req) => (
+        {ownRequests.map((req) => (
           <div key={req.id} className="rounded-xl border border-border p-4 text-sm">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>

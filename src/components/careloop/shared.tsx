@@ -298,7 +298,7 @@ export function ComingSoon() {
       tierTone: "green",
       tierLabel: "soon",
       target: state.role && canAccess(state.role, "research") ? "research" : undefined,
-      location: `${t("patient")} / ${t("doctor")} → ${t("research")}`,
+      location: `${t("doctor")} / ${t("ayurveda")} / ${t("admin")} / ${t("pharmacist")} → ${t("research")}`,
     },
     {
       key: "voice",

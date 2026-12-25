@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, HelpCircle, LifeBuoy, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -68,6 +68,12 @@ export function SupportView() {
   const [submittedTicket, setSubmittedTicket] = useState<SupportTicket | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
+  useEffect(() => {
+    if (activeUser.email?.includes("@")) {
+      setEmail((prev) => prev || activeUser.email || "");
+    }
+  }, [activeUser.email]);
+
   const filteredFaqs = useMemo(() => {
     const q = faqQuery.trim().toLowerCase();
     if (!q) return SUPPORT_FAQS;
@@ -93,7 +99,16 @@ export function SupportView() {
       description,
     });
     if (!res.ok || !res.ticket) {
-      setErrors(res.errors ?? ["Could not submit support ticket."]);
+      const nextErrors = res.errors ?? ["Could not submit support ticket."];
+      setErrors(nextErrors);
+      toast.error(nextErrors[0] ?? "Please check the required support ticket fields.");
+      if (nextErrors.some((msg) => /email/i.test(msg))) {
+        document.getElementById("sup-email")?.focus();
+      } else if (nextErrors.some((msg) => /subject/i.test(msg))) {
+        document.getElementById("sup-subject")?.focus();
+      } else if (nextErrors.some((msg) => /description/i.test(msg))) {
+        document.getElementById("sup-desc")?.focus();
+      }
       return;
     }
     setErrors([]);
@@ -136,7 +151,7 @@ export function SupportView() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>Name</Label>
@@ -155,9 +170,17 @@ export function SupportView() {
                     id="sup-email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errors.length > 0) setErrors([]);
+                    }}
                     placeholder="you@example.com"
                   />
+                  {!activeUser.email?.includes("@") && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Enter a reply email address for status updates.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="sup-cat">Issue category</Label>
@@ -181,7 +204,11 @@ export function SupportView() {
                 <Input
                   id="sup-subject"
                   value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
+                  onChange={(e) => {
+                    setSubject(e.target.value);
+                    if (submittedTicket) setSubmittedTicket(null);
+                    if (errors.length > 0) setErrors([]);
+                  }}
                   placeholder="Brief summary of the issue"
                 />
               </div>
@@ -192,13 +219,20 @@ export function SupportView() {
                   id="sup-desc"
                   rows={4}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    if (submittedTicket) setSubmittedTicket(null);
+                    if (errors.length > 0) setErrors([]);
+                  }}
                   placeholder="Describe what happened and any steps to reproduce (minimum 10 characters)."
                 />
               </div>
 
               {errors.length > 0 && (
-                <ul className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+                <ul
+                  role="alert"
+                  className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger"
+                >
                   {errors.map((err) => (
                     <li key={err}>{err}</li>
                   ))}
@@ -300,6 +334,30 @@ export function SupportView() {
                         }
                         className="flex-1"
                       />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const reply = (
+                            replyDrafts[ticket.id] ??
+                            ticket.staffResponse ??
+                            ""
+                          ).trim();
+                          if (!reply) {
+                            toast.error("Enter a response message before saving.");
+                            return;
+                          }
+                          updateSupportTicketStatus({
+                            ticketId: ticket.id,
+                            status: ticket.status === "open" ? "in_progress" : ticket.status,
+                            staffResponse: reply,
+                          });
+                          toast.success(`Response saved for ticket ${ticket.id}.`);
+                        }}
+                      >
+                        Save reply
+                      </Button>
                       <Select
                         value={ticket.status}
                         onValueChange={(nextStatus) => {
@@ -313,7 +371,7 @@ export function SupportView() {
                           );
                         }}
                       >
-                        <SelectTrigger className="w-full sm:w-44">
+                        <SelectTrigger className="w-full sm:w-40">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

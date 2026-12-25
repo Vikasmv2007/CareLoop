@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   FileText,
@@ -277,7 +277,33 @@ export function BriefView() {
   const effectiveStatus: BriefGenerationStatus = genStatus ?? savedBrief?.status ?? "pending";
 
   const isPrimaryPatient = selectedPatient?.name.toLowerCase() === state.patient.name.toLowerCase();
-  const faithfulness = checkBriefFaithfulness(state);
+  const baseFaithfulness = checkBriefFaithfulness(state);
+  const faithfulness = isPrimaryPatient
+    ? baseFaithfulness
+    : savedBrief
+      ? (() => {
+          const checks = [
+            savedBrief.chiefComplaints.length > 0,
+            savedBrief.existingMedications.length > 0,
+            Boolean(savedBrief.allergies && !/not documented/i.test(savedBrief.allergies)),
+            savedBrief.vitalSigns.length > 0,
+            savedBrief.previousConsultations.length > 0,
+          ];
+          return {
+            totalLines: checks.length,
+            linkedCount: checks.filter(Boolean).length,
+            inventedFacts: 0,
+            intakeSubmitted: savedBrief.chiefComplaints.length > 0,
+            lines: baseFaithfulness.lines,
+          };
+        })()
+      : {
+          totalLines: 5,
+          linkedCount: 0,
+          inventedFacts: 0,
+          intakeSubmitted: false,
+          lines: baseFaithfulness.lines,
+        };
   const complaint = isPrimaryPatient ? state.intake["complaint"] : undefined;
 
   const rawLabelMap: Record<string, TextKey> = {
@@ -302,6 +328,7 @@ export function BriefView() {
       return;
     }
     setGenError("");
+    setBriefError("");
     setEditing(false);
     setGenStatus("generating");
     window.setTimeout(() => {
@@ -341,6 +368,8 @@ export function BriefView() {
     if (savedBrief) {
       setAiBrief({
         ...savedBrief,
+        generatedForDoctorId: doctorId,
+        generatedForDoctorName: doctorName,
         doctorDecision: decision,
         editableSummary: baseText || savedBrief.editableSummary,
       });
@@ -361,14 +390,26 @@ export function BriefView() {
     <>
       <PageHeading
         title={t("brief")}
-        subtitle={`Structured clinical summary prepared for ${doctorName}. AI assists review only and never diagnoses or prescribes.`}
+        subtitle={`Reviewing clinician: ${doctorName}. Select any patient to generate a grounded pre-consultation summary — AI never diagnoses or prescribes.`}
         action={<Status tone={statusTone}>{effectiveStatus}</Status>}
       />
 
       <Section
         title="Patient selection & brief generation"
-        action={<Status>{`${doctorName} · ${activeDoctorProfile?.system ?? "Allopathy"}`}</Status>}
+        action={
+          <Status>{`Clinician: ${doctorName} · ${activeDoctorProfile?.system ?? "Allopathy"}`}</Status>
+        }
       >
+        <div className="mb-3 grid gap-2 sm:grid-cols-2 text-xs">
+          <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+            <span className="text-muted-foreground">Reviewing doctor: </span>
+            <strong className="text-foreground">{doctorName}</strong>
+          </div>
+          <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+            <span className="text-muted-foreground">Selected patient: </span>
+            <strong className="text-foreground">{selectedPatient?.name ?? "None"}</strong>
+          </div>
+        </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-1.5">
             <Label htmlFor="brief-patient-select">Select assigned patient</Label>
@@ -380,6 +421,8 @@ export function BriefView() {
                 setSelectedPatientId(e.target.value);
                 setGenStatus(null);
                 setGenError("");
+                setBriefError("");
+                setText("");
                 setEditing(false);
               }}
             >
@@ -417,9 +460,13 @@ export function BriefView() {
 
         {savedBrief?.generatedAt && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Last generated: {new Date(savedBrief.generatedAt).toLocaleString("en-IN")} · Prepared
-            for <strong>{savedBrief.generatedForDoctorName}</strong> · Source: structured clinic
-            records (deterministic mode; set <code>GEMINI_API_KEY</code> for LLM paraphrasing)
+            Last generated: {new Date(savedBrief.generatedAt).toLocaleString("en-IN")} · Reviewing
+            clinician: <strong>{doctorName}</strong>
+            {savedBrief.generatedForDoctorName && savedBrief.generatedForDoctorName !== doctorName
+              ? ` (previously generated for ${savedBrief.generatedForDoctorName} — click Regenerate Brief to update)`
+              : ""}{" "}
+            · Source: structured clinic records (deterministic mode; set <code>GEMINI_API_KEY</code>{" "}
+            for LLM paraphrasing)
           </p>
         )}
       </Section>
@@ -446,7 +493,7 @@ export function BriefView() {
         </Section>
       ) : savedBrief && selectedPatient ? (
         <Section
-          title={`${savedBrief.patientDemographics.name} — Clinical Brief`}
+          title={`Patient Brief: ${savedBrief.patientDemographics.name}`}
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Status tone="green">
@@ -854,6 +901,23 @@ export function PrescribeView() {
   const [editingDocCreds, setEditingDocCreds] = useState(false);
   const [qualInput, setQualInput] = useState(activeDoctorProfile?.qualifications ?? "");
   const [regInput, setRegInput] = useState(activeDoctorProfile?.registrationNumber ?? "");
+  const [lastSavedRx, setLastSavedRx] = useState<DigitalPrescription | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setQualInput(activeDoctorProfile?.qualifications ?? "");
+    setRegInput(activeDoctorProfile?.registrationNumber ?? "");
+  }, [
+    activeDoctorProfile?.id,
+    activeDoctorProfile?.qualifications,
+    activeDoctorProfile?.registrationNumber,
+  ]);
+
+  const scrollToPreview = () => {
+    window.setTimeout(() => {
+      previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
 
   const selectedPatient =
     patientRecords.find((p) => p.id === selectedPatientId) ?? patientRecords[0];
@@ -939,6 +1003,8 @@ export function PrescribeView() {
       return;
     }
     setPreviewRx(rx);
+    setLastSavedRx(rx);
+    scrollToPreview();
     toast.success(
       status === "finalized"
         ? `Prescription ${rx.prescriptionNumber} finalized and shared with patient.`
@@ -1354,10 +1420,39 @@ export function PrescribeView() {
                 </Note>
               )}
 
-              {systemBlocked && <Note warning>{t("systemBlockedNote")}</Note>}
+              {systemBlocked && (
+                <div className="space-y-2">
+                  <Note warning>{t("systemBlockedNote")}</Note>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                      To switch a patient to Ayurvedic medicine with doctor approval:
+                    </span>
+                    <Go view="treatment-requests">Review treatment requests</Go>
+                  </div>
+                </div>
+              )}
+
+              {lastSavedRx && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-success/30 bg-success/10 p-3 text-xs text-foreground"
+                >
+                  <p className="font-semibold text-success">
+                    {lastSavedRx.status === "finalized"
+                      ? `Finalized prescription ${lastSavedRx.prescriptionNumber} saved and shared with ${lastSavedRx.patientName}.`
+                      : `Draft ${lastSavedRx.prescriptionNumber} saved.`}
+                  </p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    Scroll below to view, print, or download the formatted HTML copy.
+                  </p>
+                </div>
+              )}
 
               {formErrors.length > 0 && (
-                <ul className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+                <ul
+                  role="alert"
+                  className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger"
+                >
                   {formErrors.map((err) => (
                     <li key={err}>{err}</li>
                   ))}
@@ -1377,7 +1472,11 @@ export function PrescribeView() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setPreviewRx(buildPrescription("draft"))}
+                  onClick={() => {
+                    const draft = buildPrescription("draft");
+                    setPreviewRx(draft);
+                    scrollToPreview();
+                  }}
                 >
                   <Eye className="h-4 w-4" />
                   Review prescription
@@ -1403,7 +1502,11 @@ export function PrescribeView() {
         </div>
       </div>
 
-      {previewRx && <PrescriptionDocument prescription={previewRx} />}
+      {previewRx && (
+        <div ref={previewRef} className="scroll-mt-24">
+          <PrescriptionDocument prescription={previewRx} />
+        </div>
+      )}
 
       <Section title="Prescription History">
         <div className="mb-3 max-w-sm">

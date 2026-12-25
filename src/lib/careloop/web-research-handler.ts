@@ -78,46 +78,63 @@ function normalizePubDate(raw: string | undefined): string | null {
   return null;
 }
 
-async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: "GET",
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "CareLoopResearchBot/1.0 (+public-health-lookup)",
-        Accept: "application/json",
-      },
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+const RESEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
+const RESEARCH_CACHE_MAX_ENTRIES = 50;
+const researchCache = new Map<string, { expiresAt: number; report: WebResearchReport }>();
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(url: string, timeoutMs: number, accept: string): Promise<Response> {
+  const maxAttempts = 2;
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "CareLoopResearchBot/1.0 (+public-health-lookup)",
+          Accept: accept,
+        },
+      });
+      if ((res.status === 429 || res.status === 503) && attempt < maxAttempts) {
+        const retryAfter = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
+        const delayMs =
+          Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 1500) : 550;
+        clearTimeout(timer);
+        await sleep(delayMs);
+        continue;
+      }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return res;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error("Network error");
+      if (attempt < maxAttempts && /429|503/.test(lastError.message)) {
+        await sleep(550);
+        continue;
+      }
+      throw lastError;
+    } finally {
+      clearTimeout(timer);
     }
-    return (await res.json()) as T;
-  } finally {
-    clearTimeout(timer);
   }
+  throw lastError ?? new Error("Request failed");
+}
+
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<T> {
+  const res = await fetchWithRetry(url, timeoutMs, "application/json");
+  return (await res.json()) as T;
 }
 
 async function fetchTextWithTimeout(url: string, timeoutMs: number): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: "GET",
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "CareLoopResearchBot/1.0 (+public-health-lookup)",
-        Accept: "application/xml,text/xml,text/plain;q=0.8",
-      },
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    return await res.text();
-  } finally {
-    clearTimeout(timer);
-  }
+  const res = await fetchWithRetry(url, timeoutMs, "application/xml,text/xml,text/plain;q=0.8");
+  return await res.text();
 }
 
 interface PubMedEsearchResult {
@@ -190,10 +207,11 @@ async function searchPubMedLive(
     const summaryUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=${idCsv}&retmode=json`;
     const efetchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=${idCsv}&retmode=xml`;
 
-    const [summaryData, abstractXml] = await Promise.all([
-      fetchJsonWithTimeout<PubMedEsummaryResult>(summaryUrl, timeoutMs),
-      fetchTextWithTimeout(efetchUrl, timeoutMs).catch(() => ""),
-    ]);
+    // Pace NCBI requests sequentially to avoid unauthenticated 3 req/s HTTP 429 limits.
+    await sleep(380);
+    const summaryData = await fetchJsonWithTimeout<PubMedEsummaryResult>(summaryUrl, timeoutMs);
+    await sleep(380);
+    const abstractXml = await fetchTextWithTimeout(efetchUrl, timeoutMs).catch(() => "");
 
     const abstracts = abstractXml
       ? extractAbstractsFromXml(abstractXml)
@@ -261,7 +279,9 @@ async function searchPubMedLive(
     const msg = err instanceof Error ? err.message : "Network error";
     warnings.push({
       code: /timeout|abort/i.test(msg) ? "REQUEST_TIMEOUT" : "SOURCE_UNAVAILABLE",
-      message: `PubMed lookup failed (${msg}).`,
+      message: /429/.test(msg)
+        ? "PubMed temporarily rate-limited this request (HTTP 429). Please retry in a few seconds."
+        : `PubMed lookup failed (${msg}).`,
       url: "https://pubmed.ncbi.nlm.nih.gov/",
     });
   }
@@ -556,10 +576,19 @@ export async function handleWebResearchRequest(request: Request): Promise<Respon
   }
 
   // Live query-relevant search against PubMed E-utilities + NIH MedlinePlus!
+  const cacheKey = query.toLowerCase();
+  const cached = researchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return new Response(JSON.stringify({ ok: true, report: cached.report }), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+    });
+  }
+
   const now = new Date();
   const [pubmedRes, medlineRes] = await Promise.all([
-    searchPubMedLive(query, 7000, now),
-    searchMedlinePlusLive(query, 7000, now),
+    searchPubMedLive(query, 8000, now),
+    searchMedlinePlusLive(query, 8000, now),
   ]);
 
   const citations = [...medlineRes.citations, ...pubmedRes.citations];
@@ -583,6 +612,15 @@ export async function handleWebResearchRequest(request: Request): Promise<Respon
 
   const hasGeminiKey = Boolean(process.env["GEMINI_API_KEY"]?.trim());
 
+  const disclaimer =
+    status === "COMPLETED"
+      ? hasGeminiKey
+        ? "Grounded summaries generated from live PubMed and NIH MedlinePlus sources. Informational only — cannot diagnose, prescribe, or replace clinician judgment."
+        : "Showing live extractive summaries directly from PubMed (NCBI/NLM) and NIH MedlinePlus. Optional LLM paraphrasing requires GEMINI_API_KEY on the server. Informational only — verify applicability with a qualified clinician."
+      : warnings.length > 0
+        ? "One or more public health sources were temporarily unavailable or rate-limited. Please retry in a few seconds or supply an approved WHO/CDC/MedlinePlus URL directly."
+        : "No matching articles were found on PubMed or NIH MedlinePlus for this query. Try broader medical terms or supply an approved source URL directly.";
+
   const report: WebResearchReport = {
     id: crypto.randomUUID(),
     query,
@@ -590,11 +628,20 @@ export async function handleWebResearchRequest(request: Request): Promise<Respon
     topicGroups,
     citations,
     warnings,
-    disclaimer: hasGeminiKey
-      ? "Grounded summaries generated from live PubMed and NIH MedlinePlus sources. Informational only — cannot diagnose, prescribe, or replace clinician judgment."
-      : "Showing live extractive summaries directly from PubMed (NCBI/NLM) and NIH MedlinePlus. Optional LLM paraphrasing requires GEMINI_API_KEY on the server. Informational only — verify applicability with a qualified clinician.",
+    disclaimer,
     retrievedAt: now.toISOString(),
   };
+
+  if (status === "COMPLETED") {
+    if (researchCache.size >= RESEARCH_CACHE_MAX_ENTRIES) {
+      const oldestKey = researchCache.keys().next().value;
+      if (oldestKey) researchCache.delete(oldestKey);
+    }
+    researchCache.set(cacheKey, {
+      expiresAt: Date.now() + RESEARCH_CACHE_TTL_MS,
+      report,
+    });
+  }
 
   return new Response(JSON.stringify({ ok: true, report }), {
     status: bothFailed ? 502 : 200,

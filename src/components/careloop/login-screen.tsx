@@ -1002,7 +1002,7 @@ export function LoginScreen({
                               key={r}
                               type="button"
                               onClick={() => selectPreset(r)}
-                              className={`py-2 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap truncate cursor-pointer ${
+                              className={`py-2 px-1.5 text-[11px] leading-tight text-center font-medium rounded-md border transition-colors cursor-pointer ${
                                 selectedRole === r
                                   ? "bg-secondary border-primary text-primary font-semibold"
                                   : "bg-background border-border text-muted-foreground hover:text-foreground"
@@ -1021,7 +1021,11 @@ export function LoginScreen({
                           <label className="care-field">
                             <span>
                               {authMode === "credentials" && !useBackendApi
-                                ? t("loginOptionalNameLabel")
+                                ? selectedRole === "doctor"
+                                  ? "Your doctor name (shown across portal)"
+                                  : selectedRole === "ayurveda"
+                                    ? "Your practitioner name (shown across portal)"
+                                    : t("loginOptionalNameLabel")
                                 : t("patientName")}
                             </span>
                             <input
@@ -1041,7 +1045,11 @@ export function LoginScreen({
                               }}
                               placeholder={
                                 authMode === "credentials" && !useBackendApi
-                                  ? t("loginOptionalNamePlaceholder")
+                                  ? selectedRole === "doctor"
+                                    ? "e.g., Dr. Priya Nair"
+                                    : selectedRole === "ayurveda"
+                                      ? "e.g., Dr. Arjun Rao"
+                                      : t("loginOptionalNamePlaceholder")
                                   : t("loginFullNamePlaceholder")
                               }
                             />

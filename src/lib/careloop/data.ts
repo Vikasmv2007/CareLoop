@@ -558,6 +558,7 @@ export const roleViews: Record<Role, string[]> = {
   ayurveda: [
     "overview",
     "patients",
+    "brief",
     "consultations",
     "ayurveda-prescribe",
     "requests",

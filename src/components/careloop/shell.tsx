@@ -150,6 +150,9 @@ export function CareShell({ children }: { children: ReactNode }) {
     authUserEmail,
     authUserName,
     activeDoctorProfile,
+    treatmentRequests,
+    ayurvedaReferrals,
+    supportTickets,
     visibleNotices,
     markNoticeRead,
     markAllNoticesRead,
@@ -175,6 +178,18 @@ export function CareShell({ children }: { children: ReactNode }) {
   const pendingWorkspaceView = pathname.startsWith("/workspace/") ? activeView : null;
   const role = state.role;
   const unreadNoticeCount = visibleNotices.filter((n) => !n.read).length;
+  const pendingTreatmentRequestsCount = treatmentRequests.filter(
+    (r) =>
+      r.status === "pending" ||
+      r.status === "under_review" ||
+      r.status === "consultation_requested",
+  ).length;
+  const openAyurvedaReferralsCount = ayurvedaReferrals.filter(
+    (r) => r.status !== "completed",
+  ).length;
+  const openSupportTicketsCount = supportTickets.filter(
+    (s) => s.status === "open" || s.status === "in_progress",
+  ).length;
   const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
 
   useEffect(() => {
@@ -374,6 +389,12 @@ export function CareShell({ children }: { children: ReactNode }) {
                           {state.tasks.filter((a) => a.status === "open").length}
                         </span>
                       )}
+                      {v === "treatment-requests" && pendingTreatmentRequestsCount > 0 && (
+                        <span className="nav-count">{pendingTreatmentRequestsCount}</span>
+                      )}
+                      {v === "requests" && openAyurvedaReferralsCount > 0 && (
+                        <span className="nav-count">{openAyurvedaReferralsCount}</span>
+                      )}
                     </Link>
                   </Button>
                 );
@@ -419,6 +440,9 @@ export function CareShell({ children }: { children: ReactNode }) {
               >
                 <LifeBuoy />
                 <span>{t("getSupport")}</span>
+                {role === "admin" && openSupportTicketsCount > 0 && (
+                  <span className="nav-count">{openSupportTicketsCount}</span>
+                )}
               </Link>
             </Button>
             <Button

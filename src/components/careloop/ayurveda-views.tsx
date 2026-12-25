@@ -12,6 +12,8 @@ import {
   Users,
   CheckCircle2,
   AlertTriangle,
+  Sparkles,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -37,7 +39,8 @@ import {
   type DigitalPrescription,
   type PrescriptionMedicineItem,
 } from "@/lib/careloop/clinical-records";
-import { demoDate, followupDefaultDate } from "@/lib/careloop/data";
+import { generateStructuredDoctorBrief, type AiDoctorBrief } from "@/lib/careloop/clinical-brief";
+import { formatLocalIsoDate } from "@/lib/careloop/data";
 import { useCare } from "@/lib/careloop/store";
 import { PrescriptionDocument } from "./prescription-document";
 import { PageHeading } from "./shared";
@@ -99,6 +102,12 @@ export function AyurvedaDashboard() {
               <Link to="/workspace/$view" params={{ view: "consultations" }}>
                 <ClipboardPlus className="h-4 w-4" />
                 New consultation
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/workspace/$view" params={{ view: "brief" }}>
+                <Sparkles className="h-4 w-4 text-ayurveda" />
+                Ayurvedic Brief
               </Link>
             </Button>
             <Button asChild variant="outline">
@@ -399,7 +408,8 @@ export function AyurvedaConsultationsView() {
   const [ayurvedicAssessment, setAyurvedicAssessment] = useState("");
   const [recommendations, setRecommendations] = useState("");
   const [notes, setNotes] = useState("");
-  const [followUpDate, setFollowUpDate] = useState(followupDefaultDate);
+  const todayIso = formatLocalIsoDate(0);
+  const [followUpDate, setFollowUpDate] = useState(() => formatLocalIsoDate(7));
 
   const openReferrals = ayurvedaReferrals.filter((r) => r.status !== "completed");
 
@@ -417,7 +427,7 @@ export function AyurvedaConsultationsView() {
       patientName: patient.name,
       practitionerId: activeDoctorProfile?.id ?? "ayurveda",
       practitionerName: activeDoctorProfile?.name ?? "Ayurvedic Practitioner",
-      date: demoDate,
+      date: formatLocalIsoDate(0),
       complaints: complaints.trim(),
       findings: findings.trim(),
       ayurvedicAssessment: ayurvedicAssessment.trim(),
@@ -492,7 +502,7 @@ export function AyurvedaConsultationsView() {
                 <Label>Follow-up date</Label>
                 <Input
                   type="date"
-                  min={demoDate}
+                  min={todayIso}
                   value={followUpDate}
                   onChange={(e) => setFollowUpDate(e.target.value)}
                 />
@@ -612,7 +622,8 @@ export function AyurvedaPrescribeView() {
   const [items, setItems] = useState<PrescriptionMedicineItem[]>([newAyurvedaItem()]);
   const [dietaryInstructions, setDietaryInstructions] = useState("");
   const [precautions, setPrecautions] = useState("");
-  const [followUpDate, setFollowUpDate] = useState(followupDefaultDate);
+  const todayIso = formatLocalIsoDate(0);
+  const [followUpDate, setFollowUpDate] = useState(() => formatLocalIsoDate(7));
   const [followUpInstructions, setFollowUpInstructions] = useState("");
   const [previewRx, setPreviewRx] = useState<DigitalPrescription | null>(null);
   const [formErrors, setFormErrors] = useState<string[]>([]);
@@ -634,7 +645,7 @@ export function AyurvedaPrescribeView() {
       doctorQualifications: activeDoctorProfile?.qualifications,
       doctorRegistrationNumber: activeDoctorProfile?.registrationNumber,
       system: "Ayurveda",
-      consultationDate: demoDate,
+      consultationDate: todayIso,
       diagnosis: diagnosis.trim(),
       items: items.map((i) => ({ ...i })),
       clinicalNotes: "",
@@ -659,7 +670,7 @@ export function AyurvedaPrescribeView() {
       items,
       allergies: selectedPatient?.allergies,
       followUpDate,
-      todayIso: demoDate,
+      todayIso,
     });
     if (!check.valid) {
       setFormErrors(check.errors);
@@ -731,7 +742,7 @@ export function AyurvedaPrescribeView() {
               <Label>Follow-up date</Label>
               <Input
                 type="date"
-                min={demoDate}
+                min={todayIso}
                 value={followUpDate}
                 onChange={(e) => setFollowUpDate(e.target.value)}
               />
@@ -1162,6 +1173,412 @@ export function AyurvedaRequestsView() {
             </Card>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+export function AyurvedaBriefView() {
+  const {
+    state,
+    activeDoctorProfile,
+    patientRecords,
+    digitalPrescriptions,
+    ayurvedaConsultations,
+    ayurvedaReferrals,
+    aiBriefs,
+    setAiBrief,
+  } = useCare();
+  const [selectedPatientId, setSelectedPatientId] = useState(patientRecords[0]?.id ?? "");
+  const [editableText, setEditableText] = useState("");
+  const [editing, setEditing] = useState(false);
+
+  const selectedPatient =
+    patientRecords.find((p) => p.id === selectedPatientId) ?? patientRecords[0] ?? null;
+  const briefKey = selectedPatient ? `ayu-${selectedPatient.id}` : "";
+  const savedBrief = briefKey ? aiBriefs[briefKey] : undefined;
+
+  const latestConsultation = selectedPatient
+    ? ayurvedaConsultations.find(
+        (c) =>
+          c.patientId === selectedPatient.id ||
+          c.patientName.toLowerCase() === selectedPatient.name.toLowerCase(),
+      )
+    : undefined;
+  const activeReferral = selectedPatient
+    ? ayurvedaReferrals.find(
+        (r) =>
+          r.patientId === selectedPatient.id ||
+          r.patientName.toLowerCase() === selectedPatient.name.toLowerCase(),
+      )
+    : undefined;
+  const patientRx = selectedPatient
+    ? digitalPrescriptions.filter(
+        (rx) =>
+          rx.patientId === selectedPatient.id ||
+          rx.patientName.toLowerCase() === selectedPatient.name.toLowerCase(),
+      )
+    : [];
+  const modernRx = patientRx.filter((rx) => rx.system === "Allopathy");
+  const ayuRx = patientRx.filter((rx) => rx.system === "Ayurveda");
+  const hasHerbDrugRisk =
+    modernRx.length > 0 &&
+    (ayuRx.length > 0 || state.medicines.some((m) => m.active && m.system === "Ayurveda"));
+
+  const practitionerName = activeDoctorProfile?.name ?? "Ayurvedic Practitioner";
+  const practitionerId = activeDoctorProfile?.id ?? "ayurveda";
+
+  const handleGenerate = () => {
+    if (!selectedPatient) return;
+    const isPrimary = selectedPatient.name.toLowerCase() === state.patient.name.toLowerCase();
+    const base = generateStructuredDoctorBrief({
+      patient: selectedPatient,
+      doctorId: practitionerId,
+      doctorName: practitionerName,
+      intake: isPrimary ? state.intake : undefined,
+      medicines: isPrimary ? state.medicines : [],
+      prescriptions: digitalPrescriptions,
+    });
+
+    const holismNotes: string[] = [];
+    if (latestConsultation) {
+      holismNotes.push(
+        `Prakriti: ${latestConsultation.prakriti} · Vikriti: ${latestConsultation.doshaImbalance} · Agni: ${latestConsultation.agniStatus}.`,
+      );
+      if (latestConsultation.recommendations) {
+        holismNotes.push(`Latest Pathya: ${latestConsultation.recommendations}.`);
+      }
+    } else {
+      holismNotes.push("No Ayurvedic consultation recorded yet — capture Prakriti/Vikriti/Agni.");
+    }
+    if (activeReferral) {
+      holismNotes.push(
+        `Doctor referral (${activeReferral.status.replace("_", " ")}) by ${activeReferral.referringDoctorName}: modern Rx remains active.`,
+      );
+    }
+
+    const ayuBrief: AiDoctorBrief = {
+      ...base,
+      patientId: briefKey,
+      patientName: selectedPatient.name,
+      generatedForDoctorId: practitionerId,
+      generatedForDoctorName: practitionerName,
+      potentialRisks: [
+        ...base.potentialRisks,
+        ...(hasHerbDrugRisk
+          ? [
+              {
+                severity: "moderate" as const,
+                title: "Herb–drug interaction check required",
+                detail:
+                  "Patient has active Allopathy prescription(s) alongside Ayurvedic care. Verify spacing and potential interactions before finalizing herbal formulations.",
+              },
+            ]
+          : []),
+      ],
+      clinicalObservations: [...holismNotes, ...base.clinicalObservations],
+      editableSummary: [
+        `Holistic Ayurvedic Brief prepared for ${practitionerName} regarding ${selectedPatient.name}.`,
+        ...holismNotes,
+        modernRx.length > 0
+          ? `Active modern prescriptions (${modernRx.length}): reconcile before prescribing.`
+          : "No modern digital prescriptions on file.",
+      ].join(" "),
+      disclaimer:
+        "Holistic summary generated from structured patient records to support practitioner review only. Traditional assessments complement modern care and never automatically replace prescribed Allopathy medicines.",
+    };
+    setAiBrief(ayuBrief);
+    setEditableText(ayuBrief.editableSummary);
+    setEditing(false);
+    toast.success(`Ayurvedic brief ready for ${selectedPatient.name}.`);
+  };
+
+  const handleDecision = (decision: "accepted" | "edited" | "rejected") => {
+    if (!savedBrief) return;
+    setAiBrief({
+      ...savedBrief,
+      generatedForDoctorId: practitionerId,
+      generatedForDoctorName: practitionerName,
+      doctorDecision: decision,
+      editableSummary:
+        decision === "edited" && editableText.trim()
+          ? editableText.trim()
+          : savedBrief.editableSummary,
+    });
+    setEditing(false);
+    toast.success(
+      decision === "accepted"
+        ? "Ayurvedic brief approved."
+        : decision === "edited"
+          ? "Edited Ayurvedic brief saved."
+          : "Ayurvedic brief rejected.",
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeading
+        title="Ayurvedic Holistic Brief"
+        subtitle="Structured patient summary pairing Prakriti/Vikriti/Agni context with allergies, vitals, and modern medication reconciliation."
+      />
+
+      <Card className="border-ayurveda/30">
+        <CardContent className="pt-6 space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 items-end">
+            <div className="space-y-1.5">
+              <Label>Select patient</Label>
+              <Select
+                value={selectedPatientId}
+                onValueChange={(val) => {
+                  setSelectedPatientId(val);
+                  setEditing(false);
+                  setEditableText("");
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {patientRecords.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} ({p.age} yrs)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs">
+              <p className="text-muted-foreground">Reviewing practitioner</p>
+              <p className="font-semibold text-foreground">{practitionerName}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                className="bg-ayurveda text-white hover:bg-ayurveda/90"
+                onClick={handleGenerate}
+                disabled={!selectedPatient}
+              >
+                <RefreshCw className="h-4 w-4" />
+                {savedBrief ? "Regenerate Ayurvedic Brief" : "Generate Ayurvedic Brief"}
+              </Button>
+            </div>
+          </div>
+
+          {selectedPatient && (
+            <div className="grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-xl border border-ayurveda/20 bg-ayurveda-soft/40 p-3">
+                <p className="font-semibold text-ayurveda">Prakriti · Vikriti · Agni</p>
+                {latestConsultation ? (
+                  <p className="mt-1 text-foreground">
+                    {latestConsultation.prakriti} · {latestConsultation.doshaImbalance} ·{" "}
+                    {latestConsultation.agniStatus}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-muted-foreground">
+                    Not yet recorded for {selectedPatient.name}.
+                  </p>
+                )}
+              </div>
+              <div className="rounded-xl border border-warning/30 bg-warning/10 p-3">
+                <p className="font-semibold text-warning">Recorded allergies</p>
+                <p className="mt-1 text-foreground">
+                  {selectedPatient.allergies || "Not documented — verify verbally"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-border bg-muted/40 p-3">
+                <p className="font-semibold">Modern Rx reconciliation</p>
+                <p className="mt-1 text-muted-foreground">
+                  {modernRx.length} modern Rx · {ayuRx.length} Ayurvedic Rx on file
+                </p>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {!savedBrief ? (
+        <Card>
+          <CardContent className="py-10 text-center space-y-3">
+            <Sparkles className="mx-auto h-9 w-9 text-ayurveda/70" />
+            <p className="font-medium">
+              No Ayurvedic brief generated yet for {selectedPatient?.name ?? "this patient"}
+            </p>
+            <p className="text-sm text-muted-foreground max-w-lg mx-auto">
+              Generate a structured summary combining Prakriti/Vikriti/Agni notes, Pathya guidance,
+              recorded allergies, vitals, and active modern medications.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="border-ayurveda/30">
+          <CardHeader>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <CardTitle className="text-base">Patient Brief: {savedBrief.patientName}</CardTitle>
+                <CardDescription>
+                  Reviewing practitioner: {practitionerName}
+                  {savedBrief.generatedAt
+                    ? ` · Generated ${new Date(savedBrief.generatedAt).toLocaleString("en-IN")}`
+                    : ""}
+                </CardDescription>
+              </div>
+              <span className="rounded-full bg-ayurveda-soft px-2.5 py-0.5 text-xs font-medium text-ayurveda capitalize">
+                {(savedBrief.doctorDecision ?? "pending_review").replace("_", " ")}
+              </span>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            {savedBrief.potentialRisks.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Safety & interaction flags
+                </p>
+                {savedBrief.potentialRisks.map((risk) => (
+                  <div
+                    key={risk.title}
+                    className={`rounded-xl border p-3 text-xs ${
+                      risk.severity === "high"
+                        ? "border-danger/30 bg-danger/10"
+                        : risk.severity === "moderate"
+                          ? "border-warning/30 bg-warning/10"
+                          : "border-border bg-muted/40"
+                    }`}
+                  >
+                    <p className="font-semibold">{risk.title}</p>
+                    <p className="mt-0.5 text-muted-foreground">{risk.detail}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="grid gap-4 md:grid-cols-2 text-xs">
+              <div className="rounded-xl border border-border p-3 space-y-1.5">
+                <p className="font-semibold uppercase tracking-wide text-muted-foreground">
+                  Holistic observations & Pathya
+                </p>
+                <ul className="list-disc pl-4 space-y-1">
+                  {savedBrief.clinicalObservations.map((obs) => (
+                    <li key={obs}>{obs}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-xl border border-border p-3 space-y-1.5">
+                <p className="font-semibold uppercase tracking-wide text-muted-foreground">
+                  Active medications & history
+                </p>
+                {savedBrief.existingMedications.length > 0 ? (
+                  <ul className="list-disc pl-4 space-y-1">
+                    {savedBrief.existingMedications.map((m) => (
+                      <li key={m}>{m}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">No active medications recorded.</p>
+                )}
+                {savedBrief.medicalHistory.length > 0 && (
+                  <p className="pt-1 text-muted-foreground">
+                    History: {savedBrief.medicalHistory.join("; ")}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {savedBrief.vitalSigns.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {savedBrief.vitalSigns.map((v) => (
+                  <div
+                    key={`${v.label}-${v.recordedAt}`}
+                    className="rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs"
+                  >
+                    <span className="text-muted-foreground">{v.label}: </span>
+                    <span className="font-semibold">{v.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {savedBrief.missingDataNotes.length > 0 && (
+              <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs">
+                <p className="font-semibold">Missing information to verify</p>
+                <ul className="mt-1 list-disc pl-4 text-muted-foreground space-y-0.5">
+                  {savedBrief.missingDataNotes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="ayu-brief-summary">Editable clinical summary</Label>
+              {editing ? (
+                <Textarea
+                  id="ayu-brief-summary"
+                  rows={4}
+                  value={editableText}
+                  onChange={(e) => setEditableText(e.target.value)}
+                />
+              ) : (
+                <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm leading-relaxed">
+                  {savedBrief.editableSummary}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="bg-ayurveda text-white hover:bg-ayurveda/90"
+                onClick={() => handleDecision("accepted")}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Approve brief
+              </Button>
+              {editing ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleDecision("edited")}
+                >
+                  Save edited brief
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setEditableText(savedBrief.editableSummary);
+                    setEditing(true);
+                  }}
+                >
+                  Edit summary
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleDecision("rejected")}
+              >
+                Reject
+              </Button>
+              <Button asChild type="button" size="sm" variant="outline">
+                <Link to="/workspace/$view" params={{ view: "consultations" }}>
+                  Open consultation
+                </Link>
+              </Button>
+              <Button asChild type="button" size="sm" variant="outline">
+                <Link to="/workspace/$view" params={{ view: "ayurveda-prescribe" }}>
+                  Write Ayurvedic Rx
+                </Link>
+              </Button>
+            </div>
+
+            <p className="text-xs text-muted-foreground">{savedBrief.disclaimer}</p>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

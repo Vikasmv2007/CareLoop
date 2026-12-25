@@ -49,6 +49,7 @@ import { WebResearchView } from "./web-research-view";
 import { SupportView } from "./support-view";
 import { DoctorTreatmentRequestsPanel } from "./treatment-requests-panel";
 import {
+  AyurvedaBriefView,
   AyurvedaPatientsView,
   AyurvedaConsultationsView,
   AyurvedaPrescribeView,
@@ -115,7 +116,7 @@ export function WorkspaceView({ view }: { view: string }) {
       case "patients":
         return state.role === "ayurveda" ? <AyurvedaPatientsView /> : <PatientsView />;
       case "brief":
-        return <BriefView />;
+        return state.role === "ayurveda" ? <AyurvedaBriefView /> : <BriefView />;
       case "prescribe":
         return <PrescribeView />;
       case "refills":

@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   Activity,
   Volume2,
-  Globe2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCare, deriveDisplayNameFromIdentifier } from "@/lib/careloop/store";
@@ -327,19 +326,19 @@ function PatientDashboard() {
 
           <Link
             to="/workspace/$view"
-            params={{ view: "research" }}
+            params={{ view: "support" }}
             className="group rounded-xl border border-border bg-card p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] flex flex-col justify-between gap-3"
           >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-primary">
-                <Globe2 size={16} aria-hidden="true" />
+                <HeartHandshake size={16} aria-hidden="true" />
                 <span className="text-[11px] font-medium text-muted-foreground">
-                  {t("researchAllowlistBadge")}
+                  {t("support")}
                 </span>
               </div>
-              <h3 className="text-sm font-semibold text-foreground">{t("research")}</h3>
+              <h3 className="text-sm font-semibold text-foreground">{t("getSupport")}</h3>
               <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
-                {t("researchSub")}
+                Search help topics or send a support ticket to our care desk anytime.
               </p>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:translate-x-0.5 transition-transform">

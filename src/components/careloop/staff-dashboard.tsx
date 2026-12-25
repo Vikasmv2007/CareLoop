@@ -51,7 +51,6 @@ export function StaffDashboard() {
     language,
     activeDoctorProfile,
     allDoctors,
-    isRoleLocked,
     treatmentRequests,
     supportTickets,
     aiBriefs,
@@ -153,16 +152,17 @@ export function StaffDashboard() {
   const completedBriefsCount = Object.values(aiBriefs).filter(
     (b) => b.status === "completed",
   ).length;
-  const isCustomDoctor =
-    isDoctor && activeDoctorProfile && (isRoleLocked || activeDoctorProfile.id !== "meera");
-  const doctorGreetingTitle = isCustomDoctor
-    ? `Welcome, ${activeDoctorProfile.name}`
-    : t("doctorWelcome");
-  const doctorBadgeText = activeDoctorProfile
-    ? isCustomDoctor
-      ? `${activeDoctorProfile.name} · ${activeDoctorProfile.system}`
-      : t("allopathyProfile")
-    : t("allopathyProfile");
+  const doctorGreetingTitle =
+    isDoctor && activeDoctorProfile?.name && activeDoctorProfile.id !== "meera"
+      ? `Welcome, ${activeDoctorProfile.name}`
+      : isDoctor && !activeDoctorProfile?.name
+        ? "Doctor Workspace"
+        : t("doctorWelcome");
+  const doctorBadgeText = activeDoctorProfile?.name
+    ? `${activeDoctorProfile.name} · ${activeDoctorProfile.system}`
+    : isDoctor
+      ? "Allopathy"
+      : t("allopathyProfile");
 
   if (isDoctor && pendingTreatmentRequests > 0) {
     attentionItems.push({
@@ -381,7 +381,18 @@ export function StaffDashboard() {
           <span className="icon-tile mb-4">
             {isAdmin ? <ShieldCheck /> : isDoctor ? <Stethoscope /> : <Pill />}
           </span>
-          <h3>{isAdmin ? t("approvalTitle") : isDoctor ? state.patient.name : t("humanReview")}</h3>
+          <h3>
+            {isAdmin
+              ? t("approvalTitle")
+              : isDoctor
+                ? `Patient: ${state.patient.name}`
+                : t("humanReview")}
+          </h3>
+          {isDoctor && (
+            <p className="text-xs font-medium text-muted-foreground mt-1">
+              Reviewing doctor: {activeDoctorProfile?.name ?? "Doctor"}
+            </p>
+          )}
           <p className="muted-copy mt-3">
             {t(isAdmin ? "approvalBody" : isDoctor ? "briefSub" : "dispensingSub")}
           </p>
