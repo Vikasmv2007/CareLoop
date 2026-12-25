@@ -45,7 +45,6 @@ import {
 } from "./walkin-views";
 import { EvaluationView } from "./evaluation-view";
 import { ImplementationStatusView } from "./implementation-status-view";
-import { WebResearchView } from "./web-research-view";
 import { SupportView } from "./support-view";
 import { DoctorTreatmentRequestsPanel } from "./treatment-requests-panel";
 import {
@@ -167,8 +166,6 @@ export function WorkspaceView({ view }: { view: string }) {
         return <ConsultView />;
       case "hospitals":
         return <HospitalsView />;
-      case "research":
-        return <WebResearchView />;
       case "support":
         return <SupportView />;
       case "implementation-status":

@@ -1928,11 +1928,6 @@ export function AssistantView({ symptom = false }: { symptom?: boolean }) {
       <PageHeading
         title={t(symptom ? "symptoms" : "assistant")}
         subtitle={t(symptom ? "symptomSub" : "assistantSub")}
-        action={
-          !symptom && canAccess(state.role, "research") ? (
-            <Go view="research">{t("research")}</Go>
-          ) : undefined
-        }
       />
       <Section title={t("hospital")} action={<Status>{t("automatedLabel")}</Status>}>
         <Note>

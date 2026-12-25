@@ -577,13 +577,13 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByText("Wrong answers")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("view-implementation-status"));
-    expect(screen.getByText(/Feature Matrix \(21 shown\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Feature Matrix \(20 shown\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Planned$/i }));
     expect(screen.getByText(/Feature Matrix \(3 shown\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Simulated$/i }));
     expect(screen.getByText(/Feature Matrix \(4 shown\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Real$/i }));
-    expect(screen.getByText(/Feature Matrix \(14 shown\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Feature Matrix \(13 shown\)/i)).toBeInTheDocument();
     expect(screen.getByText(/PDF\/Photo Prescription Extractor/i)).toBeInTheDocument();
   });
 

@@ -293,14 +293,6 @@ export function ComingSoon() {
       location: `${t("patient")} → ${t("prescriptions")}`,
     },
     {
-      key: "research",
-      desc: "researchSub",
-      tierTone: "green",
-      tierLabel: "soon",
-      target: state.role && canAccess(state.role, "research") ? "research" : undefined,
-      location: `${t("doctor")} / ${t("ayurveda")} / ${t("admin")} / ${t("pharmacist")} → ${t("research")}`,
-    },
-    {
       key: "voice",
       desc: "voiceSub",
       tierTone: "amber",

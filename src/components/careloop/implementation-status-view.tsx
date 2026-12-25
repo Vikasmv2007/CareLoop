@@ -177,14 +177,6 @@ export const IMPLEMENTATION_FEATURES: ImplementationFeatureItem[] = [
     details:
       "Core interface, workspace views, alerts, and navigation are fully translated into Kannada and Hindi with active language switching and persistence.",
   },
-  {
-    id: "FEAT-21",
-    area: "Trusted Web Research",
-    feature: "Allowlisted Public Health Research Agent (WHO, CDC, NHS, MedlinePlus)",
-    tier: "Real",
-    details:
-      "Enforces strict HTTPS domain allowlists, SSRF protection, robots.txt checks, prompt-injection stripping, staleness flags, and inline citations via /careloop-research.",
-  },
 ];
 
 export function ImplementationStatusView({ embedded = false }: { embedded?: boolean }) {
