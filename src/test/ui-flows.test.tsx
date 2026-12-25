@@ -372,7 +372,7 @@ describe("CareLoop UI end-to-end audit flows", () => {
       );
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
       expect(
-        screen.getByText(/Emergency\? Call 112 · Sanjeevani Hospital 24h Emergency\./i),
+        screen.getByText(/Emergency\? Call 112 · 24h Hospital Emergency\./i),
       ).toBeInTheDocument();
       expect(screen.getAllByRole("button", { name: /Enter Patient Portal/i })).toHaveLength(1);
       expect(screen.getByRole("button", { name: /Try the Demo/i })).toBeInTheDocument();
@@ -1155,11 +1155,17 @@ describe("CareLoop UI end-to-end audit flows", () => {
     fireEvent.click(submitBtn);
     expect(screen.getByRole("alert")).toHaveTextContent(/accept the account terms/i);
 
-    // Valid sign up creates demo session and updates patient name
+    // Valid sign up creates a locked patient session and updates patient name
     fireEvent.click(consentBox);
     fireEvent.click(submitBtn);
     await waitFor(() => {
       expect(screen.getByRole("heading", { level: 1, name: "Kiran Rao" })).toBeInTheDocument();
     });
+
+    // Role switching must be blocked for signed-up accounts
+    fireEvent.click(screen.getByText("switch-doctor"));
+    expect(screen.getByRole("heading", { level: 1, name: "Kiran Rao" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("careloop_demo_role")).toBe("patient");
+    expect(window.localStorage.getItem("careloop_auth_type")).toBe("signup");
   });
 });

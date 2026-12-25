@@ -159,7 +159,7 @@ export const HOSPITAL_KNOWLEDGE_DOCS: KnowledgeDocument[] = [
     id: "DOC-TIMINGS",
     title: "Hospital Outpatient & Emergency Hours",
     source: "Hospital reception directory",
-    reviewedBy: "Sanjeevani Ops Desk",
+    reviewedBy: "Hospital Ops Desk",
     reviewedDate: "2026-11-15",
     replyKey: "hoursReply",
     keywords: [
@@ -261,7 +261,7 @@ export const HOSPITAL_KNOWLEDGE_DOCS: KnowledgeDocument[] = [
     id: "DOC-TELECONSULT",
     title: "Teleconsult Fee & Refund Policy",
     source: "Walk-in & teleconsult policy · Doc H-04",
-    reviewedBy: "Sanjeevani Finance & Reception",
+    reviewedBy: "Hospital Finance & Reception",
     reviewedDate: "2026-11-12",
     replyKey: "refund",
     keywords: [
@@ -344,7 +344,7 @@ export const SYMPTOM_ROUTING_DOC: RagCitation = {
   excerpt:
     "Walk-in symptom chat suggests an outpatient department (such as General Medicine) for scheduling only and never provides a medical diagnosis.",
   relevancePercent: 100,
-  reviewedBy: "Sanjeevani Triage Desk",
+  reviewedBy: "Hospital Triage Desk",
   reviewedDate: "2026-11-15",
 };
 

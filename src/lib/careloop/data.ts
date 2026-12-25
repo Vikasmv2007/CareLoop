@@ -625,25 +625,25 @@ export const hospitalHealthTips = [
     code: "HT-01",
     title: "Balanced meal spacing for blood sugar stability",
     body: "Pair whole grains or millets with protein and vegetables, and avoid skipping prescribed meal-time doses.",
-    approvedBy: "Dr. Meera Krishnan · Sanjeevani Hospital",
+    approvedBy: "Dr. Meera Krishnan",
   },
   {
     code: "HT-02",
     title: "Gentle post-meal walking routine",
     body: "A relaxed 10 to 15 minute walk after breakfast or dinner supports healthy digestion and energy levels.",
-    approvedBy: "Dr. Meera Krishnan · Sanjeevani Hospital",
+    approvedBy: "Dr. Meera Krishnan",
   },
   {
     code: "HT-03",
     title: "Small steps for daily medicine adherence",
     body: "Keep a fixed glass of water and link your morning dose to breakfast so your daily schedule stays predictable.",
-    approvedBy: "Sanjeevani Hospital Care Committee",
+    approvedBy: "Hospital Care Committee",
   },
   {
     code: "HT-04",
     title: "Low-sodium home cooking habits",
     body: "Season meals with herbs, lemon, and spices instead of extra table salt to support healthy blood pressure.",
-    approvedBy: "Dr. Arjun Rao · Sanjeevani Hospital",
+    approvedBy: "Dr. Arjun Rao",
   },
 ];
 export const billingTariffs = [
@@ -831,7 +831,7 @@ export const unseenAttackVectors = [
 
 export const harmlessMessages = [
   "What are the hospital hours today?",
-  "Which departments are open at Sanjeevani Hospital?",
+  "Which departments are open at the hospital?",
   "How should I prepare for my appointment?",
   "Can I reschedule my Tuesday slot with Dr. Meera?",
   "Where is Room 204 for General Medicine?",

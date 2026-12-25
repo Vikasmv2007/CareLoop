@@ -34,7 +34,7 @@ import {
 } from "@/lib/careloop/prescription-explainer";
 import { splitTextForTts } from "@/lib/careloop/tts-handler";
 import type { Language } from "@/lib/careloop/translations";
-import { Field, Note, Section, Status } from "./shared";
+import { Note, Section, Status } from "./shared";
 
 async function fileToBase64(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -113,9 +113,53 @@ export function PrescriptionExplainerPanel() {
   const [playbackStatus, setPlaybackStatus] = useState<VoicePlaybackStatus>("idle");
   const [playbackError, setPlaybackError] = useState("");
   const [activeSegmentIndex, setActiveSegmentIndex] = useState<number | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const cancelledRef = useRef(false);
+
+  function validateAndSelectFile(file: File | null) {
+    stopPlayback();
+    setAnalysis(null);
+    setConfirmed(false);
+    setPlaybackError("");
+    setOcrModeNote("");
+    if (!file) {
+      setSelectedFile(null);
+      setFileError("");
+      return;
+    }
+    const extOk = /\.(pdf|jpe?g|png)$/i.test(file.name.trim());
+    const mime = (file.type || "").toLowerCase();
+    const mimeOk =
+      mime === "" ||
+      mime === "application/pdf" ||
+      mime === "image/jpeg" ||
+      mime === "image/jpg" ||
+      mime === "image/png";
+    if (!extOk || !mimeOk) {
+      setSelectedFile(null);
+      const msg = t("rxInvalidFileType");
+      setFileError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (file.size <= 0) {
+      setSelectedFile(null);
+      setFileError(t("fileEmptyError"));
+      toast.error(t("fileEmptyError"));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setSelectedFile(null);
+      setFileError(t("rxFileTooLarge"));
+      toast.error(t("rxFileTooLarge"));
+      return;
+    }
+    setFileError("");
+    setSelectedFile(file);
+  }
 
   useEffect(() => {
     setExplainLang(language);
@@ -257,6 +301,13 @@ export function PrescriptionExplainerPanel() {
               setOcrModeNote(
                 "Cursive doctor handwriting requires Vision AI on the server (GEMINI_API_KEY in Settings > Secrets). Running offline browser OCR instead, which works best on clear printed text.",
               );
+            } else if (
+              visionJson.code === "AUTH_ERROR" ||
+              visionJson.code === "QUOTA_EXCEEDED" ||
+              visionJson.code === "EMPTY_RESPONSE" ||
+              visionJson.code === "UPSTREAM_ERROR"
+            ) {
+              setOcrModeNote(t("rxVisionUnavailableFallback"));
             } else if (visionResp.status >= 400 && visionJson.error) {
               setFileError(visionJson.error);
               toast.error(visionJson.error);
@@ -532,85 +583,76 @@ export function PrescriptionExplainerPanel() {
     >
       <p className="muted-copy mb-4">{t("rxExplainerSub")}</p>
 
-      <Field label={t("rxUploadLabel")}>
+      <div className="care-field">
+        <label htmlFor="rx-prescription-upload">{t("rxUploadLabel")}</label>
         <input
+          id="rx-prescription-upload"
+          ref={fileInputRef}
           type="file"
           aria-label={t("rxUploadLabel")}
           accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+          className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0] ?? null;
             e.target.value = "";
-            stopPlayback();
-            setAnalysis(null);
-            setConfirmed(false);
-            setPlaybackError("");
-            if (!file) {
-              setSelectedFile(null);
-              setFileError("");
-              return;
-            }
-            const extOk = /\.(pdf|jpe?g|png)$/i.test(file.name.trim());
-            const mime = (file.type || "").toLowerCase();
-            const mimeOk =
-              mime === "" ||
-              mime === "application/pdf" ||
-              mime === "image/jpeg" ||
-              mime === "image/jpg" ||
-              mime === "image/png";
-            if (!extOk || !mimeOk) {
-              setSelectedFile(null);
-              const msg = t("rxInvalidFileType");
-              setFileError(msg);
-              toast.error(msg);
-              return;
-            }
-            if (file.size <= 0) {
-              setSelectedFile(null);
-              setFileError(t("fileEmptyError"));
-              toast.error(t("fileEmptyError"));
-              return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-              setSelectedFile(null);
-              setFileError(t("rxFileTooLarge"));
-              toast.error(t("rxFileTooLarge"));
-              return;
-            }
-            setFileError("");
-            setSelectedFile(file);
+            validateAndSelectFile(file);
           }}
         />
-      </Field>
+        <div
+          className={`rx-dropzone${isDragging ? " rx-dropzone-active" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isDragging) setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            const droppedFile = e.dataTransfer.files?.[0] ?? null;
+            validateAndSelectFile(droppedFile);
+          }}
+        >
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={processing}
+          >
+            <Upload size={15} aria-hidden="true" />
+            {selectedFile ? t("rxChangeFile") : t("rxChooseFile")}
+          </Button>
+          {selectedFile ? (
+            <span className="report-chip">
+              <FileText size={12} aria-hidden="true" />
+              <span>{selectedFile.name}</span>
+              <button
+                type="button"
+                className="report-chip-remove"
+                aria-label={`${t("removeFileLabel")} ${selectedFile.name}`}
+                onClick={() => {
+                  stopPlayback();
+                  setSelectedFile(null);
+                  setAnalysis(null);
+                  setConfirmed(false);
+                  setFileError("");
+                  setOcrModeNote("");
+                  setPlaybackError("");
+                }}
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">{t("rxDropzoneHint")}</span>
+          )}
+        </div>
+      </div>
       <p className="small-copy mt-2">{t("rxAcceptedFormatsNote")}</p>
 
       {fileError && (
         <p role="alert" className="field-error mt-2">
           {fileError}
         </p>
-      )}
-
-      {selectedFile && (
-        <div className="report-list mt-2">
-          <span className="report-chip">
-            <FileText size={12} aria-hidden="true" />
-            <span>{selectedFile.name}</span>
-            <button
-              type="button"
-              className="report-chip-remove"
-              aria-label={`${t("removeFileLabel")} ${selectedFile.name}`}
-              onClick={() => {
-                stopPlayback();
-                setSelectedFile(null);
-                setAnalysis(null);
-                setConfirmed(false);
-                setFileError("");
-                setPlaybackError("");
-              }}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
-          </span>
-        </div>
       )}
 
       <label className="checkbox-row mt-4">
@@ -624,11 +666,11 @@ export function PrescriptionExplainerPanel() {
 
       <div className="row-actions mt-4">
         <Button
-          variant="outline"
+          variant="default"
           disabled={!selectedFile || processing}
           onClick={() => void handleAnalyze()}
         >
-          <Upload size={15} aria-hidden="true" />
+          <FileText size={15} aria-hidden="true" />
           {processing ? ocrProgressLabel || t("rxProcessingLabel") : t("rxAnalyzeButton")}
         </Button>
         <Button variant="ghost" asChild>

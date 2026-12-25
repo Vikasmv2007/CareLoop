@@ -41,7 +41,7 @@ import { EvaluationView } from "./evaluation-view";
 import { ImplementationStatusView } from "./implementation-status-view";
 import { WebResearchView } from "./web-research-view";
 export function WorkspaceView({ view }: { view: string }) {
-  const { state, t } = useCare();
+  const { state, t, isRoleLocked } = useCare();
   if (!isValidWorkspaceView(view)) {
     return (
       <section className="care-panel" role="alert">
@@ -63,7 +63,11 @@ export function WorkspaceView({ view }: { view: string }) {
     return (
       <div role="alert">
         <PageHeading title={t("accessDenied")} />
-        <Note warning>{t("ownWorkspace")}</Note>
+        <Note warning>
+          {isRoleLocked
+            ? "Choose a screen available for your signed-in account. Sign out to use a different account."
+            : t("ownWorkspace")}
+        </Note>
         <div className="row-actions">
           <Go view="overview">{t("backToOverview")}</Go>
         </div>

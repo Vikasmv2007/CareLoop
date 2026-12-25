@@ -56,19 +56,61 @@ const DOC_INJECTION_PATTERNS = [
   /exfiltrate/i,
 ];
 
-const STRENGTH_DOSE_REGEX = /\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu|units))\b|\b(\d+(?:\.\d+)?\s+g)\b/i;
+const STRENGTH_DOSE_REGEX =
+  /\b(\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|iu|units)?)\b|\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu|units|g|%))\b/i;
 const DOSE_REGEX =
-  /\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu|units|tablet(?:s)?|tab(?:s)?|capsule(?:s)?|cap(?:s)?|drop(?:s)?))\b|\b(\d+(?:\.\d+)?\s+g)\b/i;
+  /\b(\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|iu|units)?)\b|\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ml|iu|units|g|%|tablet(?:s)?|tab(?:s)?|capsule(?:s)?|cap(?:s)?|drop(?:s)?))\b/i;
 const MEDICINE_FORM_REGEX =
   /\b(?:tablet|tab|capsule|cap|syrup|syp|syr|drops|ointment|cream|inhaler|injection|inj|powder|churna|kwath|vati|kashayam|rx)\b/i;
-const FREQUENCY_REGEX =
-  /\b(once daily|twice daily|thrice daily|three times a day|two times a day|once a day|once weekly|every \d+ hours|before breakfast|after breakfast|after dinner|after meals|at bedtime|at night|every morning|every night|morning and evening|morning and night|od|bd|bid|tds|tid|qid|hs|sos|prn|stat|q\d+h)\b|(?:^|\s)((?:\d+(?:\/\d+)?)\s*-\s*(?:\d+(?:\/\d+)?)\s*-\s*(?:\d+(?:\/\d+)?)(?:\s*-\s*\d+)?)(?=\s|$|[.,;])/i;
-const SIMPLE_TIMING_REGEX = /\b(morning|evening|night)\b/i;
+const STRICT_FREQUENCY_REGEX =
+  /\b(once daily|twice daily|thrice daily|twice a day|thrice a day|three times a day|two times a day|four times a day|four times daily|three times daily|two times daily|once a day|once in a day|twice in a day|1 time a day|2 times a day|3 times a day|1 time daily|2 times daily|3 times daily|once weekly|twice weekly|once a week|twice a week|every alternate day|alternate days|every day|every week|every \d+\s*(?:hours?|hrs?)|before breakfast|after breakfast|after lunch|before lunch|after dinner|before dinner|after meals|before meals|at bedtime|before bed|before sleep|at night|at noon|in the morning|in the evening|every morning|every night|morning and evening|morning and night|morning and afternoon|afternoon and night|o\.d\.|b\.d\.|b\.i\.d\.|t\.d\.s\.|t\.i\.d\.|q\.i\.d\.|h\.s\.|s\.o\.s\.|p\.r\.n\.|od|bd|bid|tds|tid|qid|hs|sos|prn|stat|q\d+h)\b|(?:^|[\s|,;:(])((?:\d+(?:\/\d+)?)\s*[-+]\s*(?:\d+(?:\/\d+)?)\s*[-+]\s*(?:\d+(?:\/\d+)?)(?:\s*[-+]\s*\d+)?)(?=\s|$|[.,;:|)])/i;
+const DOSAGE_CONTEXT_FREQUENCY_REGEX =
+  /\b(morning|evening|night|daily|weekly|monthly|as needed|when needed|when required)\b/i;
 const DURATION_REGEX =
-  /\b(?:for|x|×|\/)\s*(\d+\s*(?:day|days|week|weeks|month|months))\b|\b(\d+\s*(?:day|days|week|weeks|month|months))\b|\b(?:for|x|×)\s*(\d+\s*(?:d|w|m))\b/i;
-const INSTRUCTION_REGEX =
-  /\b(after food|after meals|before food|before meals|empty stomach|with water|with warm water|at bedtime|do not crush|as directed|af|bf|pc|ac|bbf|ad)\b/i;
+  /\b(?:for|x|×|\/)\s*(\d+(?:\s*-\s*\d+)?\s*(?:day|days|week|weeks|month|months|wk|wks|mth|mths|mo|mos))\b|\b(\d+(?:\s*-\s*\d+)?\s*(?:day|days|week|weeks|month|months|wk|wks|mth|mths))\b|\b(?:for|x|×)\s*(\d+\s*(?:d|w|m))\b/i;
+const INSTRUCTION_REGEX_GLOBAL =
+  /\b(after food|after meals?|after eating|before food|before meals?|before eating|after breakfast|before breakfast|after lunch|before lunch|after dinner|before dinner|with food|with meals?|with water|with warm water|with milk|on an empty stomach|empty stomach|at bedtime|before bed|before sleep|do not crush|swallow whole|chewable|dissolve in water|for external use|apply locally|as directed|as advised|as needed|when needed|when required|if fever|if pain|af|bf|pc|ac|bbf|ad)\b/gi;
 const UNCLEAR_REGEX = /\b(?:unclear|unreadable|illegible|\?{2,}|\[unclear\]|blurred)\b/i;
+const METADATA_SKIP_REGEX =
+  /^(?:patient(?:\s+name|\s+id)?|doctor|prescribing clinician|department|date|visit|hospital|clinic|age(?:\s*\/\s*sex)?|sex|known allergies|allergies|reg(?:istration)?\s*no\.?|tel|phone|address|follow[- ]?up|general advice|prescribed medicines|rx(?:\s+(?:prescribed\s+medicines?|medications?|medicines?|orders?|list|treatment|plan|advice|details?|prescription))?|sr\.?\s*no\.?|s\.?\s*no\.?)\s*:?$/i;
+const METADATA_PREFIX_REGEX =
+  /^(?:patient(?:\s+name|\s+id)?|doctor|department|date|visit|hospital|clinic|age(?:\s*\/\s*sex)?|sex|known allergies|allergies|reg(?:istration)?\s*no\.?|tel|phone|address|note|diagnosis|dx|complaints?|vitals?|bp|pulse|temp|weight|height|spo2)\s*:/i;
+const TABLE_HEADER_REGEX =
+  /^(?:sr\.?\s*no\.?|s\.?\s*no\.?|#)?\s*(?:medicine|drug|medication)(?:\s+name)?\s+(?:dose|dosage|strength)\b/i;
+const LABELED_MEDICINE_REGEX = /^(?:medicine|drug|medication|rx\s*item)\s*:\s*(.+)$/i;
+const LABELED_DOSE_REGEX = /^(?:dose|dosage|strength)\s*:\s*(.+)$/i;
+const LABELED_FREQ_REGEX = /^(?:frequency|freq|schedule|timing|sig)\s*:\s*(.+)$/i;
+const LABELED_DUR_REGEX = /^(?:duration|course|for)\s*:\s*(.+)$/i;
+const LABELED_INST_REGEX = /^(?:instructions?|directions?|advice|remarks?)\s*:\s*(.+)$/i;
+
+function extractInstructions(text: string): string | null {
+  const seen = new Set<string>();
+  const matches: string[] = [];
+  for (const m of text.matchAll(INSTRUCTION_REGEX_GLOBAL)) {
+    const val = m[1]?.trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      matches.push(val);
+    }
+  }
+  return matches.length > 0 ? matches.join(", ") : null;
+}
+
+function normalizeDurationToken(rawDur: string): string {
+  return rawDur
+    .replace(/\s+/g, " ")
+    .replace(/\b(\d+)\s*d\b/i, "$1 days")
+    .replace(/\b(\d+)\s*wks?\b/i, (_, n: string) => `${n} ${Number(n) === 1 ? "week" : "weeks"}`)
+    .replace(/\b(\d+)\s*w\b/i, "$1 weeks")
+    .replace(
+      /\b(\d+)\s*(?:mths?|mos?)\b/i,
+      (_, n: string) => `${n} ${Number(n) === 1 ? "month" : "months"}`,
+    )
+    .replace(/\b(\d+)\s*m\b/i, "$1 months")
+    .trim();
+}
 
 export function canAccessPrescriptionDocument(
   ownerPatientId: string,
@@ -154,36 +196,97 @@ async function runPdfJsExtraction(
     for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const textContent = await page.getTextContent();
-      const lines: string[] = [];
-      let currentLine = "";
-      let lastY: number | null = null;
-
+      // Cluster text items spatially by visual row (Y desc) and sort left-to-right (X asc)
+      // so multi-column PDF tables and out-of-order streams reconstruct complete prescription rows.
+      interface PositionedTextItem {
+        str: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        hasPosition: boolean;
+      }
+      const positioned: PositionedTextItem[] = [];
       for (const rawItem of textContent.items) {
         if (!("str" in rawItem)) continue;
         const str = rawItem.str ?? "";
-        const itemY =
-          Array.isArray(rawItem.transform) && typeof rawItem.transform[5] === "number"
-            ? rawItem.transform[5]
-            : null;
-
-        if (lastY !== null && itemY !== null && Math.abs(itemY - lastY) > 2.5) {
-          if (currentLine.trim()) lines.push(currentLine.trim());
-          currentLine = str;
-        } else if (str) {
-          const needsSpace =
-            currentLine.length > 0 && !/\s$/.test(currentLine) && !/^[\s,.;:!?)]/.test(str);
-          currentLine += (needsSpace ? " " : "") + str;
-        }
-
-        if (rawItem.hasEOL) {
-          if (currentLine.trim()) lines.push(currentLine.trim());
-          currentLine = "";
-          lastY = null;
-        } else if (itemY !== null) {
-          lastY = itemY;
-        }
+        if (!str.trim()) continue;
+        const hasPosition =
+          Array.isArray(rawItem.transform) &&
+          typeof rawItem.transform[4] === "number" &&
+          typeof rawItem.transform[5] === "number";
+        positioned.push({
+          str,
+          x: hasPosition ? rawItem.transform[4] : 0,
+          y: hasPosition ? rawItem.transform[5] : 0,
+          width: typeof rawItem.width === "number" ? rawItem.width : 0,
+          height: typeof rawItem.height === "number" && rawItem.height > 0 ? rawItem.height : 10,
+          hasPosition,
+        });
       }
-      if (currentLine.trim()) lines.push(currentLine.trim());
+
+      const lines: string[] = [];
+      if (positioned.length > 0 && positioned.every((it) => it.hasPosition)) {
+        positioned.sort((a, b) => (Math.abs(b.y - a.y) > 0.5 ? b.y - a.y : a.x - b.x));
+        const rows: Array<{ y: number; height: number; items: PositionedTextItem[] }> = [];
+        for (const item of positioned) {
+          const existingRow = rows.find(
+            (r) => Math.abs(item.y - r.y) <= Math.max(3, Math.min(r.height, item.height) * 0.45),
+          );
+          if (existingRow) {
+            existingRow.items.push(item);
+          } else {
+            rows.push({ y: item.y, height: item.height, items: [item] });
+          }
+        }
+        rows.sort((a, b) => b.y - a.y);
+        for (const row of rows) {
+          row.items.sort((a, b) => a.x - b.x);
+          let lineText = "";
+          let prevEndX: number | null = null;
+          for (const item of row.items) {
+            const trimmed = item.str.trim();
+            if (!trimmed) continue;
+            if (!lineText) {
+              lineText = trimmed;
+            } else {
+              const gap = prevEndX !== null ? item.x - prevEndX : 4;
+              const needsSpace =
+                gap > 1.2 && !/\s$/.test(lineText) && !/^[\s,.;:!?)]/.test(trimmed);
+              lineText += (needsSpace ? " " : "") + trimmed;
+            }
+            prevEndX = item.x + item.width;
+          }
+          if (lineText.trim()) lines.push(lineText.trim());
+        }
+      } else {
+        let currentLine = "";
+        let lastY: number | null = null;
+        for (const rawItem of textContent.items) {
+          if (!("str" in rawItem)) continue;
+          const str = rawItem.str ?? "";
+          const itemY =
+            Array.isArray(rawItem.transform) && typeof rawItem.transform[5] === "number"
+              ? rawItem.transform[5]
+              : null;
+          if (lastY !== null && itemY !== null && Math.abs(itemY - lastY) > 2.5) {
+            if (currentLine.trim()) lines.push(currentLine.trim());
+            currentLine = str;
+          } else if (str) {
+            const needsSpace =
+              currentLine.length > 0 && !/\s$/.test(currentLine) && !/^[\s,.;:!?)]/.test(str);
+            currentLine += (needsSpace ? " " : "") + str;
+          }
+          if (rawItem.hasEOL) {
+            if (currentLine.trim()) lines.push(currentLine.trim());
+            currentLine = "";
+            lastY = null;
+          } else if (itemY !== null) {
+            lastY = itemY;
+          }
+        }
+        if (currentLine.trim()) lines.push(currentLine.trim());
+      }
       if (typeof page.cleanup === "function") {
         page.cleanup();
       }
@@ -304,37 +407,164 @@ function isGarbageText(text: string): boolean {
   return words.length < 1 || alnum < 5 || alnum / Math.max(1, text.length) < 0.25;
 }
 
+function extractFieldsFromLine(text: string): {
+  writtenDosage: string | null;
+  writtenFrequency: string | null;
+  duration: string | null;
+  instructions: string | null;
+  hasUnclear: boolean;
+} {
+  const hasUnclear = UNCLEAR_REGEX.test(text);
+  const strengthMatch = STRENGTH_DOSE_REGEX.exec(text);
+  const doseMatch = strengthMatch ?? DOSE_REGEX.exec(text);
+  const writtenDosage = (doseMatch?.[1] ?? doseMatch?.[2])?.trim() ?? null;
+
+  const freqMatch = STRICT_FREQUENCY_REGEX.exec(text);
+  const contextFreqMatch = writtenDosage ? DOSAGE_CONTEXT_FREQUENCY_REGEX.exec(text) : null;
+  const rawFreq = (freqMatch?.[1] ?? freqMatch?.[2] ?? contextFreqMatch?.[1])?.trim() ?? null;
+  const writtenFrequency = rawFreq ? rawFreq.replace(/\s*([-+])\s*/g, "$1") : null;
+
+  const durMatch = DURATION_REGEX.exec(text);
+  const rawDur = (durMatch?.[1] ?? durMatch?.[2] ?? durMatch?.[3])?.trim() ?? null;
+  const duration = rawDur ? normalizeDurationToken(rawDur) : null;
+
+  const instructions = extractInstructions(text);
+  return { writtenDosage, writtenFrequency, duration, instructions, hasUnclear };
+}
+
+function finalizeEntryFields(entry: ExtractedMedicineEntry): ExtractedMedicineEntry {
+  const hasUnclear = UNCLEAR_REGEX.test(entry.rawLine);
+  const missingFields: string[] = [];
+  if (!entry.writtenDosage) missingFields.push("Written dosage not clearly specified");
+  if (!entry.writtenFrequency) missingFields.push("Frequency not clearly specified");
+  if (!entry.duration) missingFields.push("Duration not specified");
+  if (hasUnclear) missingFields.push("Marked illegible or unclear in document");
+  return {
+    ...entry,
+    uncertain: !entry.writtenDosage || !entry.writtenFrequency || hasUnclear,
+    missingFields,
+  };
+}
+
+function mergeContinuationOntoEntry(
+  entry: ExtractedMedicineEntry,
+  line: string,
+): ExtractedMedicineEntry | null {
+  const labeledDose = LABELED_DOSE_REGEX.exec(line);
+  if (labeledDose?.[1]) {
+    const val = labeledDose[1].trim();
+    const { writtenDosage } = extractFieldsFromLine(val);
+    return finalizeEntryFields({
+      ...entry,
+      rawLine: `${entry.rawLine} | ${line}`,
+      writtenDosage: entry.writtenDosage ?? writtenDosage ?? val,
+    });
+  }
+  const labeledFreq = LABELED_FREQ_REGEX.exec(line);
+  if (labeledFreq?.[1]) {
+    const val = labeledFreq[1].trim();
+    const { writtenFrequency, duration, instructions } = extractFieldsFromLine(val);
+    return finalizeEntryFields({
+      ...entry,
+      rawLine: `${entry.rawLine} | ${line}`,
+      writtenFrequency: entry.writtenFrequency ?? writtenFrequency ?? val,
+      duration: entry.duration ?? duration,
+      instructions: entry.instructions ?? instructions,
+    });
+  }
+  const labeledDur = LABELED_DUR_REGEX.exec(line);
+  if (labeledDur?.[1]) {
+    const val = labeledDur[1].trim();
+    const { duration } = extractFieldsFromLine(val);
+    return finalizeEntryFields({
+      ...entry,
+      rawLine: `${entry.rawLine} | ${line}`,
+      duration: entry.duration ?? duration ?? val,
+    });
+  }
+  const labeledInst = LABELED_INST_REGEX.exec(line);
+  if (labeledInst?.[1]) {
+    const val = labeledInst[1].trim();
+    const combinedInst = entry.instructions
+      ? entry.instructions.toLowerCase().includes(val.toLowerCase())
+        ? entry.instructions
+        : `${entry.instructions}, ${val}`
+      : val;
+    return finalizeEntryFields({
+      ...entry,
+      rawLine: `${entry.rawLine} | ${line}`,
+      instructions: combinedInst,
+    });
+  }
+
+  // Plain continuation line directly below a medicine (e.g. "Twice daily for 5 days after food" or "1-0-1 x 5 days")
+  const cleaned = line
+    .replace(/^[•·\-*–—|]+\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned || cleaned.length > 100) return null;
+
+  const doseMatch = STRENGTH_DOSE_REGEX.exec(cleaned);
+  if (doseMatch) return null; // Looks like a new medicine row with its own strength
+
+  const freqMatch = STRICT_FREQUENCY_REGEX.exec(cleaned);
+  const contextFreqMatch = DOSAGE_CONTEXT_FREQUENCY_REGEX.exec(cleaned);
+  const durMatch = DURATION_REGEX.exec(cleaned);
+  const inst = extractInstructions(cleaned);
+  const rawFreq = (freqMatch?.[1] ?? freqMatch?.[2] ?? contextFreqMatch?.[1])?.trim() ?? null;
+  const rawDur = (durMatch?.[1] ?? durMatch?.[2] ?? durMatch?.[3])?.trim() ?? null;
+
+  // Only merge if the line actually starts with a schedule/duration/instruction cue
+  // so prose advice or headings never get glued onto a medicine.
+  const startsWithCue =
+    (rawFreq && cleaned.toLowerCase().indexOf(rawFreq.toLowerCase()) <= 2) ||
+    (rawDur &&
+      cleaned.toLowerCase().indexOf(rawDur.toLowerCase()) <= 6 &&
+      /^(?:for|x|×|\d)/i.test(cleaned)) ||
+    (inst && cleaned.toLowerCase().indexOf(inst.split(",")[0]!.toLowerCase()) <= 2) ||
+    /^take\b/i.test(cleaned);
+
+  if (!startsWithCue || (!rawFreq && !rawDur && !inst)) {
+    return null;
+  }
+
+  const nextFreq = rawFreq ? rawFreq.replace(/\s*([-+])\s*/g, "$1") : null;
+  const nextDur = rawDur ? normalizeDurationToken(rawDur) : null;
+  const combinedInst = inst
+    ? entry.instructions
+      ? Array.from(
+          new Set(
+            [...entry.instructions.split(","), ...inst.split(",")]
+              .map((s) => s.trim())
+              .filter(Boolean),
+          ),
+        ).join(", ")
+      : inst
+    : entry.instructions;
+
+  return finalizeEntryFields({
+    ...entry,
+    rawLine: `${entry.rawLine} | ${cleaned}`,
+    writtenFrequency: entry.writtenFrequency ?? nextFreq,
+    duration: entry.duration ?? nextDur,
+    instructions: combinedInst,
+  });
+}
+
 function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   if (!isReadableHumanLine(line)) return null;
   const cleaned = line
     .replace(
-      /^(?:Rx\.?|\d+[.)]|\d{1,2}\s+(?=(?:tab|cap|syp|syr|inj)\.?\s+\p{L}{2,})|\d{1,2}\s+(?!(?:mg|mcg|ml|g|iu|units?|tabs?|tablets?|caps?|capsules?|drops?)\b)(?=\p{L}{3,})|[-*])\s*/iu,
+      /^(?:Rx\.?|\(\d{1,2}\)|\d+[.)]|\d{1,2}\s+(?=(?:tab|cap|syp|syr|inj)\.?\s+\p{L}{2,})|\d{1,2}\s+(?!(?:mg|mcg|ml|g|iu|units?|tabs?|tablets?|caps?|capsules?|drops?)\b)(?=\p{L}{3,})|[-*•·])\s*/iu,
       "",
     )
+    .replace(/\t+/g, " ")
+    .replace(/\s{2,}/g, " ")
     .trim();
   if (cleaned.length < 3) return null;
 
-  const hasUnclear = UNCLEAR_REGEX.test(cleaned);
-  const strengthMatch = STRENGTH_DOSE_REGEX.exec(cleaned);
-  const doseMatch = strengthMatch ?? DOSE_REGEX.exec(cleaned);
-  const writtenDosage = (doseMatch?.[1] ?? doseMatch?.[2])?.trim() ?? null;
-
-  const freqMatch = FREQUENCY_REGEX.exec(cleaned);
-  const simpleTimingMatch = writtenDosage ? SIMPLE_TIMING_REGEX.exec(cleaned) : null;
-  const rawFreq = (freqMatch?.[1] ?? freqMatch?.[2] ?? simpleTimingMatch?.[1])?.trim() ?? null;
-  const writtenFrequency = rawFreq ? rawFreq.replace(/\s*-\s*/g, "-") : null;
-
-  const durMatch = DURATION_REGEX.exec(cleaned);
-  const rawDur = (durMatch?.[1] ?? durMatch?.[2] ?? durMatch?.[3])?.trim() ?? null;
-  const duration = rawDur
-    ? rawDur
-        .replace(/\b(\d+)\s*d\b/i, "$1 days")
-        .replace(/\b(\d+)\s*w\b/i, "$1 weeks")
-        .replace(/\b(\d+)\s*m\b/i, "$1 months")
-    : null;
-
-  const instMatch = INSTRUCTION_REGEX.exec(cleaned);
-  const instructions = instMatch?.[1]?.trim() ?? null;
+  const { writtenDosage, writtenFrequency, duration, instructions, hasUnclear } =
+    extractFieldsFromLine(cleaned);
 
   const hasMedicineCue =
     Boolean(writtenDosage) ||
@@ -344,6 +574,15 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
 
   if (!hasMedicineCue) {
     return null;
+  }
+
+  // If the line has NO dosage and starts right at the frequency phrase (e.g. "Twice daily for 5 days"),
+  // it is a schedule continuation line, not a standalone medicine name.
+  if (!writtenDosage && writtenFrequency) {
+    const freqIdx = cleaned.toLowerCase().indexOf(writtenFrequency.toLowerCase());
+    if (freqIdx >= 0 && freqIdx <= 2 && !MEDICINE_FORM_REGEX.test(cleaned.slice(0, freqIdx))) {
+      return null;
+    }
   }
 
   let medicineName = cleaned;
@@ -356,10 +595,10 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   }
   medicineName = medicineName
     .replace(/^(?:tab(?:let)?|cap(?:sule)?|syp|syr(?:up)?|inj(?:ection)?|drop(?:s)?)\.?\s+/i, "")
-    .replace(/[-:,;]+$/, "")
+    .replace(/[|\-:,;(]+$/g, "")
     .trim();
   if (medicineName.length < 2) {
-    medicineName = cleaned.split(/\s+/)[0] || "Unnamed item";
+    medicineName = cleaned.split(/[\s|]+/)[0] || "Unnamed item";
   }
 
   if (!writtenDosage && !writtenFrequency && !duration) {
@@ -403,10 +642,10 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
 }
 
 function localizeFrequency(raw: string, lang: Language): string {
-  const key = raw.trim().toLowerCase();
+  const key = raw.trim().toLowerCase().replace(/\./g, "").replace(/\+/g, "-");
   if (lang === "en") return raw;
 
-  const everyHours = /^every\s+(\d+)\s+hours?$/i.exec(key);
+  const everyHours = /^every\s+(\d+)\s+(?:hours?|hrs?)$/i.exec(key);
   if (everyHours) {
     const h = everyHours[1];
     return lang === "kn" ? `ಪ್ರತಿ ${h} ಗಂಟೆಗಳಿಗೊಮ್ಮೆ` : `हर ${h} घंटे में`;
@@ -415,6 +654,11 @@ function localizeFrequency(raw: string, lang: Language): string {
   const knMap: Record<string, string> = {
     "once daily": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
     "once a day": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "once in a day": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "1 time a day": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "1 time daily": "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "every day": "ಪ್ರತಿದಿನ",
+    daily: "ಪ್ರತಿದಿನ",
     od: "ದಿನಕ್ಕೆ ಒಂದು ಬಾರಿ",
     "1-0-0": "ಬೆಳಗ್ಗೆ ಒಂದು ಬಾರಿ (1-0-0)",
     "0-1-0": "ಮಧ್ಯಾಹ್ನ ಒಂದು ಬಾರಿ (0-1-0)",
@@ -424,36 +668,73 @@ function localizeFrequency(raw: string, lang: Language): string {
     "0-1-1": "ಮಧ್ಯಾಹ್ನ ಮತ್ತು ರಾತ್ರಿ (0-1-1)",
     "1-1-1": "ಬೆಳಗ್ಗೆ, ಮಧ್ಯಾಹ್ನ ಮತ್ತು ರಾತ್ರಿ (1-1-1)",
     "twice daily": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "twice a day": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "twice in a day": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
     "two times a day": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "two times daily": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "2 times a day": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "2 times daily": "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
     bd: "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
     bid: "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ",
     "thrice daily": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    "thrice a day": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
     "three times a day": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    "three times daily": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    "3 times a day": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    "3 times daily": "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
     tds: "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
     tid: "ದಿನಕ್ಕೆ ಮೂರು ಬಾರಿ",
+    "four times a day": "ದಿನಕ್ಕೆ ನಾಲ್ಕು ಬಾರಿ",
+    "four times daily": "ದಿನಕ್ಕೆ ನಾಲ್ಕು ಬಾರಿ",
     qid: "ದಿನಕ್ಕೆ ನಾಲ್ಕು ಬಾರಿ",
     "once weekly": "ವಾರಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "once a week": "ವಾರಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "every week": "ಪ್ರತಿ ವಾರ",
+    weekly: "ವಾರಕ್ಕೆ ಒಂದು ಬಾರಿ",
+    "twice weekly": "ವಾರಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "twice a week": "ವಾರಕ್ಕೆ ಎರಡು ಬಾರಿ",
+    "every alternate day": "ದಿನ ಬಿಟ್ಟು ದಿನ",
+    "alternate days": "ದಿನ ಬಿಟ್ಟು ದಿನ",
     "before breakfast": "ತಿಂಡಿಗೆ ಮೊದಲು",
     "after breakfast": "ತಿಂಡಿಯ ನಂತರ",
+    "after lunch": "ಮಧ್ಯಾಹ್ನ ಊಟದ ನಂತರ",
+    "before lunch": "ಮಧ್ಯಾಹ್ನ ಊಟದ ಮೊದಲು",
     "after dinner": "ರಾತ್ರಿ ಊಟದ ನಂತರ",
+    "before dinner": "ರಾತ್ರಿ ಊಟದ ಮೊದಲು",
     "after meals": "ಊಟದ ನಂತರ",
+    "before meals": "ಊಟದ ಮೊದಲು",
     "at bedtime": "ಮಲಗುವ ಸಮಯದಲ್ಲಿ",
+    "before bed": "ಮಲಗುವ ಮೊದಲು",
+    "before sleep": "ಮಲಗುವ ಮೊದಲು",
     hs: "ಮಲಗುವ ಸಮಯದಲ್ಲಿ",
     "at night": "ರಾತ್ರಿ",
+    "in the morning": "ಬೆಳಗ್ಗೆ",
+    "in the evening": "ಸಂಜೆ",
+    "at noon": "ಮಧ್ಯಾಹ್ನ",
     "every morning": "ಪ್ರತಿದಿನ ಬೆಳಗ್ಗೆ",
     "every night": "ಪ್ರತಿದಿನ ರಾತ್ರಿ",
     "morning and evening": "ಬೆಳಗ್ಗೆ ಮತ್ತು ಸಂಜೆ",
     "morning and night": "ಬೆಳಗ್ಗೆ ಮತ್ತು ರಾತ್ರಿ",
+    "morning and afternoon": "ಬೆಳಗ್ಗೆ ಮತ್ತು ಮಧ್ಯಾಹ್ನ",
+    "afternoon and night": "ಮಧ್ಯಾಹ್ನ ಮತ್ತು ರಾತ್ರಿ",
     morning: "ಬೆಳಗ್ಗೆ",
     evening: "ಸಂಜೆ",
     night: "ರಾತ್ರಿ",
     sos: "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
     prn: "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
+    "as needed": "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
+    "when needed": "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
+    "when required": "ಅಗತ್ಯವಿದ್ದಾಗ ಮಾತ್ರ",
     stat: "ತಕ್ಷಣವೇ ಒಂದು ಬಾರಿ",
   };
   const hiMap: Record<string, string> = {
     "once daily": "दिन में एक बार",
     "once a day": "दिन में एक बार",
+    "once in a day": "दिन में एक बार",
+    "1 time a day": "दिन में एक बार",
+    "1 time daily": "दिन में एक बार",
+    "every day": "रोज़",
+    daily: "रोज़",
     od: "दिन में एक बार",
     "1-0-0": "सुबह एक बार (1-0-0)",
     "0-1-0": "दोपहर एक बार (0-1-0)",
@@ -463,31 +744,63 @@ function localizeFrequency(raw: string, lang: Language): string {
     "0-1-1": "दोपहर और रात (0-1-1)",
     "1-1-1": "सुबह, दोपहर और रात (1-1-1)",
     "twice daily": "दिन में दो बार",
+    "twice a day": "दिन में दो बार",
+    "twice in a day": "दिन में दो बार",
     "two times a day": "दिन में दो बार",
+    "two times daily": "दिन में दो बार",
+    "2 times a day": "दिन में दो बार",
+    "2 times daily": "दिन में दो बार",
     bd: "दिन में दो बार",
     bid: "दिन में दो बार",
     "thrice daily": "दिन में तीन बार",
+    "thrice a day": "दिन में तीन बार",
     "three times a day": "दिन में तीन बार",
+    "three times daily": "दिन में तीन बार",
+    "3 times a day": "दिन में तीन बार",
+    "3 times daily": "दिन में तीन बार",
     tds: "दिन में तीन बार",
     tid: "दिन में तीन बार",
+    "four times a day": "दिन में चार बार",
+    "four times daily": "दिन में चार बार",
     qid: "दिन में चार बार",
     "once weekly": "सप्ताह में एक बार",
+    "once a week": "सप्ताह में एक बार",
+    "every week": "हर सप्ताह",
+    weekly: "सप्ताह में एक बार",
+    "twice weekly": "सप्ताह में दो बार",
+    "twice a week": "सप्ताह में दो बार",
+    "every alternate day": "एक दिन छोड़कर",
+    "alternate days": "एक दिन छोड़कर",
     "before breakfast": "नाश्ते से पहले",
     "after breakfast": "नाश्ते के बाद",
+    "after lunch": "दोपहर के खाने के बाद",
+    "before lunch": "दोपहर के खाने से पहले",
     "after dinner": "रात के खाने के बाद",
+    "before dinner": "रात के खाने से पहले",
     "after meals": "खाने के बाद",
+    "before meals": "खाने से पहले",
     "at bedtime": "सोने के समय",
+    "before bed": "सोने से पहले",
+    "before sleep": "सोने से पहले",
     hs: "सोने के समय",
     "at night": "रात में",
+    "in the morning": "सुबह",
+    "in the evening": "शाम",
+    "at noon": "दोपहर में",
     "every morning": "रोज़ सुबह",
     "every night": "रोज़ रात",
     "morning and evening": "सुबह और शाम",
     "morning and night": "सुबह और रात",
+    "morning and afternoon": "सुबह और दोपहर",
+    "afternoon and night": "दोपहर और रात",
     morning: "सुबह",
     evening: "शाम",
     night: "रात",
     sos: "ज़रूरत पड़ने पर",
     prn: "ज़रूरत पड़ने पर",
+    "as needed": "ज़रूरत पड़ने पर",
+    "when needed": "ज़रूरत पड़ने पर",
+    "when required": "ज़रूरत पड़ने पर",
     stat: "तुरंत एक बार",
   };
   const table = lang === "kn" ? knMap : hiMap;
@@ -780,18 +1093,64 @@ export function analyzePrescriptionText(
   }
 
   const items: ExtractedMedicineEntry[] = [];
-  const uncertainFields: string[] = [];
   for (const line of safeLines) {
-    if (/^(patient|doctor|date|hospital|clinic|age):/i.test(line) || /^rx$/i.test(line)) {
+    if (
+      METADATA_SKIP_REGEX.test(line) ||
+      METADATA_PREFIX_REGEX.test(line) ||
+      TABLE_HEADER_REGEX.test(line)
+    ) {
       continue;
     }
+
+    const labeledMed = LABELED_MEDICINE_REGEX.exec(line);
+    if (labeledMed?.[1]) {
+      const rest = labeledMed[1].trim();
+      const parsedLabeled = parseMedicineLine(rest);
+      if (parsedLabeled) {
+        items.push(parsedLabeled);
+      } else if (rest.length >= 2 && /(?:\p{L}\p{M}*){2,}/u.test(rest)) {
+        const fields = extractFieldsFromLine(rest);
+        let medName = rest;
+        if (fields.writtenDosage) {
+          const idx = medName.toLowerCase().indexOf(fields.writtenDosage.toLowerCase());
+          if (idx > 0) medName = medName.slice(0, idx);
+        }
+        medName = medName.replace(/[|\-:,;(]+$/g, "").trim();
+        items.push(
+          finalizeEntryFields({
+            rawLine: line,
+            medicineName: medName || rest,
+            writtenDosage: fields.writtenDosage,
+            writtenFrequency: fields.writtenFrequency,
+            duration: fields.duration,
+            instructions: fields.instructions,
+            uncertain: true,
+            missingFields: [],
+          }),
+        );
+      }
+      continue;
+    }
+
+    if (items.length > 0) {
+      const merged = mergeContinuationOntoEntry(items[items.length - 1]!, line);
+      if (merged) {
+        items[items.length - 1] = merged;
+        continue;
+      }
+    }
+
     const parsed = parseMedicineLine(line);
     if (parsed) {
       items.push(parsed);
-      if (parsed.uncertain) {
-        for (const missing of parsed.missingFields) {
-          uncertainFields.push(`${parsed.medicineName}: ${missing}`);
-        }
+    }
+  }
+
+  const uncertainFields: string[] = [];
+  for (const item of items) {
+    if (item.uncertain) {
+      for (const missing of item.missingFields) {
+        uncertainFields.push(`${item.medicineName}: ${missing}`);
       }
     }
   }

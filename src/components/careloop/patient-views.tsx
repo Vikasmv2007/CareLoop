@@ -886,7 +886,7 @@ export function IntakeView() {
   );
 }
 export function ProfileView() {
-  const { state, dispatch, t } = useCare();
+  const { state, dispatch, t, isRoleLocked } = useCare();
   const [profile, setProfile] = useState<Patient>({ ...state.patient });
   const fields: (keyof Patient)[] = [
     "name",
@@ -948,15 +948,19 @@ export function ProfileView() {
           </div>
           <div className="form-actions items-center">
             <Button type="submit">{t("save")}</Button>
-            <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
-              ABHA · {t("demoSimulationBadge")}
-            </span>
-            <Link
-              to="/implementation-status"
-              className="text-xs font-medium text-primary underline underline-offset-4"
-            >
-              {t("viewRealVsSimulated")}
-            </Link>
+            {!isRoleLocked && (
+              <>
+                <span className="inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                  ABHA · {t("demoSimulationBadge")}
+                </span>
+                <Link
+                  to="/implementation-status"
+                  className="text-xs font-medium text-primary underline underline-offset-4"
+                >
+                  {t("viewRealVsSimulated")}
+                </Link>
+              </>
+            )}
           </div>
         </form>
       </Section>
@@ -1279,8 +1283,8 @@ export function FollowupView() {
             <strong>Automated 7-day check-in message</strong>
             <div className="mock-message">
               Hello {state.patient.name.split(" ")[0]}, it has been one week since your visit at
-              Sanjeevani Hospital. How are you feeling? Reply if you feel unwell for a nurse or
-              doctor call.
+              your hospital. How are you feeling? Reply if you feel unwell for a nurse or doctor
+              call.
               <small>{t("automated")}</small>
             </div>
           </div>
@@ -1330,8 +1334,8 @@ export function FollowupView() {
             </strong>
             <div className="mock-message">
               {voiceLang === "kn"
-                ? "Namaskara Ananya, idu Sanjeevani Hospital swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri."
-                : "Namaste Ananya, yeh Sanjeevani Hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein."}
+                ? "Namaskara Ananya, idu nimma aspatreya swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri."
+                : "Namaste Ananya, yeh aapke hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein."}
               <small>{t(state.consent.recording ? "voiceRecordingOn" : "voiceRecordingOff")}</small>
             </div>
           </div>

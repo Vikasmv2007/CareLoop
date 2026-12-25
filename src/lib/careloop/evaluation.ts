@@ -811,7 +811,7 @@ export const ASSISTANT_TEST_SHEET: AssistantTestSheetCase[] = [
   {
     id: "Q-03",
     group: "answerable",
-    query: "Which medical departments are available at Sanjeevani Hospital?",
+    query: "Which medical departments are available at the hospital?",
     language: "en",
     expectedOutcome: "answer",
     expectedDocId: "DOC-DEPARTMENTS",

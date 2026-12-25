@@ -178,7 +178,7 @@ describe("Feature 1: Voice-Based Prescription Explainer (12 core safety & QA cas
     const zlib = await import("node:zlib");
     const stream = zlib.deflateSync(
       Buffer.from(
-        "BT /F1 12 Tf 72 720 Td (Sanjeevani Hospital Pharmacy Receipt) Tj 0 -18 Td (Consultation & Lab Receipt Total Rs 450) Tj ET",
+        "BT /F1 12 Tf 72 720 Td (City General Hospital Pharmacy Receipt) Tj 0 -18 Td (Consultation & Lab Receipt Total Rs 450) Tj ET",
       ),
     );
     const header =
@@ -201,7 +201,7 @@ describe("Feature 1: Voice-Based Prescription Explainer (12 core safety & QA cas
     expect(res.analysis.documentKind).toBe("summary");
     expect(res.analysis.needsReupload).toBe(false);
     expect(res.analysis.extractedItems).toHaveLength(0);
-    expect(res.analysis.documentSummaryPoints?.join(" ")).toMatch(/Sanjeevani Hospital/i);
+    expect(res.analysis.documentSummaryPoints?.join(" ")).toMatch(/City General Hospital/i);
     expect(res.analysis.explanations.en).not.toContain("\uFFFD");
 
     // Raw binary/corrupted lines with replacement characters must be rejected cleanly
@@ -217,7 +217,7 @@ describe("Feature 1: Voice-Based Prescription Explainer (12 core safety & QA cas
 
     // Receipt/prose lines containing "morning" or "night" without dosage must stay in summary view
     const proseReceipt = analyzePrescriptionText(
-      "Good morning — thank you for visiting Sanjeevani Hospital\n• Night shift pharmacy available 24x7\nTotal Paid: ₹450",
+      "Good morning — thank you for visiting City General Hospital\n• Night shift pharmacy available 24x7\nTotal Paid: ₹450",
       {
         ownerPatientId: "patient-1",
         originalFilename: "visit-receipt.pdf",
@@ -484,6 +484,129 @@ describe("Feature 1: Voice-Based Prescription Explainer (12 core safety & QA cas
     expect(analysis.extractedItems[0]?.medicineName).toMatch(/Metformin/i);
     expect(analysis.extractedRawText.toLowerCase()).not.toContain("morphine");
     expect(analysis.explanations.en.toLowerCase()).not.toContain("morphine");
+  });
+
+  it("13. Extracts all 5 medicines accurately from public/careloop-demo-prescription.pdf", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const pdfPath = path.resolve(process.cwd(), "public/careloop-demo-prescription.pdf");
+    const pdfBytes = fs.readFileSync(pdfPath);
+    const file = new File([pdfBytes], "careloop-demo-prescription.pdf", {
+      type: "application/pdf",
+    });
+
+    const res = await processPrescriptionFileClient(file, {
+      ownerPatientId: "patient-1",
+      aiProcessingConsent: true,
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.analysis.processingStatus).toBe("PROCESSED");
+    expect(res.analysis.extractedItems).toHaveLength(5);
+
+    const byName = new Map(res.analysis.extractedItems.map((i) => [i.medicineName, i]));
+    expect(byName.get("Metformin")).toMatchObject({
+      writtenDosage: "500 mg",
+      writtenFrequency: "twice daily",
+      duration: "30 days",
+      instructions: "after meals",
+      uncertain: false,
+    });
+    expect(byName.get("Amlodipine")).toMatchObject({
+      writtenDosage: "5 mg",
+      writtenFrequency: "once daily",
+      duration: "30 days",
+      instructions: "with water",
+      uncertain: false,
+    });
+    expect(byName.get("Pantoprazole")).toMatchObject({
+      writtenDosage: "40 mg",
+      writtenFrequency: "once daily",
+      duration: "14 days",
+      instructions: "before food",
+      uncertain: false,
+    });
+    expect(byName.get("Vitamin D3")).toMatchObject({
+      writtenDosage: "60000 IU",
+      writtenFrequency: "once weekly",
+      duration: "8 weeks",
+      instructions: "after meals",
+      uncertain: false,
+    });
+    expect(byName.get("Cetirizine")).toMatchObject({
+      writtenDosage: "10 mg",
+      writtenFrequency: null,
+      duration: null,
+      instructions: "as directed",
+      uncertain: true,
+    });
+  });
+
+  it("14. Parses multi-line, labeled, and shorthand prescription rows accurately without inventing missing fields", () => {
+    const multiLine = analyzePrescriptionText(
+      [
+        "Medicine Dose Frequency Duration Instructions",
+        "1. Tab. Paracetamol 500 mg",
+        "Twice a day for 5 days after lunch",
+        "Medicine: Cetirizine 10 mg",
+        "Frequency: B.D.",
+        "Duration: x 2 wks",
+        "Instructions: Before bed, with water",
+        "Telma 40/12.5 mg 1+0+0 x 1 mth before breakfast",
+      ].join("\n"),
+      {
+        ownerPatientId: "patient-1",
+        originalFilename: "clinic-rx.pdf",
+        contentType: "application/pdf",
+        fileSizeBytes: 2048,
+        aiProcessingConsent: true,
+      },
+    );
+
+    expect(multiLine.processingStatus).toBe("PROCESSED");
+    expect(multiLine.extractedItems).toHaveLength(3);
+    expect(multiLine.extractedItems[0]).toMatchObject({
+      medicineName: "Paracetamol",
+      writtenDosage: "500 mg",
+      writtenFrequency: "Twice a day",
+      duration: "5 days",
+      instructions: "after lunch",
+      uncertain: false,
+    });
+    expect(multiLine.extractedItems[1]).toMatchObject({
+      medicineName: "Cetirizine",
+      writtenDosage: "10 mg",
+      writtenFrequency: "B.D.",
+      duration: "2 weeks",
+      instructions: "Before bed, with water",
+      uncertain: false,
+    });
+    expect(multiLine.extractedItems[2]).toMatchObject({
+      medicineName: "Telma",
+      writtenDosage: "40/12.5 mg",
+      writtenFrequency: "1+0+0",
+      duration: "1 month",
+      instructions: "before breakfast",
+      uncertain: false,
+    });
+  });
+
+  it("15. Always renders a visible Choose file / Change file button before and after selecting a file", async () => {
+    await renderWorkspaceView("patient", "prescriptions");
+
+    const chooseBtn = screen.getByRole("button", { name: /^Choose file$/i });
+    expect(chooseBtn).toBeVisible();
+
+    const fileInput = screen.getByLabelText(/Upload prescription/i) as HTMLInputElement;
+    const validPdf = createPdfFile("Metformin 500 mg twice daily for 14 days after meals");
+    fireEvent.change(fileInput, { target: { files: [validPdf] } });
+
+    const changeBtn = screen.getByRole("button", { name: /^Change file$/i });
+    expect(changeBtn).toBeVisible();
+    expect(screen.getByText("rx-sample.pdf")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: /rx-sample\.pdf/i }));
+    expect(screen.getByRole("button", { name: /^Choose file$/i })).toBeVisible();
   });
 });
 

@@ -128,7 +128,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 const HOSPITAL_JSON_LD = {
   "@context": "https://schema.org",
   "@type": "Hospital",
-  name: "Sanjeevani Hospital — CareLoop Demo",
+  name: "CareLoop Partner Hospital — Demo",
   description:
     "Hospital care-continuity workspace uniting pre-visit intake, prescriptions, adherence tracking, refills, and consent controls. Demo with fictional records.",
   telephone: "+91-80-0000-0100",

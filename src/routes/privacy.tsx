@@ -21,7 +21,7 @@ export const Route = createFileRoute("/privacy")({
       {
         name: "description",
         content:
-          "How CareLoop and Sanjeevani Hospital handle demo patient consent, DPDP rights, JSON/FHIR data export, and session erasure.",
+          "How CareLoop handles demo patient consent, DPDP rights, JSON/FHIR data export, and session erasure.",
       },
       { property: "og:title", content: "Privacy Policy | CareLoop" },
       {

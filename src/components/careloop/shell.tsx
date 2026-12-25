@@ -127,8 +127,18 @@ export function Brand() {
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
 export function CareShell({ children }: { children: ReactNode }) {
-  const { state, dispatch, t, language, setLanguage, sessionMode, authUserEmail, signOutSession } =
-    useCare();
+  const {
+    state,
+    dispatch,
+    t,
+    language,
+    setLanguage,
+    sessionMode,
+    isRoleLocked,
+    authUserEmail,
+    authUserName,
+    signOutSession,
+  } = useCare();
   const prefersReducedMotion = useReducedMotion();
   const isHydrated = useSyncExternalStore(
     () => () => {},
@@ -200,6 +210,13 @@ export function CareShell({ children }: { children: ReactNode }) {
   }, [role, dispatch, signOutSession, router, t]);
 
   function changeRole(nextRole: Role) {
+    if (isRoleLocked && nextRole !== role) {
+      toast.error(
+        "Role switching is disabled for signed-in accounts. Sign out to use a different account.",
+      );
+      setRoleDialog(false);
+      return;
+    }
     dispatch({ type: "role", role: nextRole });
     setRoleDialog(false);
     setMobile(false);
@@ -216,23 +233,24 @@ export function CareShell({ children }: { children: ReactNode }) {
   const name =
     role === "patient"
       ? state.patient.name
-      : role === "doctor"
-        ? t("doctorName")
-        : role === "admin"
-          ? "Nisha Rao"
-          : role === "pharmacist"
-            ? "Sanjay Desai"
-            : "Guest";
+      : role === "walkin"
+        ? state.walkinGuestName || authUserName || "Guest"
+        : authUserName ||
+          (role === "doctor"
+            ? t("doctorName")
+            : role === "admin"
+              ? "Nisha Rao"
+              : role === "pharmacist"
+                ? "Sanjay Desai"
+                : "Guest");
   const initials =
-    role === "patient"
-      ? "AS"
-      : role === "doctor"
-        ? "MK"
-        : role === "admin"
-          ? "NR"
-          : role === "pharmacist"
-            ? "SD"
-            : "GU";
+    name
+      .replace(/^(Dr\.?|Mr\.?|Ms\.?|Mrs\.?)\s+/i, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || (role ? role.slice(0, 2).toUpperCase() : "CL");
 
   // Allow public pages (/privacy, /implementation-status) and unknown 404 routes to render directly without being masked by LoginScreen
   if (
@@ -395,19 +413,45 @@ export function CareShell({ children }: { children: ReactNode }) {
               <LogOut />
               <span>{t("signOut")}</span>
             </Button>
-            <Button
-              variant="ghost"
-              className="account-button"
-              onClick={() => setRoleDialog(true)}
-              title={t("switchRole")}
-            >
-              <Avatar initials={initials} />
-              <span>
-                <strong>{name}</strong>
-                <small>{t(role)}</small>
-              </span>
-              <ChevronDown size={15} />
-            </Button>
+            {isRoleLocked ? (
+              canAccess(role, "profile") ? (
+                <Button asChild variant="ghost" className="account-button" title={t("profile")}>
+                  <Link
+                    to="/workspace/$view"
+                    params={{ view: "profile" }}
+                    onClick={() => setMobile(false)}
+                  >
+                    <Avatar initials={initials} />
+                    <span>
+                      <strong>{name}</strong>
+                      <small>{t(role)}</small>
+                    </span>
+                  </Link>
+                </Button>
+              ) : (
+                <div className="account-button cursor-default">
+                  <Avatar initials={initials} />
+                  <span>
+                    <strong>{name}</strong>
+                    <small>{t(role)}</small>
+                  </span>
+                </div>
+              )
+            ) : (
+              <Button
+                variant="ghost"
+                className="account-button"
+                onClick={() => setRoleDialog(true)}
+                title={t("switchRole")}
+              >
+                <Avatar initials={initials} />
+                <span>
+                  <strong>{name}</strong>
+                  <small>{t(role)}</small>
+                </span>
+                <ChevronDown size={15} />
+              </Button>
+            )}
           </div>
         </div>
       </aside>
@@ -478,10 +522,22 @@ export function CareShell({ children }: { children: ReactNode }) {
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" className="demo-chip" aria-label="Session and role options">
-                  <ShieldCheck size={13} className="text-primary shrink-0" aria-hidden="true" />
-                  <span className="hidden md:inline">
-                    {sessionMode === "backend" ? "Live API" : "Demo"}
+                <button
+                  type="button"
+                  className="demo-chip"
+                  aria-label={isRoleLocked ? "Account options" : "Session and role options"}
+                >
+                  {isRoleLocked ? (
+                    <UserRoundCheck
+                      size={13}
+                      className="text-primary shrink-0"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ShieldCheck size={13} className="text-primary shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="hidden md:inline max-w-[9rem] truncate">
+                    {isRoleLocked ? name : sessionMode === "backend" ? "Live API" : "Demo"}
                   </span>
                   <ChevronDown
                     size={13}
@@ -496,22 +552,36 @@ export function CareShell({ children }: { children: ReactNode }) {
                     <span className="text-xs font-semibold text-foreground">{name}</span>
                     <span className="text-[11px] text-muted-foreground">
                       {sessionMode === "backend"
-                        ? `Spring Boot API · ${authUserEmail ?? role}`
-                        : t("demo")}
+                        ? (authUserEmail ?? t(role))
+                        : isRoleLocked
+                          ? (authUserEmail ?? t(role))
+                          : t("demo")}
                     </span>
                     <span className="text-[11px] text-muted-foreground/80">
                       {sessionMode === "backend"
-                        ? "In-memory JWT + HttpOnly refresh cookie"
-                        : t("secure")}
+                        ? "Verified account session"
+                        : isRoleLocked
+                          ? `${t(role)} · Signed-in account`
+                          : t("secure")}
                     </span>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setRoleDialog(true)} className="cursor-pointer">
-                  <ArrowUpRight size={14} aria-hidden="true" />
-                  <span>{t("switchRole")}</span>
-                </DropdownMenuItem>
-                {sessionMode === "demo" && (
+                {isRoleLocked && canAccess(role, "profile") && (
+                  <DropdownMenuItem asChild className="cursor-pointer">
+                    <Link to="/workspace/$view" params={{ view: "profile" }}>
+                      <FileHeart size={14} aria-hidden="true" />
+                      <span>{t("profile")}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                {!isRoleLocked && (
+                  <DropdownMenuItem onSelect={() => setRoleDialog(true)} className="cursor-pointer">
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                    <span>{t("switchRole")}</span>
+                  </DropdownMenuItem>
+                )}
+                {!isRoleLocked && sessionMode === "demo" && (
                   <DropdownMenuItem
                     onSelect={() => {
                       dispatch({ type: "resetDemo" });
@@ -576,46 +646,48 @@ export function CareShell({ children }: { children: ReactNode }) {
           </span>
         </footer>
       </div>
-      <Dialog open={roleDialog} onOpenChange={setRoleDialog}>
-        <DialogContent className="role-dialog">
-          <DialogHeader>
-            <DialogTitle>{t("logoutTitle")}</DialogTitle>
-            <DialogDescription>{t("roleNote")}</DialogDescription>
-          </DialogHeader>
-          <div className="role-list">
-            {roles.map((r) => {
-              const Icon = roleIcons[r];
-              return (
-                <Button
-                  variant="outline"
-                  className={`role-choice ${role === r ? "selected-role" : ""}`}
-                  key={r}
-                  onClick={() => changeRole(r)}
-                >
-                  <span className="icon-tile">
-                    <Icon />
-                  </span>
-                  <span>
-                    <strong>{t(r)}</strong>
-                    <small>{t(roleDescriptions[r])}</small>
-                  </span>
-                  <ArrowUpRight />
-                </Button>
-              );
-            })}
-          </div>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setRoleDialog(false);
-              void signOutSession().then(() => router.navigate({ to: "/" }));
-            }}
-          >
-            <LogOut />
-            {t("signOut")}
-          </Button>
-        </DialogContent>
-      </Dialog>
+      {!isRoleLocked && (
+        <Dialog open={roleDialog} onOpenChange={setRoleDialog}>
+          <DialogContent className="role-dialog">
+            <DialogHeader>
+              <DialogTitle>{t("logoutTitle")}</DialogTitle>
+              <DialogDescription>{t("roleNote")}</DialogDescription>
+            </DialogHeader>
+            <div className="role-list">
+              {roles.map((r) => {
+                const Icon = roleIcons[r];
+                return (
+                  <Button
+                    variant="outline"
+                    className={`role-choice ${role === r ? "selected-role" : ""}`}
+                    key={r}
+                    onClick={() => changeRole(r)}
+                  >
+                    <span className="icon-tile">
+                      <Icon />
+                    </span>
+                    <span>
+                      <strong>{t(r)}</strong>
+                      <small>{t(roleDescriptions[r])}</small>
+                    </span>
+                    <ArrowUpRight />
+                  </Button>
+                );
+              })}
+            </div>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setRoleDialog(false);
+                void signOutSession().then(() => router.navigate({ to: "/" }));
+              }}
+            >
+              <LogOut />
+              {t("signOut")}
+            </Button>
+          </DialogContent>
+        </Dialog>
+      )}
       <Dialog open={notifications} onOpenChange={setNotifications}>
         <DialogContent>
           <DialogHeader>

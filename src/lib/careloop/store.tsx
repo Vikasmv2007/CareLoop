@@ -47,6 +47,7 @@ import {
 } from "./api";
 
 export type SessionMode = "demo" | "backend";
+export type SessionAuthType = "demo" | "credentials" | "signup" | "backend";
 
 export interface ConsentSaveResult {
   ok: boolean;
@@ -72,10 +73,19 @@ interface Context {
   setLanguage: (l: Language) => void;
   t: (key: TextKey) => string;
   sessionMode: SessionMode;
+  sessionAuthType: SessionAuthType;
+  isRoleLocked: boolean;
   authUserEmail: string | null;
+  authUserName: string | null;
   backendOnline: boolean | null;
   backendStatus: string;
   checkBackend: () => Promise<boolean>;
+  signInLocalAccount: (params: {
+    role: Role;
+    email: string;
+    mode: "credentials" | "signup";
+    name?: string;
+  }) => void;
   signInWithBackend: (email: string, password: string) => Promise<Role>;
   registerWithBackend: (params: {
     email: string;
@@ -90,10 +100,14 @@ const CareContext = createContext<Context | null>(null);
 
 const LANG_STORAGE_KEY = "careloop_lang";
 export const ROLE_STORAGE_KEY = "careloop_demo_role";
+export const AUTH_TYPE_STORAGE_KEY = "careloop_auth_type";
+export const AUTH_EMAIL_STORAGE_KEY = "careloop_auth_email";
+export const AUTH_NAME_STORAGE_KEY = "careloop_auth_name";
 export const CONSENT_STORAGE_KEY = "careloop_demo_consent";
 export const APPOINTMENTS_STORAGE_KEY = "careloop_demo_appointments";
 
 const VALID_ROLES = new Set<Role>(["patient", "doctor", "admin", "pharmacist", "walkin"]);
+const VALID_AUTH_TYPES = new Set<SessionAuthType>(["demo", "credentials", "signup", "backend"]);
 const VALID_APPT_STATUSES = new Set<Appointment["status"]>([
   "confirmed",
   "cancelled",
@@ -140,6 +154,56 @@ function writeStoredDemoRole(role: Role | null) {
       window.localStorage.setItem(ROLE_STORAGE_KEY, role);
     } else {
       window.localStorage.removeItem(ROLE_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readStoredAuthMeta(): {
+  authType: SessionAuthType;
+  email: string | null;
+  name: string | null;
+} {
+  if (typeof window === "undefined") return { authType: "demo", email: null, name: null };
+  try {
+    const rawType = window.localStorage.getItem(AUTH_TYPE_STORAGE_KEY) as SessionAuthType | null;
+    const authType: SessionAuthType = rawType && VALID_AUTH_TYPES.has(rawType) ? rawType : "demo";
+    const email = window.localStorage.getItem(AUTH_EMAIL_STORAGE_KEY);
+    const name = window.localStorage.getItem(AUTH_NAME_STORAGE_KEY);
+    return {
+      authType,
+      email: email && email.trim() ? email.trim() : null,
+      name: name && name.trim() ? name.trim() : null,
+    };
+  } catch {
+    return { authType: "demo", email: null, name: null };
+  }
+}
+
+function writeStoredAuthMeta(meta: {
+  authType: SessionAuthType | null;
+  email?: string | null;
+  name?: string | null;
+}) {
+  if (typeof window === "undefined") return;
+  try {
+    if (!meta.authType || meta.authType === "demo") {
+      window.localStorage.removeItem(AUTH_TYPE_STORAGE_KEY);
+      window.localStorage.removeItem(AUTH_EMAIL_STORAGE_KEY);
+      window.localStorage.removeItem(AUTH_NAME_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(AUTH_TYPE_STORAGE_KEY, meta.authType);
+    if (meta.email) {
+      window.localStorage.setItem(AUTH_EMAIL_STORAGE_KEY, meta.email);
+    } else {
+      window.localStorage.removeItem(AUTH_EMAIL_STORAGE_KEY);
+    }
+    if (meta.name) {
+      window.localStorage.setItem(AUTH_NAME_STORAGE_KEY, meta.name);
+    } else {
+      window.localStorage.removeItem(AUTH_NAME_STORAGE_KEY);
     }
   } catch {
     // ignore storage errors
@@ -271,7 +335,10 @@ export function CareProvider({ children }: { children: ReactNode }) {
   );
   const [language, setLanguageState] = useState<Language>("en");
   const [sessionMode, setSessionMode] = useState<SessionMode>("demo");
+  const [sessionAuthType, setSessionAuthType] = useState<SessionAuthType>("demo");
   const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
+  const [authUserName, setAuthUserName] = useState<string | null>(null);
+  const lockedRoleRef = useRef<Role | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(
     hasConfiguredBackendBase ? null : false,
   );
@@ -290,11 +357,53 @@ export function CareProvider({ children }: { children: ReactNode }) {
     if (storedLang !== "en") {
       setLanguageState(storedLang);
     }
+    const authMeta = readStoredAuthMeta();
     const patch = readStoredHydrationPatch();
+    if (authMeta.authType !== "demo" && patch?.role) {
+      lockedRoleRef.current = patch.role;
+      setSessionAuthType(authMeta.authType);
+      setAuthUserEmail(authMeta.email);
+      setAuthUserName(authMeta.name);
+      if (authMeta.authType === "backend") {
+        setSessionMode("backend");
+      }
+      if (authMeta.name && patch.role === "patient") {
+        patch.patient = {
+          ...(patch.patient ?? initialState.patient),
+          name: authMeta.name,
+        };
+      }
+    }
     if (patch) {
       rawDispatch({ type: "hydrate", state: patch });
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onStorage = (event: StorageEvent) => {
+      const lockedRole = lockedRoleRef.current;
+      if (!lockedRole) return;
+      if (event.key === ROLE_STORAGE_KEY && event.newValue !== lockedRole) {
+        writeStoredDemoRole(lockedRole);
+        rawDispatch({ type: "role", role: lockedRole });
+        toast.error(
+          "Role switching is disabled for signed-in accounts. Sign out to use a different account.",
+        );
+      } else if (
+        event.key === AUTH_TYPE_STORAGE_KEY &&
+        (!event.newValue || event.newValue === "demo")
+      ) {
+        writeStoredAuthMeta({
+          authType: sessionAuthType,
+          email: authUserEmail,
+          name: authUserName,
+        });
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [sessionAuthType, authUserEmail, authUserName]);
 
   const setLanguage = useCallback((nextLang: Language) => {
     setLanguageState(nextLang);
@@ -329,15 +438,47 @@ export function CareProvider({ children }: { children: ReactNode }) {
     }
   }, [checkBackend]);
 
+  const signInLocalAccount = useCallback(
+    (params: { role: Role; email: string; mode: "credentials" | "signup"; name?: string }) => {
+      const trimmedName = params.name?.trim() || null;
+      lockedRoleRef.current = params.role;
+      setSessionMode("demo");
+      setSessionAuthType(params.mode);
+      setAuthUserEmail(params.email);
+      setAuthUserName(trimmedName);
+      writeStoredDemoRole(params.role);
+      writeStoredAuthMeta({
+        authType: params.mode,
+        email: params.email,
+        name: trimmedName,
+      });
+      const patch: Partial<CareState> = { role: params.role };
+      if (params.mode === "signup" && trimmedName) {
+        if (params.role === "patient") {
+          patch.patient = { ...state.patient, name: trimmedName };
+        } else if (params.role === "walkin") {
+          patch.walkinRegistered = true;
+          patch.walkinGuestName = trimmedName;
+        }
+      }
+      rawDispatch({ type: "hydrate", state: patch });
+    },
+    [state.patient],
+  );
+
   const signInWithBackend = useCallback(async (email: string, password: string) => {
     const session = await loginBackend(email, password);
     const { patch, maps } = await hydrateCareStateFromBackend(session.role);
     mapsRef.current = maps;
+    lockedRoleRef.current = session.role;
     setSessionMode("backend");
+    setSessionAuthType("backend");
     setAuthUserEmail(session.email);
+    setAuthUserName(null);
     setBackendOnline(true);
     setBackendStatus("UP");
     writeStoredDemoRole(session.role);
+    writeStoredAuthMeta({ authType: "backend", email: session.email, name: null });
     rawDispatch({ type: "hydrate", state: { ...patch, role: session.role } });
     return session.role;
   }, []);
@@ -347,11 +488,16 @@ export function CareProvider({ children }: { children: ReactNode }) {
       const session = await registerBackend(params);
       const { patch, maps } = await hydrateCareStateFromBackend(session.role);
       mapsRef.current = maps;
+      const trimmedName = params.name.trim() || null;
+      lockedRoleRef.current = session.role;
       setSessionMode("backend");
+      setSessionAuthType("backend");
       setAuthUserEmail(session.email);
+      setAuthUserName(trimmedName);
       setBackendOnline(true);
       setBackendStatus("UP");
       writeStoredDemoRole(session.role);
+      writeStoredAuthMeta({ authType: "backend", email: session.email, name: trimmedName });
       rawDispatch({
         type: "hydrate",
         state: {
@@ -370,9 +516,13 @@ export function CareProvider({ children }: { children: ReactNode }) {
     if (sessionMode === "backend") {
       await logoutBackend();
     }
+    lockedRoleRef.current = null;
     setSessionMode("demo");
+    setSessionAuthType("demo");
     setAuthUserEmail(null);
+    setAuthUserName(null);
     writeStoredDemoRole(null);
+    writeStoredAuthMeta({ authType: null });
     rawDispatch({ type: "role", role: null });
   }, [sessionMode]);
 
@@ -525,9 +675,44 @@ export function CareProvider({ children }: { children: ReactNode }) {
 
   const dispatch: Dispatch<CareAction> = useCallback(
     (action: CareAction) => {
+      const lockedRole = lockedRoleRef.current;
       if (action.type === "role") {
+        if (lockedRole && action.role !== null && action.role !== lockedRole) {
+          rawDispatch({
+            type: "log",
+            message: `Blocked role switch attempt to ${action.role} while signed in as ${lockedRole}`,
+          });
+          toast.error(
+            "Role switching is disabled for signed-in accounts. Sign out to use a different account.",
+          );
+          return;
+        }
+        if (action.role === null && lockedRole) {
+          lockedRoleRef.current = null;
+          setSessionAuthType("demo");
+          setAuthUserEmail(null);
+          setAuthUserName(null);
+          writeStoredAuthMeta({ authType: null });
+        }
         writeStoredDemoRole(action.role);
+      } else if (action.type === "hydrate") {
+        if (
+          lockedRole &&
+          action.state.role !== undefined &&
+          action.state.role !== null &&
+          action.state.role !== lockedRole
+        ) {
+          const safeState = { ...action.state, role: lockedRole };
+          rawDispatch({ type: "hydrate", state: safeState });
+          toast.error(
+            "Role switching is disabled for signed-in accounts. Sign out to use a different account.",
+          );
+          return;
+        }
       } else if (action.type === "resetDemo") {
+        if (lockedRole) {
+          return;
+        }
         try {
           if (typeof window !== "undefined") {
             window.localStorage.removeItem(CONSENT_STORAGE_KEY);
@@ -686,10 +871,14 @@ export function CareProvider({ children }: { children: ReactNode }) {
         setLanguage,
         t,
         sessionMode,
+        sessionAuthType,
+        isRoleLocked: sessionAuthType !== "demo",
         authUserEmail,
+        authUserName,
         backendOnline,
         backendStatus,
         checkBackend,
+        signInLocalAccount,
         signInWithBackend,
         registerWithBackend,
         signOutSession,

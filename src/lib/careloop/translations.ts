@@ -42,7 +42,7 @@ export const en = {
   ownWorkspace: "Choose a screen in your current role’s navigation, or switch demo role.",
   app: "CareLoop",
   tagline: "Care that stays with you.",
-  hospital: "Sanjeevani Hospital",
+  hospital: "Partner Hospital",
   demo: "Demo with fake data",
   portal: "Patient portal",
   patient: "Patient",
@@ -191,7 +191,7 @@ export const en = {
   loginNavWorkspaces: "Workspaces",
   loginNavSafety: "Consent & Safety",
   loginNavLanguages: "Languages",
-  loginHeroCaption: "Sanjeevani Hospital Outpatient Lounge · Allopathy & Ayurveda · 24h Emergency",
+  loginHeroCaption: "Outpatient Lounge · Allopathy & Ayurveda · 24h Emergency",
   loginPillar1Title: "01. Before & During Visit",
   loginPillar1Desc: "10-question intake, queue tokens, and source-linked clinician briefs.",
   loginPillar2Title: "02. Daily Care & Refills",
@@ -277,7 +277,7 @@ export const en = {
   reminderPreview: "Reminder preview",
   automated: "This is an automated demo message. You can ask a human for help.",
   reminderMessage:
-    "Hello Ananya, this is your care reminder from Sanjeevani Hospital. Please follow the medicine timing in your prescription. Reply HUMAN to reach staff.",
+    "Hello Ananya, this is your care reminder from your hospital. Please follow the medicine timing in your prescription. Reply HUMAN to reach staff.",
   sms: "SMS",
   whatsapp: "WhatsApp",
   simulate: "Simulate reminder",
@@ -430,7 +430,7 @@ export const en = {
   addWalkin: "Add walk-in",
   followupsSub: "A thoughtful call can reconnect a patient to care.",
   callScript:
-    "Hello, this is Sanjeevani Hospital. We missed you at your follow-up. Is there anything we can do to help you arrange your next visit?",
+    "Hello, this is your hospital care team. We missed you at your follow-up. Is there anything we can do to help you arrange your next visit?",
   called: "Called",
   rescheduled: "Rescheduled",
   tasksSub: "Care escalations from missed doses, visits and check-ins.",
@@ -517,7 +517,7 @@ export const en = {
   sharePrescription: "Share prescription (mock)",
   handoffOff: "Pharmacy handoff consent is off. Your prescription remains available to you.",
   nearbySub: "Fictional nearby facilities. For an emergency, call 112.",
-  hospital1: "Sanjeevani Hospital",
+  hospital1: "City General Hospital",
   hospital2: "Jayanagar Community Hospital",
   hospital3: "Bengaluru Care Clinic",
   address1: "Jayanagar, Bengaluru · 1.2 km",
@@ -604,7 +604,7 @@ export const en = {
   demoResetToast: "Demo session reset to initial records.",
   redirectingSignIn: "Session ended on reload — redirecting to CareLoop sign-in…",
   sessionReloadNotice: "Signed out on page reload — select a role to reopen",
-  emergencyTopBar: "Emergency? Call 112 · Sanjeevani Hospital 24h Emergency.",
+  emergencyTopBar: "Emergency? Call 112 · 24h Hospital Emergency.",
   safetyAiRule:
     "AI assists with summaries and reminders only. Doctors write and approve every prescription.",
   tryDemoBtn: "Try the Demo",
@@ -624,7 +624,7 @@ export const en = {
   step2Desc: "Doctor reviews your source-linked brief and approves every prescription.",
   step3Title: "03. Refill",
   step3Desc: "Track daily doses, request stock-checked refills, and manage consent.",
-  loginHeroAlt: "Sunlit outpatient hospital care lounge at Sanjeevani Hospital",
+  loginHeroAlt: "Sunlit outpatient hospital care lounge",
   loginDocImgAlt: "Clinician reviewing structured patient brief on a tablet",
   loginPharmImgAlt: "Modern sunlit community pharmacy dispensing counter",
   loginNavCapabilities: "Capabilities",
@@ -663,7 +663,7 @@ export const en = {
   backToHome: "Back to CareLoop",
   privacyHeroEyebrow: "DPDP & Consent Charter",
   privacyHeroTitle: "Privacy Policy & Patient Consent Controls",
-  privacyHeroSub: "Sanjeevani Hospital CareLoop Demo · Fictional patient records only.",
+  privacyHeroSub: "CareLoop Demo · Fictional patient records only.",
   privacySec1Title: "1. Six Independent Consent Choices",
   privacySec1Body:
     "Patients independently control Care Reminders, AI Call Recording, Cross-Team Clinical Sharing, Pharmacy Handoff, Family Helper Alerts, and separate Marketing Messages (default OFF). Disabling any optional switch never blocks basic outpatient care or appointment booking.",
@@ -773,6 +773,12 @@ export const en = {
   rxExplainerSub:
     "Upload a PDF, JPG, or PNG prescription to extract written medicines and listen to a plain-language explanation in English, Kannada, or Hindi.",
   rxUploadLabel: "Upload prescription (PDF, JPG, or PNG · max 5 MB)",
+  rxChooseFile: "Choose file",
+  rxChangeFile: "Change file",
+  rxNoFileSelected: "No file selected",
+  rxDropzoneHint: "Click Choose file or drag & drop a PDF, JPG, or PNG here.",
+  rxVisionUnavailableFallback:
+    "Vision AI is temporarily unavailable on the server (check GEMINI_API_KEY in Settings > Secrets). Running offline browser OCR instead, which works best on clear printed text and never invents missing details.",
   rxAcceptedFormatsNote:
     "Accepted formats: PDF, JPG/JPEG, PNG (up to 5 MB). Documents remain private to your patient account and never invent missing dosages.",
   rxInvalidFileType: "Rejected: only valid PDF, JPG/JPEG, or PNG prescription files are supported.",
@@ -844,7 +850,7 @@ export const en = {
   forHospital: "for {hospital}",
   // Entry screen
   entryLead:
-    "Sanjeevani Hospital in Bengaluru uses CareLoop to keep booking, consultations, medicines, refills and follow-ups in one record that you and your care team share.",
+    "CareLoop helps any hospital keep booking, consultations, medicines, refills and follow-ups in one record that you and your care team share.",
   entryLoopCenterTitle: "One care record",
   entryLoopCenterSub: "from booking to follow-up",
   entryLoopCaption: "Five roles work along one thread. Choose the workspace you want to try.",
@@ -947,7 +953,7 @@ const kn: Record<TextKey, string> = {
   ownWorkspace: "ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಪಾತ್ರದ ಮೆನುವಿನಲ್ಲಿ ಪರದೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಡೆಮೊ ಪಾತ್ರ ಬದಲಿಸಿ.",
   app: "CareLoop",
   tagline: "ನಿಮ್ಮೊಂದಿಗೆ ಸದಾ ಇರುವ ಆರೈಕೆ.",
-  hospital: "ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆ",
+  hospital: "ಪಾಲುದಾರ ಆಸ್ಪತ್ರೆ",
   demo: "ನಕಲಿ ಮಾಹಿತಿಯ ಡೆಮೊ",
   portal: "ರೋಗಿ ಪೋರ್ಟಲ್",
   patient: "ರೋಗಿ",
@@ -1095,7 +1101,7 @@ const kn: Record<TextKey, string> = {
   loginNavWorkspaces: "ಕಾರ್ಯಕ್ಷೇತ್ರಗಳು",
   loginNavSafety: "ಸಮ್ಮತಿ ಮತ್ತು ಸುರಕ್ಷತೆ",
   loginNavLanguages: "ಭಾಷೆಗಳು",
-  loginHeroCaption: "ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆ ಹೊರರೋಗಿ ವಿಭಾಗ · ಅಲೋಪತಿ ಮತ್ತು ಆಯುರ್ವೇದ · 24 ಗಂಟೆ ತುರ್ತು ಸೇವೆ",
+  loginHeroCaption: "ಹೊರರೋಗಿ ವಿಭಾಗ · ಅಲೋಪತಿ ಮತ್ತು ಆಯುರ್ವೇದ · 24 ಗಂಟೆ ತುರ್ತು ಸೇವೆ",
   loginPillar1Title: "01. ಭೇಟಿಯ ಮುನ್ನ ಮತ್ತು ಸಮಯದಲ್ಲಿ",
   loginPillar1Desc: "10-ಪ್ರಶ್ನೆಗಳ ಮಾಹಿತಿ, ಸರದಿ ಟೋಕನ್‌ಗಳು ಮತ್ತು ಮೂಲ-ಸಂಪರ್ಕಿತ ವೈದ್ಯರ ಸಾರಾಂಶ.",
   loginPillar2Title: "02. ದೈನಂದಿನ ಆರೈಕೆ ಮತ್ತು ರೀಫಿಲ್",
@@ -1180,7 +1186,7 @@ const kn: Record<TextKey, string> = {
   reminderPreview: "ಜ್ಞಾಪನೆ ಮುನ್ನೋಟ",
   automated: "ಇದು ಸ್ವಯಂಚಾಲಿತ ಡೆಮೊ ಸಂದೇಶ. ಸಹಾಯಕ್ಕಾಗಿ ನೀವು ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಬಹುದು.",
   reminderMessage:
-    "ನಮಸ್ಕಾರ ಅನನ್ಯಾ, ಇದು ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆಯ ನಿಮ್ಮ ಆರೈಕೆ ಜ್ಞಾಪನೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಔಷಧ ಚೀಟಿಯ ಸಮಯವನ್ನು ಪಾಲಿಸಿ. ಸಿಬ್ಬಂದಿಗಾಗಿ HUMAN ಎಂದು ಉತ್ತರಿಸಿ.",
+    "ನಮಸ್ಕಾರ ಅನನ್ಯಾ, ಇದು ನಿಮ್ಮ ಆಸ್ಪತ್ರೆಯ ಆರೈಕೆ ಜ್ಞಾಪನೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಔಷಧ ಚೀಟಿಯ ಸಮಯವನ್ನು ಪಾಲಿಸಿ. ಸಿಬ್ಬಂದಿಗಾಗಿ HUMAN ಎಂದು ಉತ್ತರಿಸಿ.",
   sms: "SMS",
   whatsapp: "WhatsApp",
   simulate: "ಜ್ಞಾಪನೆ ಸಿಮ್ಯುಲೇಟ್ ಮಾಡಿ",
@@ -1331,7 +1337,7 @@ const kn: Record<TextKey, string> = {
   addWalkin: "ನೇರ ಭೇಟಿ ಸೇರಿಸಿ",
   followupsSub: "ಕಾಳಜಿಯುತ ಕರೆಯು ರೋಗಿಯನ್ನು ಮತ್ತೆ ಆರೈಕೆಗೆ ಜೋಡಿಸಬಹುದು.",
   callScript:
-    "ನಮಸ್ಕಾರ, ಇದು ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆ. ನಿಮ್ಮ ಫಾಲೋ-ಅಪ್‌ನಲ್ಲಿ ನಿಮ್ಮನ್ನು ತಪ್ಪಿಸಿಕೊಂಡೆವು. ನಿಮ್ಮ ಮುಂದಿನ ಭೇಟಿಯನ್ನು ವ್ಯವಸ್ಥೆ ಮಾಡಲು ನಾವು ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?",
+    "ನಮಸ್ಕಾರ, ಇದು ನಿಮ್ಮ ಆಸ್ಪತ್ರೆಯ ಆರೈಕೆ ತಂಡ. ನಿಮ್ಮ ಫಾಲೋ-ಅಪ್‌ನಲ್ಲಿ ನಿಮ್ಮನ್ನು ತಪ್ಪಿಸಿಕೊಂಡೆವು. ನಿಮ್ಮ ಮುಂದಿನ ಭೇಟಿಯನ್ನು ವ್ಯವಸ್ಥೆ ಮಾಡಲು ನಾವು ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?",
   called: "ಕರೆ ಮಾಡಲಾಗಿದೆ",
   rescheduled: "ಮರುನಿಗದಿ ಮಾಡಲಾಗಿದೆ",
   tasksSub: "ತಪ್ಪಿದ ಡೋಸ್, ಭೇಟಿ ಮತ್ತು ಚೆಕ್-ಇನ್‌ಗಳಿಂದ ಬಂದ ಆರೈಕೆ ಕಾರ್ಯಗಳು.",
@@ -1414,7 +1420,7 @@ const kn: Record<TextKey, string> = {
   sharePrescription: "ಔಷಧ ಚೀಟಿ ಹಂಚಿಕೊಳ್ಳಿ (ನಕಲಿ)",
   handoffOff: "ಫಾರ್ಮಸಿ ಹಂಚಿಕೆ ಸಮ್ಮತಿ ಆಫ್ ಆಗಿದೆ. ನಿಮ್ಮ ಔಷಧ ಚೀಟಿ ನಿಮಗೆ ಲಭ್ಯವಿರುತ್ತದೆ.",
   nearbySub: "ಕಾಲ್ಪನಿಕ ಹತ್ತಿರದ ಆಸ್ಪತ್ರೆಗಳು. ತುರ್ತು ಪರಿಸ್ಥಿತಿಯಲ್ಲಿ 112 ಕರೆ ಮಾಡಿ.",
-  hospital1: "ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆ",
+  hospital1: "ಸಿಟಿ ಜನರಲ್ ಆಸ್ಪತ್ರೆ",
   hospital2: "ಜಯನಗರ ಸಮುದಾಯ ಆಸ್ಪತ್ರೆ",
   hospital3: "ಬೆಂಗಳೂರು ಕೇರ್ ಕ್ಲಿನಿಕ್",
   address1: "ಜಯನಗರ, ಬೆಂಗಳೂರು · 1.2 ಕಿ.ಮೀ",
@@ -1497,7 +1503,7 @@ const kn: Record<TextKey, string> = {
   demoResetToast: "ಡೆಮೊ ಸೆಷನ್ ಅನ್ನು ಆರಂಭಿಕ ದಾಖಲೆಗಳಿಗೆ ಮರುಹೊಂದಿಸಲಾಗಿದೆ.",
   redirectingSignIn: "ರಿಲೋಡ್‌ನಲ್ಲಿ ಸೆಷನ್ ಮುಗಿದಿದೆ — CareLoop ಸೈನ್-ಇನ್‌ಗೆ ಮರುನಿರ್ದೇಶಿಸಲಾಗುತ್ತಿದೆ…",
   sessionReloadNotice: "ಪುಟ ರಿಲೋಡ್ ಆದಾಗ ಸೈನ್ ಔಟ್ ಆಗಿದೆ — ಮತ್ತೆ ತೆರೆಯಲು ಪಾತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
-  emergencyTopBar: "ತುರ್ತು ಪರಿಸ್ಥಿತಿಯೇ? 112 ಕ್ಕೆ ಕರೆ ಮಾಡಿ · ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆ 24 ಗಂಟೆ ತುರ್ತು ಸೇವೆ.",
+  emergencyTopBar: "ತುರ್ತು ಪರಿಸ್ಥಿತಿಯೇ? 112 ಕ್ಕೆ ಕರೆ ಮಾಡಿ · 24 ಗಂಟೆ ಆಸ್ಪತ್ರೆ ತುರ್ತು ಸೇವೆ.",
   safetyAiRule:
     "AI ಸಾರಾಂಶ ಮತ್ತು ಜ್ಞಾಪನೆಗಳಿಗೆ ಮಾತ್ರ ಸಹಾಯ ಮಾಡುತ್ತದೆ. ವೈದ್ಯರು ಪ್ರತಿ ಔಷಧ ಚೀಟಿಯನ್ನು ಬರೆಯುತ್ತಾರೆ ಮತ್ತು ಅನುಮೋದಿಸುತ್ತಾರೆ.",
   tryDemoBtn: "ಡೆಮೊ ಪ್ರಯತ್ನಿಸಿ",
@@ -1517,7 +1523,7 @@ const kn: Record<TextKey, string> = {
   step2Desc: "ವೈದ್ಯರು ನಿಮ್ಮ ಮೂಲ-ಸಂಪರ್ಕಿತ ಸಾರಾಂಶವನ್ನು ಪರಿಶೀಲಿಸಿ ಪ್ರತಿ ಔಷಧ ಚೀಟಿಯನ್ನು ಅನುಮೋದಿಸುತ್ತಾರೆ.",
   step3Title: "03. ರೀಫಿಲ್",
   step3Desc: "ದೈನಂದಿನ ಡೋಸ್ ಟ್ರ್ಯಾಕ್ ಮಾಡಿ, ಸ್ಟಾಕ್ ಪರಿಶೀಲಿಸಿದ ರೀಫಿಲ್ ಕೇಳಿ ಮತ್ತು ಸಮ್ಮತಿ ನಿರ್ವಹಿಸಿ.",
-  loginHeroAlt: "ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆಯ ಪ್ರಕಾಶಮಾನವಾದ ಹೊರರೋಗಿ ವಿಶ್ರಾಂತಿ ಕೋಣೆ",
+  loginHeroAlt: "ಪ್ರಕಾಶಮಾನವಾದ ಹೊರರೋಗಿ ವಿಶ್ರಾಂತಿ ಕೋಣೆ",
   loginDocImgAlt: "ಟ್ಯಾಬ್ಲೆಟ್‌ನಲ್ಲಿ ರೋಗಿಯ ಸಾರಾಂಶವನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿರುವ ವೈದ್ಯರು",
   loginPharmImgAlt: "ಆಧುನಿಕ ಸಮುದಾಯ ಔಷಧಾಲಯ ವಿತರಣಾ ಕೌಂಟರ್",
   loginNavCapabilities: "ಸಾಮರ್ಥ್ಯಗಳು",
@@ -1555,7 +1561,7 @@ const kn: Record<TextKey, string> = {
   backToHome: "CareLoop ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
   privacyHeroEyebrow: "DPDP ಮತ್ತು ಸಮ್ಮತಿ ಸನ್ನದು",
   privacyHeroTitle: "ಗೌಪ್ಯತಾ ನೀತಿ ಮತ್ತು ರೋಗಿ ಸಮ್ಮತಿ ನಿಯಂತ್ರಣಗಳು",
-  privacyHeroSub: "ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆ CareLoop ಡೆಮೊ · ಕಾಲ್ಪನಿಕ ರೋಗಿ ದಾಖಲೆಗಳು ಮಾತ್ರ.",
+  privacyHeroSub: "CareLoop ಡೆಮೊ · ಕಾಲ್ಪನಿಕ ರೋಗಿ ದಾಖಲೆಗಳು ಮಾತ್ರ.",
   privacySec1Title: "1. ಆರು ಸ್ವತಂತ್ರ ಸಮ್ಮತಿ ಆಯ್ಕೆಗಳು",
   privacySec1Body:
     "ರೋಗಿಗಳು ಆರೈಕೆ ಜ್ಞಾಪನೆಗಳು, AI ಕರೆ ರೆಕಾರ್ಡಿಂಗ್, ತಂಡದ ಹಂಚಿಕೆ, ಫಾರ್ಮಸಿ ಹಂಚಿಕೆ, ಕುಟುಂಬ ಸಹಾಯಕ ಎಚ್ಚರಿಕೆಗಳು ಮತ್ತು ಮಾರ್ಕೆಟಿಂಗ್ ಸಂದೇಶಗಳನ್ನು (ಡೀಫಾಲ್ಟ್ ಆಫ್) ಸ್ವತಂತ್ರವಾಗಿ ನಿಯಂತ್ರಿಸುತ್ತಾರೆ. ಯಾವುದೇ ಐಚ್ಛಿಕ ಸ್ವಿಚ್ ಆಫ್ ಮಾಡಿದರೂ ಮೂಲ ಆರೈಕೆ ನಿಲ್ಲುವುದಿಲ್ಲ.",
@@ -1662,6 +1668,12 @@ const kn: Record<TextKey, string> = {
   rxExplainerSub:
     "ಬರೆದ ಔಷಧಿಗಳನ್ನು ಓದಲು ಮತ್ತು ಕನ್ನಡ, ಇಂಗ್ಲಿಷ್ ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಸರಳ ಧ್ವನಿ ವಿವರಣೆ ಕೇಳಲು PDF, JPG ಅಥವಾ PNG ಔಷಧ ಚೀಟಿಯನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
   rxUploadLabel: "ಔಷಧ ಚೀಟಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ (PDF, JPG, ಅಥವಾ PNG · ಗರಿಷ್ಠ 5 MB)",
+  rxChooseFile: "ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ",
+  rxChangeFile: "ಫೈಲ್ ಬದಲಾಯಿಸಿ",
+  rxNoFileSelected: "ಯಾವುದೇ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿಲ್ಲ",
+  rxDropzoneHint: "ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ ಬಟನ್ ಒತ್ತಿ ಅಥವಾ PDF, JPG, PNG ಫೈಲ್ ಇಲ್ಲಿ ಎಳೆದು ಬಿಡಿ.",
+  rxVisionUnavailableFallback:
+    "ಸರ್ವರ್‌ನಲ್ಲಿ Vision AI ತಾತ್ಕಾಲಿಕವಾಗಿ ಲಭ್ಯವಿಲ್ಲ (Settings > Secrets ನಲ್ಲಿ GEMINI_API_KEY ಪರಿಶೀಲಿಸಿ). ಬದಲಿಗೆ ಆಫ್‌ಲೈನ್ ಬ್ರೌಸರ್ OCR ಬಳಸಲಾಗುತ್ತಿದೆ; ಇದು ಸ್ಪಷ್ಟ ಮುದ್ರಿತ ಪಠ್ಯಕ್ಕೆ ಉತ್ತಮವಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.",
   rxAcceptedFormatsNote:
     "ಅನುಮೋದಿತ ಸ್ವರೂಪಗಳು: PDF, JPG/JPEG, PNG (5 MB ವರೆಗೆ). ದಾಖಲೆಗಳು ನಿಮ್ಮ ಖಾತೆಗೆ ಮಾತ್ರ ಖಾಸಗಿಯಾಗಿರುತ್ತವೆ.",
   rxInvalidFileType: "ತಿರಸ್ಕರಿಸಲಾಗಿದೆ: ಮಾನ್ಯ PDF, JPG/JPEG ಅಥವಾ PNG ಔಷಧ ಚೀಟಿ ಫೈಲ್‌ಗಳು ಮಾತ್ರ ಸ್ವೀಕರಿಸಲ್ಪಡುತ್ತವೆ.",
@@ -1728,7 +1740,7 @@ const kn: Record<TextKey, string> = {
   langHi: "हिन्दी",
   forHospital: "{hospital} ಗಾಗಿ",
   entryLead:
-    "ಬೆಂಗಳೂರಿನ ಸಂಜೀವಿನಿ ಆಸ್ಪತ್ರೆಯು ಬುಕ್ಕಿಂಗ್, ಸಮಾಲೋಚನೆ, ಔಷಧಗಳು, ರೀಫಿಲ್ ಮತ್ತು ಫಾಲೋ-ಅಪ್ ಎಲ್ಲವನ್ನೂ ನೀವು ಮತ್ತು ನಿಮ್ಮ ಆರೈಕೆ ತಂಡ ಒಟ್ಟಿಗೆ ಬಳಸುವ ಒಂದೇ ದಾಖಲೆಯಲ್ಲಿ ಇಡಲು CareLoop ಅನ್ನು ಬಳಸುತ್ತದೆ.",
+    "CareLoop ಯಾವುದೇ ಆಸ್ಪತ್ರೆಯ ಬುಕ್ಕಿಂಗ್, ಸಮಾಲೋಚನೆ, ಔಷಧಗಳು, ರೀಫಿಲ್ ಮತ್ತು ಫಾಲೋ-ಅಪ್ ಎಲ್ಲವನ್ನೂ ನೀವು ಮತ್ತು ನಿಮ್ಮ ಆರೈಕೆ ತಂಡ ಒಟ್ಟಿಗೆ ಬಳಸುವ ಒಂದೇ ದಾಖಲೆಯಲ್ಲಿ ಇಡಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ.",
   entryLoopCenterTitle: "ಒಂದು ಆರೈಕೆ ದಾಖಲೆ",
   entryLoopCenterSub: "ಬುಕ್ಕಿಂಗ್‌ನಿಂದ ಫಾಲೋ-ಅಪ್ ವರೆಗೆ",
   entryLoopCaption:
@@ -1830,7 +1842,7 @@ const hi: Record<TextKey, string> = {
   ownWorkspace: "अपनी वर्तमान भूमिका के नेविगेशन में स्क्रीन चुनें या डेमो भूमिका बदलें।",
   app: "CareLoop",
   tagline: "देखभाल जो आपके साथ रहे।",
-  hospital: "संजीवनी अस्पताल",
+  hospital: "पार्टनर अस्पताल",
   demo: "नकली डेटा के साथ डेमो",
   portal: "मरीज़ पोर्टल",
   patient: "मरीज़",
@@ -1978,7 +1990,7 @@ const hi: Record<TextKey, string> = {
   loginNavWorkspaces: "कार्यक्षेत्र",
   loginNavSafety: "सहमति और सुरक्षा",
   loginNavLanguages: "भाषाएँ",
-  loginHeroCaption: "संजीवनी अस्पताल ओपीडी · एलोपैथी और आयुर्वेद · 24 घंटे आपातकालीन सेवा",
+  loginHeroCaption: "ओपीडी लाउंज · एलोपैथी और आयुर्वेद · 24 घंटे आपातकालीन सेवा",
   loginPillar1Title: "01. विज़िट से पहले और दौरान",
   loginPillar1Desc: "10-प्रश्न जानकारी, कतार टोकन और स्रोत-आधारित चिकित्सक सारांश।",
   loginPillar2Title: "02. दैनिक देखभाल और रीफिल",
@@ -2063,7 +2075,7 @@ const hi: Record<TextKey, string> = {
   reminderPreview: "रिमाइंडर पूर्वावलोकन",
   automated: "यह एक स्वचालित डेमो संदेश है। आप सहायता के लिए स्टाफ से पूछ सकते हैं।",
   reminderMessage:
-    "नमस्ते अनन्या, यह संजीवनी अस्पताल से आपका देखभाल रिमाइंडर है। कृपया नुस्खे के अनुसार दवा का समय मानें। स्टाफ के लिए HUMAN लिखें।",
+    "नमस्ते अनन्या, यह आपके अस्पताल से आपका देखभाल रिमाइंडर है। कृपया नुस्खे के अनुसार दवा का समय मानें। स्टाफ के लिए HUMAN लिखें।",
   sms: "SMS",
   whatsapp: "WhatsApp",
   simulate: "रिमाइंडर सिम्युलेट करें",
@@ -2213,7 +2225,7 @@ const hi: Record<TextKey, string> = {
   addWalkin: "वॉक-इन जोड़ें",
   followupsSub: "एक संवेदनशील कॉल मरीज़ को फिर से देखभाल से जोड़ सकती है।",
   callScript:
-    "नमस्ते, यह संजीवनी अस्पताल है। हम आपके फॉलो-अप पर आपसे नहीं मिल पाए। क्या हम आपकी अगली विज़िट तय करने में कोई मदद कर सकते हैं?",
+    "नमस्ते, यह आपकी अस्पताल देखभाल टीम है। हम आपके फॉलो-अप पर आपसे नहीं मिल पाए। क्या हम आपकी अगली विज़िट तय करने में कोई मदद कर सकते हैं?",
   called: "कॉल किया गया",
   rescheduled: "पुनः निर्धारित",
   tasksSub: "छूटी खुराक, विज़िट और चेक-इन से उत्पन्न देखभाल कार्य।",
@@ -2296,7 +2308,7 @@ const hi: Record<TextKey, string> = {
   sharePrescription: "नुस्खा साझा करें (नकली)",
   handoffOff: "फार्मेसी हैंडऑफ़ सहमति बंद है। आपका नुस्खा आपके पास उपलब्ध रहता है।",
   nearbySub: "काल्पनिक नज़दीकी सुविधाएँ। आपात स्थिति में 112 पर कॉल करें।",
-  hospital1: "संजीवनी अस्पताल",
+  hospital1: "सिटी जनरल अस्पताल",
   hospital2: "जयनगर सामुदायिक अस्पताल",
   hospital3: "बेंगलुरु केयर क्लिनिक",
   address1: "जयनगर, बेंगलुरु · 1.2 किमी",
@@ -2379,7 +2391,7 @@ const hi: Record<TextKey, string> = {
   demoResetToast: "डेमो सत्र प्रारंभिक रिकॉर्ड पर रीसेट हो गया।",
   redirectingSignIn: "रीलोड पर सत्र समाप्त हुआ — CareLoop साइन-इन पर जा रहे हैं…",
   sessionReloadNotice: "पेज रीलोड पर साइन आउट हुआ — फिर से खोलने के लिए भूमिका चुनें",
-  emergencyTopBar: "आपातकालीन स्थिति? 112 पर कॉल करें · संजीवनी अस्पताल 24 घंटे आपातकालीन सेवा।",
+  emergencyTopBar: "आपातकालीन स्थिति? 112 पर कॉल करें · 24 घंटे अस्पताल आपातकालीन सेवा।",
   safetyAiRule: "AI केवल सारांश और रिमाइंडर में मदद करता है। डॉक्टर हर नुस्खा लिखते और स्वीकृत करते हैं।",
   tryDemoBtn: "डेमो आज़माएँ",
   demoPasswordHint:
@@ -2398,7 +2410,7 @@ const hi: Record<TextKey, string> = {
   step2Desc: "डॉक्टर स्रोत-आधारित सारांश देखकर हर नुस्खे को स्वीकृत करते हैं।",
   step3Title: "03. रीफिल करें",
   step3Desc: "दैनिक खुराक ट्रैक करें, स्टॉक-सत्यापित रीफिल माँगें और सहमति संभालें।",
-  loginHeroAlt: "संजीवनी अस्पताल का उजला बाह्य रोगी देखभाल कक्ष",
+  loginHeroAlt: "उजला बाह्य रोगी देखभाल कक्ष",
   loginDocImgAlt: "टैबलेट पर मरीज़ का सारांश देखते हुए चिकित्सक",
   loginPharmImgAlt: "आधुनिक सामुदायिक फार्मेसी वितरण काउंटर",
   loginNavCapabilities: "क्षमताएँ",
@@ -2435,7 +2447,7 @@ const hi: Record<TextKey, string> = {
   backToHome: "CareLoop मुख्य पृष्ठ पर लौटें",
   privacyHeroEyebrow: "DPDP और सहमति चार्टर",
   privacyHeroTitle: "गोपनीयता नीति और मरीज़ सहमति नियंत्रण",
-  privacyHeroSub: "संजीवनी अस्पताल CareLoop डेमो · केवल काल्पनिक मरीज़ रिकॉर्ड।",
+  privacyHeroSub: "CareLoop डेमो · केवल काल्पनिक मरीज़ रिकॉर्ड।",
   privacySec1Title: "1. छह स्वतंत्र सहमति विकल्प",
   privacySec1Body:
     "मरीज़ देखभाल रिमाइंडर, AI कॉल रिकॉर्डिंग, टीम साझाकरण, फार्मेसी हैंडऑफ़, परिवार सहायक अलर्ट और मार्केटिंग संदेश (डिफ़ॉल्ट बंद) को स्वतंत्र रूप से नियंत्रित करते हैं। कोई भी वैकल्पिक स्विच बंद करने से मूल देखभाल नहीं रुकती।",
@@ -2543,6 +2555,12 @@ const hi: Record<TextKey, string> = {
   rxExplainerSub:
     "लिखी हुई दवाइयाँ निकालने और अंग्रेज़ी, कन्नड़ या हिंदी में सरल भाषा में सुनने के लिए PDF, JPG या PNG नुस्खा अपलोड करें।",
   rxUploadLabel: "नुस्खा अपलोड करें (PDF, JPG, या PNG · अधिकतम 5 MB)",
+  rxChooseFile: "फ़ाइल चुनें",
+  rxChangeFile: "फ़ाइल बदलें",
+  rxNoFileSelected: "कोई फ़ाइल नहीं चुनी गई",
+  rxDropzoneHint: "फ़ाइल चुनें पर क्लिक करें या PDF, JPG, PNG यहाँ ड्रैग और ड्रॉप करें।",
+  rxVisionUnavailableFallback:
+    "सर्वर पर Vision AI अस्थायी रूप से उपलब्ध नहीं है (Settings > Secrets में GEMINI_API_KEY जांचें)। इसके बजाय ऑफ़लाइन ब्राउज़र OCR चल रहा है, जो साफ़ छपे हुए पाठ पर सबसे अच्छा काम करता है।",
   rxAcceptedFormatsNote:
     "स्वीकृत फ़ॉर्मेट: PDF, JPG/JPEG, PNG (5 MB तक)। दस्तावेज़ आपके खाते में निजी रहते हैं और खुराक का अनुमान कभी नहीं लगाते।",
   rxInvalidFileType: "अस्वीकृत: केवल मान्य PDF, JPG/JPEG या PNG नुस्खा फ़ाइलें स्वीकार की जाती हैं।",
@@ -2607,7 +2625,7 @@ const hi: Record<TextKey, string> = {
   langHi: "हिन्दी",
   forHospital: "{hospital} के लिए",
   entryLead:
-    "बेंगलुरु के संजीवनी अस्पताल में CareLoop बुकिंग, परामर्श, दवाएँ, रिफिल और फॉलो-अप को एक ही रिकॉर्ड में रखता है, जिसे आप और आपकी देखभाल टीम साझा करती हैं।",
+    "CareLoop किसी भी अस्पताल में बुकिंग, परामर्श, दवाएँ, रिफिल और फॉलो-अप को एक ही रिकॉर्ड में रखता है, जिसे आप और आपकी देखभाल टीम साझा करती हैं।",
   entryLoopCenterTitle: "एक हेल्थ रिकॉर्ड",
   entryLoopCenterSub: "बुकिंग से फॉलो-अप तक",
   entryLoopCaption: "पाँच भूमिकाएँ एक ही धागे पर काम करती हैं। जिस कार्यक्षेत्र को आज़माना चाहते हैं, उसे चुनें।",

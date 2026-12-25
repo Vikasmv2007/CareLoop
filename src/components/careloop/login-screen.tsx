@@ -257,6 +257,7 @@ export function LoginScreen({
     backendOnline,
     backendStatus,
     checkBackend,
+    signInLocalAccount,
     signInWithBackend,
     registerWithBackend,
   } = useCare();
@@ -557,14 +558,6 @@ export function LoginScreen({
         await globalThis.crypto.subtle.digest("SHA-256", bytes);
       }
       if (authMode === "signup") {
-        if (selectedRole === "patient") {
-          dispatch({
-            type: "profile",
-            profile: { ...state.patient, name: trimmedName },
-          });
-        } else if (selectedRole === "walkin") {
-          dispatch({ type: "register", name: trimmedName });
-        }
         toast.success(t("loginSignUpSuccess"));
       }
       setFailedAttempts(0);
@@ -572,7 +565,18 @@ export function LoginScreen({
       setPassword("");
       setConfirmPassword("");
       setError("");
-      onSelectRole(selectedRole);
+      signInLocalAccount({
+        role: selectedRole,
+        email: normalizedIdentifier,
+        mode: authMode === "signup" ? "signup" : "credentials",
+        name: authMode === "signup" ? trimmedName : undefined,
+      });
+      if (typeof window !== "undefined") {
+        const currentPath = window.location.pathname;
+        if (!currentPath.startsWith("/workspace/")) {
+          void router.navigate({ to: "/workspace/$view", params: { view: "overview" } });
+        }
+      }
       return;
     }
 
