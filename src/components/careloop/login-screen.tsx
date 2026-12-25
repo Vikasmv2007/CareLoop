@@ -24,7 +24,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { hasConfiguredBackendBase } from "@/lib/careloop/api";
-import { useCare } from "@/lib/careloop/store";
+import { useCare, readLocalAccountProfile } from "@/lib/careloop/store";
 import { useTheme } from "@/lib/careloop/theme";
 import {
   roleViews,
@@ -289,6 +289,7 @@ export function LoginScreen({
   });
   const firstRoleRef = useRef<HTMLButtonElement | null>(null);
   const signUpNameRef = useRef<HTMLInputElement | null>(null);
+  const lastAutoFilledNameRef = useRef<string>("");
 
   const currentStage = journeyStages.find((s) => s.id === activeStage) ?? journeyStages[0]!;
   const totalSafetyChecks =
@@ -569,7 +570,7 @@ export function LoginScreen({
         role: selectedRole,
         email: normalizedIdentifier,
         mode: authMode === "signup" ? "signup" : "credentials",
-        name: authMode === "signup" ? trimmedName : undefined,
+        name: trimmedName || undefined,
       });
       if (typeof window !== "undefined") {
         const currentPath = window.location.pathname;
@@ -1004,26 +1005,38 @@ export function LoginScreen({
                       </div>
 
                       {(authMode === "signup" ||
-                        (liveBackendAvailable &&
-                          useBackendApi &&
-                          backendAction === "register")) && (
-                        <label className="care-field">
-                          <span>{t("patientName")}</span>
-                          <input
-                            ref={authMode === "signup" ? signUpNameRef : undefined}
-                            type="text"
-                            autoComplete="name"
-                            required
-                            maxLength={120}
-                            value={fullName}
-                            onChange={(e) => {
-                              setFullName(e.target.value);
-                              if (error) setError("");
-                            }}
-                            placeholder={t("loginFullNamePlaceholder")}
-                          />
-                        </label>
-                      )}
+                        authMode === "credentials" ||
+                        (liveBackendAvailable && useBackendApi && backendAction === "register")) &&
+                        !(useBackendApi && backendAction === "login") && (
+                          <label className="care-field">
+                            <span>
+                              {authMode === "credentials" && !useBackendApi
+                                ? t("loginOptionalNameLabel")
+                                : t("patientName")}
+                            </span>
+                            <input
+                              ref={authMode === "signup" ? signUpNameRef : undefined}
+                              type="text"
+                              autoComplete="name"
+                              required={
+                                authMode === "signup" ||
+                                (useBackendApi && backendAction === "register")
+                              }
+                              maxLength={120}
+                              value={fullName}
+                              onChange={(e) => {
+                                lastAutoFilledNameRef.current = "";
+                                setFullName(e.target.value);
+                                if (error) setError("");
+                              }}
+                              placeholder={
+                                authMode === "credentials" && !useBackendApi
+                                  ? t("loginOptionalNamePlaceholder")
+                                  : t("loginFullNamePlaceholder")
+                              }
+                            />
+                          </label>
+                        )}
 
                       <label className="care-field">
                         <span>{identifierMeta.label}</span>
@@ -1037,7 +1050,24 @@ export function LoginScreen({
                           aria-invalid={Boolean(error)}
                           value={email}
                           onChange={(e) => {
-                            setEmail(e.target.value);
+                            const nextEmail = e.target.value;
+                            setEmail(nextEmail);
+                            if (authMode === "credentials" && !useBackendApi) {
+                              const saved = readLocalAccountProfile(nextEmail);
+                              if (
+                                saved?.name &&
+                                (!fullName.trim() || fullName === lastAutoFilledNameRef.current)
+                              ) {
+                                lastAutoFilledNameRef.current = saved.name;
+                                setFullName(saved.name);
+                              } else if (
+                                !saved?.name &&
+                                fullName === lastAutoFilledNameRef.current
+                              ) {
+                                lastAutoFilledNameRef.current = "";
+                                setFullName("");
+                              }
+                            }
                             if (error) setError("");
                           }}
                           placeholder={identifierMeta.placeholder}

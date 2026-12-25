@@ -103,6 +103,7 @@ export const ROLE_STORAGE_KEY = "careloop_demo_role";
 export const AUTH_TYPE_STORAGE_KEY = "careloop_auth_type";
 export const AUTH_EMAIL_STORAGE_KEY = "careloop_auth_email";
 export const AUTH_NAME_STORAGE_KEY = "careloop_auth_name";
+export const LOCAL_ACCOUNTS_STORAGE_KEY = "careloop_local_accounts";
 export const CONSENT_STORAGE_KEY = "careloop_demo_consent";
 export const APPOINTMENTS_STORAGE_KEY = "careloop_demo_appointments";
 
@@ -208,6 +209,103 @@ function writeStoredAuthMeta(meta: {
   } catch {
     // ignore storage errors
   }
+}
+
+export interface LocalAccountProfile {
+  name: string;
+  role: Role;
+}
+
+export function deriveDisplayNameFromIdentifier(identifier: string): string {
+  const clean = identifier.trim();
+  if (!clean) return "CareLoop User";
+  const localPart = (clean.includes("@") ? clean.split("@")[0] : clean) ?? clean;
+  const parts = localPart
+    .split(/[._-]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length > 1) {
+    return parts
+      .map((part) => (/^\d+$/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+      .join(" ");
+  }
+  return localPart;
+}
+
+export function readLocalAccountProfile(identifier: string): LocalAccountProfile | null {
+  if (typeof window === "undefined") return null;
+  const key = identifier.trim().toLowerCase();
+  if (!key) return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const entry = parsed?.[key];
+    if (!entry || typeof entry !== "object") return null;
+    const rec = entry as Record<string, unknown>;
+    if (
+      typeof rec["name"] === "string" &&
+      rec["name"].trim() &&
+      VALID_ROLES.has(rec["role"] as Role)
+    ) {
+      return { name: rec["name"].trim(), role: rec["role"] as Role };
+    }
+  } catch {
+    // ignore malformed storage
+  }
+  return null;
+}
+
+function writeLocalAccountProfile(identifier: string, profile: LocalAccountProfile): void {
+  if (typeof window === "undefined") return;
+  const key = identifier.trim().toLowerCase();
+  if (!key || !profile.name.trim()) return;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_STORAGE_KEY);
+    const existing = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const next = {
+      ...(existing && typeof existing === "object" ? existing : {}),
+      [key]: { name: profile.name.trim(), role: profile.role },
+    };
+    window.localStorage.setItem(LOCAL_ACCOUNTS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function remapPatientRecordOwner(
+  stateSlice: {
+    appointments?: Appointment[];
+    refills?: CareState["refills"];
+    tasks?: CareState["tasks"];
+  },
+  fromName: string,
+  toName: string,
+) {
+  if (!toName || fromName === toName) return {};
+  return {
+    ...(stateSlice.appointments
+      ? {
+          appointments: stateSlice.appointments.map((a) =>
+            a.patient === fromName ? { ...a, patient: toName } : a,
+          ),
+        }
+      : {}),
+    ...(stateSlice.refills
+      ? {
+          refills: stateSlice.refills.map((r) =>
+            r.patient === fromName ? { ...r, patient: toName } : r,
+          ),
+        }
+      : {}),
+    ...(stateSlice.tasks
+      ? {
+          tasks: stateSlice.tasks.map((tItem) =>
+            tItem.patient === fromName ? { ...tItem, patient: toName } : tItem,
+          ),
+        }
+      : {}),
+  };
 }
 
 interface StoredConsentPayload {
@@ -360,18 +458,33 @@ export function CareProvider({ children }: { children: ReactNode }) {
     const authMeta = readStoredAuthMeta();
     const patch = readStoredHydrationPatch();
     if (authMeta.authType !== "demo" && patch?.role) {
+      const savedAccount = authMeta.email ? readLocalAccountProfile(authMeta.email) : null;
+      const resolvedName =
+        authMeta.name ??
+        savedAccount?.name ??
+        (authMeta.email ? deriveDisplayNameFromIdentifier(authMeta.email) : null);
       lockedRoleRef.current = patch.role;
       setSessionAuthType(authMeta.authType);
       setAuthUserEmail(authMeta.email);
-      setAuthUserName(authMeta.name);
+      setAuthUserName(resolvedName);
       if (authMeta.authType === "backend") {
         setSessionMode("backend");
       }
-      if (authMeta.name && patch.role === "patient") {
+      if (resolvedName && patch.role === "patient") {
+        const baseAppts = patch.appointments ?? initialState.appointments;
         patch.patient = {
           ...(patch.patient ?? initialState.patient),
-          name: authMeta.name,
+          name: resolvedName,
         };
+        patch.appointments = baseAppts.map((a) =>
+          a.patient === initialState.patient.name ? { ...a, patient: resolvedName } : a,
+        );
+        patch.refills = initialState.refills.map((r) =>
+          r.patient === initialState.patient.name ? { ...r, patient: resolvedName } : r,
+        );
+        patch.tasks = initialState.tasks.map((tItem) =>
+          tItem.patient === initialState.patient.name ? { ...tItem, patient: resolvedName } : tItem,
+        );
       }
     }
     if (patch) {
@@ -440,30 +553,46 @@ export function CareProvider({ children }: { children: ReactNode }) {
 
   const signInLocalAccount = useCallback(
     (params: { role: Role; email: string; mode: "credentials" | "signup"; name?: string }) => {
-      const trimmedName = params.name?.trim() || null;
+      const normalizedId = params.email.trim().toLowerCase();
+      const savedAccount = readLocalAccountProfile(normalizedId);
+      const resolvedName =
+        params.name?.trim() || savedAccount?.name || deriveDisplayNameFromIdentifier(normalizedId);
       lockedRoleRef.current = params.role;
       setSessionMode("demo");
       setSessionAuthType(params.mode);
-      setAuthUserEmail(params.email);
-      setAuthUserName(trimmedName);
+      setAuthUserEmail(normalizedId);
+      setAuthUserName(resolvedName);
       writeStoredDemoRole(params.role);
       writeStoredAuthMeta({
         authType: params.mode,
-        email: params.email,
-        name: trimmedName,
+        email: normalizedId,
+        name: resolvedName,
       });
+      writeLocalAccountProfile(normalizedId, { name: resolvedName, role: params.role });
+
       const patch: Partial<CareState> = { role: params.role };
-      if (params.mode === "signup" && trimmedName) {
-        if (params.role === "patient") {
-          patch.patient = { ...state.patient, name: trimmedName };
-        } else if (params.role === "walkin") {
-          patch.walkinRegistered = true;
-          patch.walkinGuestName = trimmedName;
-        }
+      if (params.role === "patient") {
+        const currentPatientName = state.patient.name;
+        patch.patient = { ...state.patient, name: resolvedName };
+        Object.assign(
+          patch,
+          remapPatientRecordOwner(
+            {
+              appointments: state.appointments,
+              refills: state.refills,
+              tasks: state.tasks,
+            },
+            currentPatientName,
+            resolvedName,
+          ),
+        );
+      } else if (params.role === "walkin") {
+        patch.walkinRegistered = true;
+        patch.walkinGuestName = resolvedName;
       }
       rawDispatch({ type: "hydrate", state: patch });
     },
-    [state.patient],
+    [state.appointments, state.patient, state.refills, state.tasks],
   );
 
   const signInWithBackend = useCallback(async (email: string, password: string) => {
@@ -524,6 +653,13 @@ export function CareProvider({ children }: { children: ReactNode }) {
     writeStoredDemoRole(null);
     writeStoredAuthMeta({ authType: null });
     rawDispatch({ type: "role", role: null });
+    rawDispatch({
+      type: "hydrate",
+      state: {
+        role: null,
+        patient: structuredClone(initialState.patient),
+      },
+    });
   }, [sessionMode]);
 
   const saveConsent = useCallback(
@@ -773,6 +909,22 @@ export function CareProvider({ children }: { children: ReactNode }) {
             // ignore storage errors on direct dispatch
           }
         }
+      } else if (action.type === "profile") {
+        const updatedName = action.profile.name.trim();
+        if (lockedRole && updatedName) {
+          setAuthUserName(updatedName);
+          writeStoredAuthMeta({
+            authType: sessionAuthType,
+            email: authUserEmail,
+            name: updatedName,
+          });
+          if (authUserEmail) {
+            writeLocalAccountProfile(authUserEmail, {
+              name: updatedName,
+              role: state.role ?? "patient",
+            });
+          }
+        }
       }
 
       rawDispatch(action);
@@ -856,7 +1008,7 @@ export function CareProvider({ children }: { children: ReactNode }) {
 
       void syncAsync();
     },
-    [sessionMode, state],
+    [authUserEmail, sessionAuthType, sessionMode, state],
   );
 
   return (

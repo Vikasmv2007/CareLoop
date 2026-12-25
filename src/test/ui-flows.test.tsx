@@ -665,9 +665,7 @@ describe("CareLoop UI end-to-end audit flows", () => {
       fireEvent.change(pwInput, { target: { value: "Kaveri!Health#92" } });
       fireEvent.click(signInBtn);
       await waitFor(() => {
-        expect(
-          screen.getByRole("heading", { level: 1, name: /Good morning, Ananya/i }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 1, name: "Patient Care" })).toBeInTheDocument();
       });
     } finally {
       globalThis.fetch = originalFetch;
@@ -1168,5 +1166,88 @@ describe("CareLoop UI end-to-end audit flows", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Kiran Rao" })).toBeInTheDocument();
     expect(window.localStorage.getItem("careloop_demo_role")).toBe("patient");
     expect(window.localStorage.getItem("careloop_auth_type")).toBe("signup");
+  });
+
+  it("Credentials sign-in uses signed-in user name (never Ananya Sharma), remembers profile updates, and shows Sign out instead of Leave demo", async () => {
+    const createShellRouter = (initialPath: string) => {
+      const rootRoute = createRootRoute({
+        component: () => (
+          <QueryClientProvider client={new QueryClient()}>
+            <ThemeProvider>
+              <CareProvider>
+                <CareShell>
+                  <Outlet />
+                </CareShell>
+              </CareProvider>
+            </ThemeProvider>
+          </QueryClientProvider>
+        ),
+      });
+      const indexRoute = createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/",
+        component: () => <WorkspaceView view="overview" />,
+      });
+      const wsRoute = createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/workspace/$view",
+        component: function WsComp() {
+          const { view } = wsRoute.useParams();
+          return <WorkspaceView view={view} />;
+        },
+      });
+      return createRouter({
+        routeTree: rootRoute.addChildren([indexRoute, wsRoute]),
+        history: createMemoryHistory({ initialEntries: [initialPath] }),
+      });
+    };
+
+    const r = createShellRouter("/workspace/overview");
+    await r.load();
+    render(<RouterProvider router={r} />);
+
+    // 1) Sign in with credentials without entering optional display name -> derives identifier name, never Ananya Sharma
+    fireEvent.click(screen.getByRole("tab", { name: /Sign in with credentials/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Enter your email ID/i), {
+      target: { value: "mvv59910@gmail.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Strong password/i), {
+      target: { value: "Kaveri!Health#92" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Sign in to workspace/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1, name: "mvv59910" })).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Ananya Sharma/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Leave demo/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Sign out$/i })).toBeInTheDocument();
+
+    // 2) Update name in My health profile -> saved & remembered for future credentials sign-ins
+    await r.navigate({ to: "/workspace/$view", params: { view: "profile" } });
+    const nameField = await screen.findByLabelText(/Patient name/i);
+    expect(nameField).toHaveValue("mvv59910");
+    fireEvent.change(nameField, { target: { value: "Vikas M V" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Vikas M V" })).toBeInTheDocument();
+    });
+
+    // 3) Sign out and re-sign in with same email -> prefills & shows Vikas M V instead of Ananya Sharma
+    fireEvent.click(screen.getByRole("button", { name: /^Sign out$/i }));
+    const credTab = await screen.findByRole("tab", { name: /Sign in with credentials/i });
+    fireEvent.click(credTab);
+    fireEvent.change(screen.getByPlaceholderText(/Enter your email ID/i), {
+      target: { value: "mvv59910@gmail.com" },
+    });
+    expect(screen.getByPlaceholderText(/Enter your name/i)).toHaveValue("Vikas M V");
+    fireEvent.change(screen.getByPlaceholderText(/Strong password/i), {
+      target: { value: "Kaveri!Health#92" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Sign in to workspace/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1, name: "Vikas M V" })).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Ananya Sharma/i)).not.toBeInTheDocument();
   });
 });

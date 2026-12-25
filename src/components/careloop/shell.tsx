@@ -53,7 +53,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useCare } from "@/lib/careloop/store";
+import { useCare, deriveDisplayNameFromIdentifier } from "@/lib/careloop/store";
 import { canAccess, isValidWorkspaceView, roleViews, type Role } from "@/lib/careloop/data";
 import { en, type Language, type TextKey } from "@/lib/careloop/translations";
 import { Avatar } from "./shared";
@@ -230,12 +230,16 @@ export function CareShell({ children }: { children: ReactNode }) {
     }
     router.navigate({ to: "/workspace/$view", params: { view: "overview" } });
   }
+  const fallbackLockedName =
+    authUserName || (authUserEmail ? deriveDisplayNameFromIdentifier(authUserEmail) : null);
   const name =
     role === "patient"
-      ? state.patient.name
+      ? isRoleLocked && state.patient.name === "Ananya Sharma"
+        ? (fallbackLockedName ?? "Patient")
+        : state.patient.name
       : role === "walkin"
-        ? state.walkinGuestName || authUserName || "Guest"
-        : authUserName ||
+        ? state.walkinGuestName || fallbackLockedName || "Guest"
+        : fallbackLockedName ||
           (role === "doctor"
             ? t("doctorName")
             : role === "admin"
@@ -243,6 +247,7 @@ export function CareShell({ children }: { children: ReactNode }) {
               : role === "pharmacist"
                 ? "Sanjay Desai"
                 : "Guest");
+  const signOutLabel = t(isRoleLocked || sessionMode === "backend" ? "signOutAccount" : "signOut");
   const initials =
     name
       .replace(/^(Dr\.?|Mr\.?|Ms\.?|Mrs\.?)\s+/i, "")
@@ -405,13 +410,13 @@ export function CareShell({ children }: { children: ReactNode }) {
             <Button
               variant="ghost"
               className="nav-item"
-              title={collapsed ? t("signOut") : undefined}
+              title={collapsed ? signOutLabel : undefined}
               onClick={() => {
                 void signOutSession().then(() => router.navigate({ to: "/" }));
               }}
             >
               <LogOut />
-              <span>{t("signOut")}</span>
+              <span>{signOutLabel}</span>
             </Button>
             {isRoleLocked ? (
               canAccess(role, "profile") ? (
@@ -601,7 +606,7 @@ export function CareShell({ children }: { children: ReactNode }) {
                   className="cursor-pointer text-destructive focus:text-destructive"
                 >
                   <LogOut size={14} aria-hidden="true" />
-                  <span>{t("signOut")}</span>
+                  <span>{signOutLabel}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

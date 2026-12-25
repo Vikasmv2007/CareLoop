@@ -1195,11 +1195,25 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       message = "Intake submitted; queue token A-023 issued";
       break;
     }
-    case "profile":
+    case "profile": {
       if (role !== "patient" && role !== "admin") return state;
-      next.patient = action.profile;
+      const prevName = state.patient.name;
+      const nextName = action.profile.name.trim() || prevName;
+      next.patient = { ...action.profile, name: nextName };
+      if (nextName !== prevName) {
+        next.appointments = state.appointments.map((a) =>
+          a.patient === prevName ? { ...a, patient: nextName } : a,
+        );
+        next.refills = state.refills.map((r) =>
+          r.patient === prevName ? { ...r, patient: nextName } : r,
+        );
+        next.tasks = state.tasks.map((tItem) =>
+          tItem.patient === prevName ? { ...tItem, patient: nextName } : tItem,
+        );
+      }
       message = "Patient profile updated";
       break;
+    }
     case "brief":
       if (role !== "doctor" || !action.text.trim()) return state;
       next.brief = action.status;

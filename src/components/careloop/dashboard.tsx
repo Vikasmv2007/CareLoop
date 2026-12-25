@@ -20,7 +20,7 @@ import {
   Globe2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useCare } from "@/lib/careloop/store";
+import { useCare, deriveDisplayNameFromIdentifier } from "@/lib/careloop/store";
 import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
 import { Go, Section, Status, Avatar, Empty, AttentionStrip, type AttentionItem } from "./shared";
 import { StaffDashboard } from "./staff-dashboard";
@@ -32,7 +32,7 @@ export function Dashboard() {
 }
 
 function PatientDashboard() {
-  const { state, dispatch, t, language } = useCare();
+  const { state, dispatch, t, language, isRoleLocked, authUserName, authUserEmail } = useCare();
   const appointment = state.appointments.find(
     (a) => a.patient === state.patient.name && a.status === "confirmed",
   );
@@ -72,7 +72,12 @@ function PatientDashboard() {
               <span>{t("hospital")}</span>
             </span>
             <h1 className="mt-1">
-              {state.patient.name === "Ananya Sharma" ? t("welcome") : state.patient.name}
+              {!isRoleLocked && state.patient.name === "Ananya Sharma"
+                ? t("welcome")
+                : state.patient.name === "Ananya Sharma"
+                  ? authUserName ||
+                    (authUserEmail ? deriveDisplayNameFromIdentifier(authUserEmail) : "Patient")
+                  : state.patient.name}
             </h1>
             <p>{t("welcomeSub")}</p>
           </div>

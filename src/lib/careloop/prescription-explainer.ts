@@ -1,6 +1,6 @@
 import type { Language } from "./translations";
 import { validateUploadFileContent, type UploadRejectReasonCode } from "./models";
-import type { OcrProgressUpdate } from "./browser-ocr";
+import type { BrowserOcrResult, OcrProgressUpdate } from "./browser-ocr";
 
 export interface ExtractedMedicineEntry {
   rawLine: string;
@@ -328,10 +328,16 @@ async function extractPdfTextWithPdfJs(bytes: Uint8Array): Promise<string> {
   }
 }
 
-export async function readPrescriptionTextClient(
+export interface PrescriptionReadResult {
+  text: string;
+  ocrConfidence?: number;
+  sourceKind: "pdf_text" | "pdf_ocr" | "image_ocr" | "fixture";
+}
+
+export async function readPrescriptionClientWithMeta(
   file: File,
   onOcrProgress?: (update: OcrProgressUpdate) => void,
-): Promise<string> {
+): Promise<PrescriptionReadResult> {
   const bytes = await readAllBytes(file);
   const cleanName = file.name.trim().toLowerCase();
 
@@ -340,19 +346,22 @@ export async function readPrescriptionTextClient(
     const headChunk = new TextDecoder("ascii", { fatal: false }).decode(bytes.slice(0, 4096));
     const explicitMarker = /CARELOOP_PDF_TEXT:([^\r\n]+(?:\r?\n[^\r\n]+)*)/.exec(headChunk);
     if (explicitMarker?.[1]) {
-      return explicitMarker[1]
-        .replace(/%%EOF[\s\S]*$/i, "")
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => l.length > 0 && isReadableHumanLine(l))
-        .join("\n")
-        .trim();
+      return {
+        text: explicitMarker[1]
+          .replace(/%%EOF[\s\S]*$/i, "")
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0 && isReadableHumanLine(l))
+          .join("\n")
+          .trim(),
+        sourceKind: "fixture",
+      };
     }
 
     // Real PDF parser (handles compressed FlateDecode PDFs, tables, receipts, and multi-page documents cleanly)
     const pdfText = await extractPdfTextWithPdfJs(bytes);
     if (pdfText && !isGarbageText(pdfText)) {
-      return pdfText;
+      return { text: pdfText, sourceKind: "pdf_text" };
     }
 
     // Scanned image-only PDF fallback: render pages to canvas and run private in-browser OCR
@@ -360,36 +369,52 @@ export async function readPrescriptionTextClient(
       try {
         const { runBrowserOcrOnPdfPages } = await import("./browser-ocr");
         const ocrText = await runBrowserOcrOnPdfPages(bytes, onOcrProgress);
-        if (ocrText) return ocrText;
+        if (ocrText) return { text: ocrText, sourceKind: "pdf_ocr" };
       } catch {
         // graceful fallback to unreadable prompt
       }
     }
-    return pdfText;
+    return { text: pdfText, sourceKind: "pdf_text" };
   }
 
   // Check explicit test fixture marker before running full browser OCR
   const asciiProbe = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   const ocrMarker = /CARELOOP_OCR_TEXT:([\s\S]{4,2400})/.exec(asciiProbe);
   if (ocrMarker?.[1]) {
-    return ocrMarker[1]
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0 && isReadableHumanLine(l))
-      .join("\n")
-      .trim();
+    return {
+      text: ocrMarker[1]
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0 && isReadableHumanLine(l))
+        .join("\n")
+        .trim(),
+      sourceKind: "fixture",
+    };
   }
 
   // Real private in-browser OCR for JPG/JPEG/PNG prescription photos
   if (typeof window !== "undefined" && typeof Worker !== "undefined") {
     try {
-      const { runBrowserOcrOnImage } = await import("./browser-ocr");
-      return await runBrowserOcrOnImage(file, onOcrProgress);
+      const { runBrowserOcrOnImageWithMeta } = await import("./browser-ocr");
+      const ocrRes: BrowserOcrResult = await runBrowserOcrOnImageWithMeta(file, onOcrProgress);
+      return {
+        text: ocrRes.text,
+        ocrConfidence: ocrRes.confidence,
+        sourceKind: "image_ocr",
+      };
     } catch {
-      return "";
+      return { text: "", sourceKind: "image_ocr" };
     }
   }
-  return "";
+  return { text: "", sourceKind: "image_ocr" };
+}
+
+export async function readPrescriptionTextClient(
+  file: File,
+  onOcrProgress?: (update: OcrProgressUpdate) => void,
+): Promise<string> {
+  const res = await readPrescriptionClientWithMeta(file, onOcrProgress);
+  return res.text;
 }
 
 function isGarbageText(text: string): boolean {
@@ -553,9 +578,10 @@ function mergeContinuationOntoEntry(
 
 function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   if (!isReadableHumanLine(line)) return null;
+  const hasLeadingNoiseQuote = /^["'`~^*_\\/<>{}[\]=+]/.test(line.trim());
   const cleaned = line
     .replace(
-      /^(?:Rx\.?|\(\d{1,2}\)|\d+[.)]|\d{1,2}\s+(?=(?:tab|cap|syp|syr|inj)\.?\s+\p{L}{2,})|\d{1,2}\s+(?!(?:mg|mcg|ml|g|iu|units?|tabs?|tablets?|caps?|capsules?|drops?)\b)(?=\p{L}{3,})|[-*•·])\s*/iu,
+      /^(?:Rx\.?|\(\d{1,2}\)|\d+[.)]|\d{1,2}\s+(?=(?:tab|cap|syp|syr|inj)\.?\s+\p{L}{2,})|\d{1,2}\s+(?!(?:mg|mcg|ml|g|iu|units?|tabs?|tablets?|caps?|capsules?|drops?)\b)(?=\p{L}{3,})|[-*•·"'`~^_\\/<>{}[\]=+|])+\s*/iu,
       "",
     )
     .replace(/\t+/g, " ")
@@ -566,14 +592,22 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   const { writtenDosage, writtenFrequency, duration, instructions, hasUnclear } =
     extractFieldsFromLine(cleaned);
 
+  const hasMedicineForm = MEDICINE_FORM_REGEX.test(cleaned);
   const hasMedicineCue =
-    Boolean(writtenDosage) ||
-    Boolean(writtenFrequency) ||
-    /^rx\b/i.test(line) ||
-    MEDICINE_FORM_REGEX.test(cleaned);
+    Boolean(writtenDosage) || Boolean(writtenFrequency) || /^rx\b/i.test(line) || hasMedicineForm;
 
   if (!hasMedicineCue) {
     return null;
+  }
+
+  // Reject isolated short OCR artifacts (like `"dest Bowe OD`) that carry no dosage, no duration,
+  // and no medicine form token (`Tab`/`Cap`/`Syp`/`Rx`), and rely only on a 2-letter token (`OD`/`BD`).
+  if (!writtenDosage && !duration && !hasMedicineForm) {
+    const freqIsShortAbbrev =
+      Boolean(writtenFrequency) && writtenFrequency!.replace(/\./g, "").trim().length <= 3;
+    if (freqIsShortAbbrev || hasLeadingNoiseQuote) {
+      return null;
+    }
   }
 
   // If the line has NO dosage and starts right at the frequency phrase (e.g. "Twice daily for 5 days"),
@@ -595,7 +629,8 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   }
   medicineName = medicineName
     .replace(/^(?:tab(?:let)?|cap(?:sule)?|syp|syr(?:up)?|inj(?:ection)?|drop(?:s)?)\.?\s+/i, "")
-    .replace(/[|\-:,;(]+$/g, "")
+    .replace(/^["'`~^*_\\/<>{}[\]=+|.,:;\s-]+/, "")
+    .replace(/["'`~^*_\\/<>{}[\]=+|.,:;\s(-]+$/, "")
     .trim();
   if (medicineName.length < 2) {
     medicineName = cleaned.split(/[\s|]+/)[0] || "Unnamed item";
@@ -616,7 +651,7 @@ function parseMedicineLine(line: string): ExtractedMedicineEntry | null {
   }
 
   // Medicine name must look like a real word/name, never binary symbols or prose paragraphs
-  if (!/(?:\p{L}\p{M}*){2,}/u.test(medicineName)) {
+  if (!/(?:\p{L}\p{M}*){3,}/u.test(medicineName)) {
     return null;
   }
   if (!writtenDosage && medicineName.split(/\s+/).length > 5) {
@@ -1018,6 +1053,8 @@ export function analyzePrescriptionText(
     contentType: string;
     fileSizeBytes: number;
     aiProcessingConsent: boolean;
+    ocrConfidence?: number;
+    sourceKind?: PrescriptionReadResult["sourceKind"];
   },
 ): PrescriptionAnalysisResult {
   const normalized = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
@@ -1155,10 +1192,21 @@ export function analyzePrescriptionText(
     }
   }
 
-  if (items.length === 0) {
+  const lowConfidenceNoise =
+    meta.sourceKind === "image_ocr" &&
+    typeof meta.ocrConfidence === "number" &&
+    meta.ocrConfidence < 45 &&
+    items.every((item) => !item.writtenDosage && !MEDICINE_FORM_REGEX.test(item.rawLine));
+
+  if (items.length === 0 || lowConfidenceNoise) {
     const summaryPoints = extractReadableSummaryPoints(safeLines);
     const wordCount = (safeText.match(/(?:\p{L}\p{M}*){3,}/gu) ?? []).length;
-    if (summaryPoints.length > 0 && wordCount >= 3) {
+    const highConfidenceSummary =
+      !lowConfidenceNoise &&
+      (meta.sourceKind !== "image_ocr" ||
+        typeof meta.ocrConfidence !== "number" ||
+        meta.ocrConfidence >= 55);
+    if (highConfidenceSummary && summaryPoints.length > 0 && wordCount >= 3) {
       const summarySegments = buildDocumentSummarySegments(summaryPoints);
       return {
         ...baseResult,
@@ -1189,7 +1237,9 @@ export function analyzePrescriptionText(
       documentKind: "unreadable",
       needsReupload: true,
       unreadableReason:
-        "No medicine names, written dosages, or readable sentences could be reliably identified. Please upload a clearer document or consult your clinician.",
+        meta.sourceKind === "image_ocr"
+          ? "We could not read handwritten or photographed medicines reliably with offline browser OCR. Take a flat, well-lit photo (or upload a typed prescription PDF) and confirm every medicine with your prescribing clinician or pharmacist."
+          : "No medicine names, written dosages, or readable sentences could be reliably identified. Please upload a clearer document or consult your clinician.",
       extractedRawText: safeText,
       extractedItems: [],
       uncertainFields: ["No medicine lines identified"],
@@ -1386,13 +1436,15 @@ export async function processPrescriptionFileClient(
     };
   }
 
-  const text = await readPrescriptionTextClient(file, options.onOcrProgress);
-  const analysis = analyzePrescriptionText(text, {
+  const readRes = await readPrescriptionClientWithMeta(file, options.onOcrProgress);
+  const analysis = analyzePrescriptionText(readRes.text, {
     ownerPatientId: options.ownerPatientId,
     originalFilename: file.name,
     contentType: file.type || "application/octet-stream",
     fileSizeBytes: file.size,
     aiProcessingConsent: options.aiProcessingConsent,
+    ocrConfidence: readRes.ocrConfidence,
+    sourceKind: readRes.sourceKind,
   });
   return { ok: true, analysis };
 }

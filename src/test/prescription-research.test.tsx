@@ -608,6 +608,22 @@ describe("Feature 1: Voice-Based Prescription Explainer (12 core safety & QA cas
     fireEvent.click(screen.getByRole("button", { name: /rx-sample\.pdf/i }));
     expect(screen.getByRole("button", { name: /^Choose file$/i })).toBeVisible();
   });
+
+  it("16. Rejects noisy OCR fragments like '\"dest Bowe OD' and flags low-confidence handwritten image OCR for re-upload or Vision AI", async () => {
+    const noisyOcr = analyzePrescriptionText('"dest Bowe OD\n~ | a)', {
+      ownerPatientId: "patient-1",
+      originalFilename: "pres.jpeg",
+      contentType: "image/jpeg",
+      fileSizeBytes: 24000,
+      aiProcessingConsent: true,
+      ocrConfidence: 28,
+      sourceKind: "image_ocr",
+    });
+
+    expect(noisyOcr.extractedItems).toHaveLength(0);
+    expect(noisyOcr.processingStatus).toBe("UNREADABLE");
+    expect(noisyOcr.needsReupload).toBe(true);
+  });
 });
 
 describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)", () => {

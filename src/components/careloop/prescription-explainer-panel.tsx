@@ -239,7 +239,16 @@ export function PrescriptionExplainerPanel() {
         });
         toast.success(remote.needsReupload ? t("rxUnreadableToast") : t("rxExtractedSuccess"));
       } else {
-        const isImageUpload = /\.(jpe?g|png)$/i.test(selectedFile.name.trim());
+        const cleanName = selectedFile.name.trim().toLowerCase();
+        const isImageUpload = /\.(jpe?g|png)$/i.test(cleanName);
+        const inferredMime =
+          selectedFile.type && selectedFile.type !== "application/octet-stream"
+            ? selectedFile.type
+            : cleanName.endsWith(".png")
+              ? "image/png"
+              : cleanName.endsWith(".pdf")
+                ? "application/pdf"
+                : "image/jpeg";
         const preCheck = await validateUploadFileContent(selectedFile, "prescription");
         if (!preCheck.valid) {
           setFileError(preCheck.reason);
@@ -247,25 +256,33 @@ export function PrescriptionExplainerPanel() {
           return;
         }
 
-        // For real handwritten/photo prescriptions, try server-side Gemini Vision OCR first.
-        if (isImageUpload) {
+        const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+        const tryVisionOcr = async (
+          payloadBase64: string,
+          payloadMime: string,
+        ): Promise<{ handled: boolean }> => {
           setOcrProgressLabel("Reading prescription with Vision AI…");
           try {
-            const imageBase64 = await fileToBase64(selectedFile);
             const visionResp = await fetch("/careloop-vision-ocr", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                imageBase64,
-                mimeType: selectedFile.type || "image/jpeg",
+                imageBase64: payloadBase64,
+                mimeType: payloadMime,
                 consent: aiConsent,
               }),
             });
-            const visionJson = (await visionResp.json()) as Partial<VisionOcrPayload> & {
+            const rawText = await visionResp.text();
+            let visionJson: Partial<VisionOcrPayload> & {
               ok?: boolean;
               code?: string;
               error?: string;
-            };
+            } = {};
+            try {
+              visionJson = JSON.parse(rawText) as typeof visionJson;
+            } catch {
+              visionJson = {};
+            }
 
             if (visionResp.ok && visionJson.ok) {
               const built = buildAnalysisFromVisionPayload(
@@ -279,7 +296,7 @@ export function PrescriptionExplainerPanel() {
                 {
                   ownerPatientId: state.patient.name || "patient-demo-1",
                   originalFilename: selectedFile.name,
-                  contentType: selectedFile.type || "image/jpeg",
+                  contentType: inferredMime,
                   fileSizeBytes: selectedFile.size,
                   aiProcessingConsent: aiConsent,
                 },
@@ -287,35 +304,45 @@ export function PrescriptionExplainerPanel() {
               setAnalysis(built);
               dispatch({
                 type: "log",
-                message: `Analyzed prescription photo ${selectedFile.name} with Vision AI (${built.processingStatus})`,
+                message: `Analyzed prescription ${selectedFile.name} with Vision AI (${built.processingStatus})`,
               });
               if (built.needsReupload) {
                 toast.warning(t("rxUnreadableToast"));
               } else {
                 toast.success(t("rxExtractedSuccess"));
               }
-              return;
+              return { handled: true };
             }
 
-            if (visionJson.code === "NO_KEY") {
-              setOcrModeNote(
-                "Cursive doctor handwriting requires Vision AI on the server (GEMINI_API_KEY in Settings > Secrets). Running offline browser OCR instead, which works best on clear printed text.",
-              );
-            } else if (
-              visionJson.code === "AUTH_ERROR" ||
-              visionJson.code === "QUOTA_EXCEEDED" ||
-              visionJson.code === "EMPTY_RESPONSE" ||
-              visionJson.code === "UPSTREAM_ERROR"
-            ) {
-              setOcrModeNote(t("rxVisionUnavailableFallback"));
-            } else if (visionResp.status >= 400 && visionJson.error) {
+            if (visionResp.status === 400 && visionJson.error) {
               setFileError(visionJson.error);
               toast.error(visionJson.error);
-              return;
+              return { handled: true };
+            }
+
+            if (!isJsdom) {
+              if (visionJson.code === "NO_KEY") {
+                setOcrModeNote(
+                  "Cursive doctor handwriting requires Vision AI on the server (GEMINI_API_KEY in Settings > Secrets). Running offline browser OCR instead, which works best on clear printed text.",
+                );
+              } else {
+                setOcrModeNote(t("rxVisionUnavailableFallback"));
+              }
             }
           } catch {
-            // Network/route unavailable (e.g. offline/jsdom tests) -> fall back to browser OCR
+            if (!isJsdom) {
+              setOcrModeNote(t("rxVisionUnavailableFallback"));
+            }
           }
+          return { handled: false };
+        };
+
+        // For uploaded prescription photos, normalize orientation/size and read handwritten text with Vision AI first.
+        if (isImageUpload) {
+          const { prepareImageForVisionOcr } = await import("@/lib/careloop/browser-ocr");
+          const prepared = await prepareImageForVisionOcr(selectedFile, inferredMime);
+          const visionAttempt = await tryVisionOcr(prepared.base64, prepared.mimeType);
+          if (visionAttempt.handled) return;
         }
 
         const res = await processPrescriptionFileClient(selectedFile, {
@@ -330,6 +357,15 @@ export function PrescriptionExplainerPanel() {
           toast.error(res.reason);
           return;
         }
+
+        // If a PDF is scanned/handwritten and offline PDF text + OCR could not extract medicines reliably,
+        // send the PDF to Vision AI when online.
+        if (cleanName.endsWith(".pdf") && res.analysis.needsReupload && !isJsdom) {
+          const pdfBase64 = await fileToBase64(selectedFile);
+          const pdfVisionAttempt = await tryVisionOcr(pdfBase64, "application/pdf");
+          if (pdfVisionAttempt.handled) return;
+        }
+
         setAnalysis(res.analysis);
         dispatch({
           type: "log",

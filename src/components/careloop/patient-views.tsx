@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   CalendarDays,
@@ -888,6 +888,9 @@ export function IntakeView() {
 export function ProfileView() {
   const { state, dispatch, t, isRoleLocked } = useCare();
   const [profile, setProfile] = useState<Patient>({ ...state.patient });
+  useEffect(() => {
+    setProfile({ ...state.patient });
+  }, [state.patient]);
   const fields: (keyof Patient)[] = [
     "name",
     "age",
@@ -1186,7 +1189,12 @@ export function MedicinesView() {
           <div className="mock-phone">
             <strong>{t(channel)}</strong>
             <div className="mock-message">
-              {t("reminderMessage")}
+              {state.patient.name === "Ananya Sharma"
+                ? t("reminderMessage")
+                : t("reminderMessage").replace(
+                    /Ananya|ಅನನ್ಯಾ|अनन्या/g,
+                    state.patient.name.split(/\s+/)[0] || "Patient",
+                  )}
               <small>{t("automated")}</small>
             </div>
           </div>
@@ -1334,8 +1342,8 @@ export function FollowupView() {
             </strong>
             <div className="mock-message">
               {voiceLang === "kn"
-                ? "Namaskara Ananya, idu nimma aspatreya swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri."
-                : "Namaste Ananya, yeh aapke hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein."}
+                ? `Namaskara ${state.patient.name.split(/\s+/)[0] || "Patient"}, idu nimma aspatreya swachalita (AI) check-in kare. Neevu chennagiddira? Manava nurse jote maatanaadalu 0 ottiri.`
+                : `Namaste ${state.patient.name.split(/\s+/)[0] || "Patient"}, yeh aapke hospital ki automated AI check-in call hai. Kya aap theek hain? Human nurse se baat karne ke liye 0 dabayein.`}
               <small>{t(state.consent.recording ? "voiceRecordingOn" : "voiceRecordingOff")}</small>
             </div>
           </div>
