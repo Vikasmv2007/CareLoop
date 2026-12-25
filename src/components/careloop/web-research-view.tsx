@@ -23,6 +23,7 @@ import {
   validateResearchUrl,
   type WebResearchReport,
 } from "@/lib/careloop/web-research";
+import { runDirectPubMedResearch } from "@/lib/careloop/web-research-browser";
 import { Field, Note, PageHeading, Section, Status } from "./shared";
 
 function mapBackendResearch(res: BackendWebResearchResponse): WebResearchReport {
@@ -103,19 +104,33 @@ export function WebResearchView() {
           }),
         });
         const rawText = await response.text();
-        let data: { ok: true; report: WebResearchReport } | { ok: false; error?: string };
+        let data: { ok: true; report: WebResearchReport } | { ok: false; error?: string } | null =
+          null;
         try {
           data = JSON.parse(rawText) as
             { ok: true; report: WebResearchReport } | { ok: false; error?: string };
         } catch {
-          const msg = `${t("researchFailedError")} (HTTP ${response.status})`;
-          setReport(null);
-          setErrorMsg(msg);
-          toast.error(msg);
+          data = null;
+        }
+        // Static SPA / preview hosting does not serve POST /careloop-research (returns 404/405 HTML or JSON).
+        if (response.status === 404 || response.status === 405 || (!data && !response.ok)) {
+          const directReport = await runDirectPubMedResearch(trimmedQuery, targetUrls);
+          setReport(directReport);
+          setHistory((prev) => [directReport, ...prev].slice(0, 10));
+          dispatch({
+            type: "log",
+            message: `Executed direct PubMed research query (${directReport.status}, ${directReport.citations.length} source(s))`,
+          });
+          if (directReport.status === "NO_RESULTS" && directReport.warnings.length > 0) {
+            toast.warning(directReport.warnings[0]!.message);
+          }
           return;
         }
-        if (!response.ok || !data.ok) {
-          const msg = !data.ok && data.error ? data.error : t("researchFailedError");
+        if (!data || !response.ok || !data.ok) {
+          const msg =
+            data && !data.ok && data.error
+              ? data.error
+              : `${t("researchFailedError")} (HTTP ${response.status})`;
           setReport(null);
           setErrorMsg(msg);
           toast.error(msg);
