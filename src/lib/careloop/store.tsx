@@ -216,6 +216,7 @@ export const AUTH_NAME_STORAGE_KEY = "careloop_auth_name";
 export const LOCAL_ACCOUNTS_STORAGE_KEY = "careloop_local_accounts";
 export const CONSENT_STORAGE_KEY = "careloop_demo_consent";
 export const APPOINTMENTS_STORAGE_KEY = "careloop_demo_appointments";
+export const REFILLS_STORAGE_KEY = "careloop_demo_refills";
 
 export const NOTICES_STORAGE_KEY = "careloop_notices_v1";
 export const BRIEFS_STORAGE_KEY = "careloop_briefs_v1";
@@ -598,12 +599,46 @@ function writeStoredAppointments(appointments: Appointment[]): void {
   window.localStorage.setItem(APPOINTMENTS_STORAGE_KEY, JSON.stringify(appointments));
 }
 
+function readStoredRefills(): CareState["refills"] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(REFILLS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    const valid = parsed.filter((item): item is CareState["refills"][number] => {
+      if (!item || typeof item !== "object") return false;
+      const r = item as Record<string, unknown>;
+      return (
+        typeof r["id"] === "string" &&
+        typeof r["medicineId"] === "string" &&
+        typeof r["patient"] === "string" &&
+        typeof r["status"] === "string" &&
+        typeof r["stock"] === "boolean"
+      );
+    });
+    return valid;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRefills(refills: CareState["refills"]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(REFILLS_STORAGE_KEY, JSON.stringify(refills));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function readStoredHydrationPatch(): Partial<CareState> | null {
   const storedRole = readStoredDemoRole();
   const storedConsent = readStoredConsent();
   const storedAppointments = readStoredAppointments();
+  const storedRefills = readStoredRefills();
 
-  if (!storedRole && !storedConsent && !storedAppointments) {
+  if (!storedRole && !storedConsent && !storedAppointments && !storedRefills) {
     return null;
   }
 
@@ -613,6 +648,9 @@ function readStoredHydrationPatch(): Partial<CareState> | null {
   }
   if (storedAppointments) {
     patch.appointments = storedAppointments;
+  }
+  if (storedRefills) {
+    patch.refills = storedRefills;
   }
   if (storedConsent) {
     patch.consent = storedConsent.consent;
@@ -740,7 +778,8 @@ export function CareProvider({ children }: { children: ReactNode }) {
         patch.appointments = baseAppts.map((a) =>
           a.patient === initialState.patient.name ? { ...a, patient: resolvedName } : a,
         );
-        patch.refills = initialState.refills.map((r) =>
+        const baseRefills = patch.refills ?? initialState.refills;
+        patch.refills = baseRefills.map((r) =>
           r.patient === initialState.patient.name ? { ...r, patient: resolvedName } : r,
         );
         patch.tasks = initialState.tasks.map((tItem) =>
@@ -780,6 +819,11 @@ export function CareProvider({ children }: { children: ReactNode }) {
     if (!workspaceHydrated) return;
     writeStoredNotices(state.notices);
   }, [workspaceHydrated, state.notices]);
+
+  useEffect(() => {
+    if (!workspaceHydrated) return;
+    writeStoredRefills(state.refills);
+  }, [workspaceHydrated, state.refills]);
 
   useEffect(() => {
     if (!workspaceHydrated) return;
@@ -1207,6 +1251,7 @@ export function CareProvider({ children }: { children: ReactNode }) {
           if (typeof window !== "undefined") {
             window.localStorage.removeItem(CONSENT_STORAGE_KEY);
             window.localStorage.removeItem(APPOINTMENTS_STORAGE_KEY);
+            window.localStorage.removeItem(REFILLS_STORAGE_KEY);
           }
         } catch {
           // ignore
@@ -1262,6 +1307,19 @@ export function CareProvider({ children }: { children: ReactNode }) {
           } catch {
             // ignore storage errors on direct dispatch
           }
+        }
+      } else if (
+        sessionMode === "demo" &&
+        (action.type === "refill" ||
+          action.type === "refillStatus" ||
+          action.type === "refillEdit" ||
+          action.type === "stockToggle" ||
+          action.type === "dispense")
+      ) {
+        const projected = careReducer(state, action);
+        if (projected !== state) {
+          writeStoredRefills(projected.refills);
+          writeStoredNotices(projected.notices);
         }
       } else if (action.type === "profile") {
         const updatedName = action.profile.name.trim();

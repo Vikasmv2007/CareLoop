@@ -190,6 +190,13 @@ export function CareShell({ children }: { children: ReactNode }) {
   const openSupportTicketsCount = supportTickets.filter(
     (s) => s.status === "open" || s.status === "in_progress",
   ).length;
+  const pendingRefillsCount =
+    role === "doctor"
+      ? state.refills.filter((r) => r.status === "doctor review" || r.status === "ask doctor")
+          .length
+      : role === "pharmacist"
+        ? state.refills.filter((r) => r.status === "pharmacy review").length
+        : 0;
   const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
 
   useEffect(() => {
@@ -388,6 +395,9 @@ export function CareShell({ children }: { children: ReactNode }) {
                         <span className="nav-count">
                           {state.tasks.filter((a) => a.status === "open").length}
                         </span>
+                      )}
+                      {v === "refills" && pendingRefillsCount > 0 && (
+                        <span className="nav-count">{pendingRefillsCount}</span>
                       )}
                       {v === "treatment-requests" && pendingTreatmentRequestsCount > 0 && (
                         <span className="nav-count">{pendingTreatmentRequestsCount}</span>

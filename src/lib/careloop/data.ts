@@ -1136,6 +1136,19 @@ export function careReducer(state: CareState, action: CareAction): CareState {
           preferredPharmacy: action.pharmacy || "Janatha Pharmacy",
         },
       ];
+      next.notices = [
+        {
+          id: uid(),
+          title: `Refill request: ${m.name}`,
+          body: `${state.patient.name} requested a refill for ${m.name} (${m.dose}) · ${action.pharmacy || "Janatha Pharmacy"}.`,
+          read: false,
+          recipientRole: "doctor",
+          type: "refill",
+          targetView: "refills",
+          createdAt: new Date().toISOString(),
+        },
+        ...next.notices,
+      ];
       message = `Refill requested for ${m.name}; waiting for human review`;
       break;
     }
@@ -1160,7 +1173,43 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       );
       if (action.status === "ask doctor") addTask("Pharmacist requests doctor review of refill");
       message = `Human ${role} set refill to ${action.status}: ${action.reason}`;
-      notice("Refill update", action.status);
+      const nowIso = new Date().toISOString();
+      const refillNotices: Notice[] = [
+        {
+          id: uid(),
+          title: `Refill update: ${med.name}`,
+          body: `${med.name} refill is now ${action.status}${action.reason ? ` — ${action.reason}` : ""}.`,
+          read: false,
+          recipientRole: "patient",
+          type: "refill",
+          targetView: "prescriptions",
+          createdAt: nowIso,
+        },
+      ];
+      if (action.status === "pharmacy review") {
+        refillNotices.unshift({
+          id: uid(),
+          title: `Refill ready for pharmacy review: ${med.name}`,
+          body: `${refill.patient} · ${med.name} (${med.dose}) approved by doctor for pharmacy check.`,
+          read: false,
+          recipientRole: "pharmacist",
+          type: "refill",
+          targetView: "refills",
+          createdAt: nowIso,
+        });
+      } else if (action.status === "ask doctor") {
+        refillNotices.unshift({
+          id: uid(),
+          title: `Pharmacist asked for review: ${med.name}`,
+          body: `${refill.patient} · ${med.name}${action.reason ? ` — ${action.reason}` : ""}.`,
+          read: false,
+          recipientRole: "doctor",
+          type: "refill",
+          targetView: "refills",
+          createdAt: nowIso,
+        });
+      }
+      next.notices = [...refillNotices, ...next.notices];
       break;
     }
     case "refillEdit": {
@@ -1181,6 +1230,30 @@ export function careReducer(state: CareState, action: CareAction): CareState {
       next.refills = state.refills.map((ref) =>
         ref.id === action.id ? { ...ref, status: "pharmacy review", reason: action.reason } : ref,
       );
+      const editIso = new Date().toISOString();
+      next.notices = [
+        {
+          id: uid(),
+          title: `Refill dose edited: ${m.name}`,
+          body: `${r.patient} · ${m.name} updated to ${action.dose} — ready for pharmacy review.`,
+          read: false,
+          recipientRole: "pharmacist",
+          type: "refill",
+          targetView: "refills",
+          createdAt: editIso,
+        },
+        {
+          id: uid(),
+          title: `Refill updated by doctor: ${m.name}`,
+          body: `Dose adjusted to ${action.dose}. Sent to pharmacy review.`,
+          read: false,
+          recipientRole: "patient",
+          type: "refill",
+          targetView: "prescriptions",
+          createdAt: editIso,
+        },
+        ...next.notices,
+      ];
       message = "Human doctor edited refill dose and requested pharmacy review";
       break;
     }

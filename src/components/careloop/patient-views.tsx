@@ -19,6 +19,7 @@ import {
   X,
   AlertTriangle,
   Leaf,
+  Copy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SquishSwitch } from "./motion-ui";
@@ -1148,7 +1149,7 @@ export function PrescriptionsView() {
                 disabled={!refill || pending}
                 onClick={() => {
                   dispatch({ type: "refill", medicineId: refill, pharmacy: preferredPharmacy });
-                  toast.success(t("pendingReview"));
+                  toast.success("Refill request sent to your doctor for review.");
                 }}
               >
                 {t("request")}
@@ -1199,7 +1200,16 @@ function resolveEffectivePatientName(
 }
 
 export function MedicinesView() {
-  const { state, dispatch, t, isRoleLocked, sessionMode, authUserName, authUserEmail } = useCare();
+  const {
+    state,
+    dispatch,
+    t,
+    isRoleLocked,
+    sessionMode,
+    authUserName,
+    authUserEmail,
+    addTargetedNotice,
+  } = useCare();
   const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [lastPreviewChannel, setLastPreviewChannel] = useState<"whatsapp" | "sms" | null>(null);
   const isSignedIn = isRoleLocked || sessionMode === "backend";
@@ -1303,23 +1313,64 @@ export function MedicinesView() {
               <small>{t(isSignedIn ? "automatedPreview" : "automated")}</small>
             </div>
           </div>
-          <Button
-            disabled={!state.consent.reminders}
-            onClick={() => {
-              dispatch({ type: "reminder", channel: "care" });
-              setLastPreviewChannel(channel);
-              toast.success(`${t(channel)}: ${t("noSend")}`);
-            }}
-          >
-            <Send />
-            {t(isSignedIn ? "previewReminder" : "simulate")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={!state.consent.reminders}
+              onClick={() => {
+                const medsSummary =
+                  dueMedicines.length > 0
+                    ? dueMedicines.map((m) => `${m.name} · ${m.dose}`).join(", ")
+                    : t("allDosesLogged");
+                dispatch({ type: "reminder", channel: "care" });
+                addTargetedNotice({
+                  recipientRole: "patient",
+                  type: "reminder",
+                  targetView: "medicines",
+                  title: `${t(channel)} medicine reminder`,
+                  body: `${personalizedReminder} (${t("nextDueSchedule")}: ${medsSummary})`,
+                });
+                setLastPreviewChannel(channel);
+                toast.success(
+                  `Saved as an in-app ${t(channel)} reminder (check the notification bell).`,
+                );
+              }}
+            >
+              <Send />
+              {t(isSignedIn ? "previewReminder" : "simulate")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const medsSummary =
+                  dueMedicines.length > 0
+                    ? dueMedicines.map((m) => `${m.name} · ${m.dose}`).join(", ")
+                    : t("allDosesLogged");
+                const fullText = `${personalizedReminder}\n${t("nextDueSchedule")}: ${medsSummary}`;
+                if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+                  void navigator.clipboard
+                    .writeText(fullText)
+                    .then(() => toast.success("Reminder message copied to clipboard."))
+                    .catch(() => toast.error("Could not copy message in this browser."));
+                } else {
+                  toast.info("Select and copy the message text above.");
+                }
+              }}
+            >
+              <Copy />
+              Copy message
+            </Button>
+          </div>
           {lastPreviewChannel ? (
             <Note>
-              {t(lastPreviewChannel)} · {t("reminderPreviewLogged")}
+              {t(lastPreviewChannel)} · {t("reminderPreviewLogged")} Added to your notification bell
+              above — live WhatsApp/SMS delivery requires a connected messaging gateway.
             </Note>
           ) : (
-            <p className="small-copy mt-3">{t("noSend")}</p>
+            <p className="small-copy mt-3">
+              Automated WhatsApp/SMS delivery isn&apos;t connected yet. Click above to save an
+              in-app reminder in your notification bell or copy the message.
+            </p>
           )}
           {!state.consent.reminders && <Note>{t("reminderOff")}</Note>}
         </Section>
