@@ -519,7 +519,6 @@ export const roleViews: Record<Role, string[]> = {
     "medicines",
     "followup",
     "assistant",
-    "research",
     "family",
     "consent",
     "profile",

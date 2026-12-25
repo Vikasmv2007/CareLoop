@@ -78,7 +78,12 @@ async function renderWorkspaceView(initialRole: Role, initialView: string) {
       <div data-testid="workspace-ready">
         <button
           type="button"
-          onClick={() => void signInWithBackend("ananya.sharma@careloop.demo", "StrongPass!99")}
+          onClick={() =>
+            void signInWithBackend(
+              initialRole === "doctor" ? "dr.sharma@careloop.demo" : "ananya.sharma@careloop.demo",
+              "StrongPass!99",
+            )
+          }
         >
           mock-backend-login
         </button>
@@ -660,13 +665,13 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
   it("2. Rejects empty or whitespace-only research queries in engine and UI", async () => {
     const emptyRes = await runControlledWebResearch({
       query: "   ",
-      role: "patient",
+      role: "doctor",
       fetcher: async () => ({ status: 200, contentType: "text/html", body: "" }),
     });
     expect(emptyRes.ok).toBe(false);
     if (!emptyRes.ok) expect(emptyRes.code).toBe("empty");
 
-    await renderWorkspaceView("patient", "research");
+    await renderWorkspaceView("doctor", "research");
     fireEvent.click(screen.getByRole("button", { name: /Start trusted research/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/enter a health topic/i);
   });
@@ -694,7 +699,7 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
 
     const res = await runControlledWebResearch({
       query: "diabetes",
-      role: "patient",
+      role: "doctor",
       targetUrls: ["https://untrusted-site.example.org/health"],
       fetcher: async () => {
         throw new Error("Should never be fetched");
@@ -748,7 +753,7 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
 
     const res = await runControlledWebResearch({
       query: "metformin",
-      role: "patient",
+      role: "doctor",
       targetUrls: [
         "https://www.nhs.uk/medicines/metformin/",
         "https://medlineplus.gov/metformin-copy.html",
@@ -791,8 +796,8 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
         return new Response(
           JSON.stringify({
             accessToken: "test-jwt",
-            email: "ananya.sharma@careloop.demo",
-            role: "PATIENT",
+            email: "dr.sharma@careloop.demo",
+            role: "DOCTOR",
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
@@ -873,7 +878,7 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
       });
     });
 
-    await renderWorkspaceView("patient", "research");
+    await renderWorkspaceView("doctor", "research");
     fireEvent.click(screen.getByRole("button", { name: "mock-backend-login" }));
     await waitFor(() =>
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -953,7 +958,7 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
 
     const res = await runControlledWebResearch({
       query: "diabetes",
-      role: "patient",
+      role: "doctor",
       targetUrls: ["https://www.who.int/slow-endpoint"],
       fetcher,
     });
@@ -964,8 +969,8 @@ describe("Feature 2: Trusted Web-Crawling AI Agent (12 core safety & QA cases)",
     expect(res.report.warnings.some((w) => w.code === "REQUEST_TIMEOUT")).toBe(true);
   });
 
-  it("12. Enforces role authorization: Patient, Doctor, Admin, Pharmacist allowed; Walk-in and anonymous denied", async () => {
-    expect(canAccess("patient", "research")).toBe(true);
+  it("12. Enforces role authorization: Doctor, Admin, Pharmacist allowed; Patient, Walk-in and anonymous denied", async () => {
+    expect(canAccess("patient", "research")).toBe(false);
     expect(canAccess("doctor", "research")).toBe(true);
     expect(canAccess("admin", "research")).toBe(true);
     expect(canAccess("pharmacist", "research")).toBe(true);
