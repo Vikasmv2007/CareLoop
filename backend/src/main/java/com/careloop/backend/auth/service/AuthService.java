@@ -115,7 +115,7 @@ public class AuthService {
         );
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
     public AuthResult login(LoginRequest request, String ipAddress) {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password."));
@@ -159,7 +159,7 @@ public class AuthService {
         }
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AccessDeniedException.class)
     public AuthResult refresh(String rawRefreshToken, String ipAddress) {
         if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
             throw new AccessDeniedException("Refresh token cookie is missing.");

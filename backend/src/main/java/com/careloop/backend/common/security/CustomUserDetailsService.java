@@ -3,6 +3,7 @@ package com.careloop.backend.common.security;
 import com.careloop.backend.user.model.User;
 import com.careloop.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -23,7 +24,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
 
         if (user.isAccountLocked()) {
-            throw new RuntimeException("Account is locked due to multiple failed login attempts.");
+            throw new LockedException("Account is locked due to multiple failed login attempts.");
         }
 
         return new org.springframework.security.core.userdetails.User(

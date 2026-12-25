@@ -53,7 +53,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             if (timestamps.size() >= limit) {
                 response.setStatus(429);
                 response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                String safePath = path.replace("\"", "").replace("\\", "");
+                String safePath = path.replaceAll("[\\x00-\\x1F\\x7F\"\\\\]", "");
                 response.getWriter().write("""
                         {
                           "type": "https://api.careloop.com/errors/rate-limit-exceeded",

@@ -4,7 +4,9 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -25,6 +27,8 @@ public class DoctorBriefLine {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "brief_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private DoctorBrief brief;
 
     @Column(name = "line_order", nullable = false)

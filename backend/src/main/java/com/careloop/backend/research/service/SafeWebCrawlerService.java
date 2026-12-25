@@ -373,6 +373,9 @@ public class SafeWebCrawlerService {
     }
 
     private boolean isDateStale(String dateStr) {
+        if (dateStr == null || dateStr.length() < 10) {
+            return false;
+        }
         try {
             LocalDate date = LocalDate.parse(dateStr.substring(0, 10));
             return date.isBefore(LocalDate.now(ZoneOffset.UTC).minusYears(2));

@@ -229,12 +229,9 @@ public class PrescriptionExplainerService {
         Map<String, Object> payload = Map.of(
                 "contents", List.of(Map.of(
                         "role", "user",
-                        "parts", List.of(Map.of(
-                                "text", text,
-                                "speechMetadata", Map.of("style", "Calm, clear healthcare educator speaking slowly")
-                        ))
+                        "parts", List.of(Map.of("text", text))
                 )),
-                "config", Map.of(
+                "generationConfig", Map.of(
                         "responseModalities", List.of("AUDIO"),
                         "speechConfig", Map.of(
                                 "voiceConfig", Map.of(
