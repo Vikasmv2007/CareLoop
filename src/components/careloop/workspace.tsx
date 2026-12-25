@@ -36,7 +36,13 @@ import {
   BreachesView,
   BillingView,
 } from "./admin-views";
-import { RegisterView, TeleconsultView, ConsultView, HospitalsView } from "./walkin-views";
+import {
+  RegisterView,
+  WalkinSymptomChatView,
+  TeleconsultView,
+  ConsultView,
+  HospitalsView,
+} from "./walkin-views";
 import { EvaluationView } from "./evaluation-view";
 import { ImplementationStatusView } from "./implementation-status-view";
 import { WebResearchView } from "./web-research-view";
@@ -134,7 +140,7 @@ export function WorkspaceView({ view }: { view: string }) {
       case "register":
         return <RegisterView />;
       case "symptoms":
-        return <AssistantView symptom />;
+        return <WalkinSymptomChatView />;
       case "teleconsult":
         return <TeleconsultView />;
       case "consult":

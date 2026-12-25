@@ -215,6 +215,46 @@ function visionOcrDevPlugin(): Plugin {
   };
 }
 
+function nearbyHospitalsDevPlugin(): Plugin {
+  return {
+    name: "careloop:nearby-hospitals-dev",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const rawUrl = req.url ?? "";
+        const reqPath = rawUrl.split("?")[0];
+        if (reqPath !== "/careloop-nearby-hospitals" || req.method !== "GET") {
+          next();
+          return;
+        }
+        void (async () => {
+          try {
+            const mod = (await server.ssrLoadModule(
+              "/src/lib/careloop/nearby-hospitals-handler.ts",
+            )) as { handleNearbyHospitalsRequest: (request: Request) => Promise<Response> };
+            const webReq = new Request(`http://localhost:3000${rawUrl}`, { method: "GET" });
+            const webRes = await mod.handleNearbyHospitalsRequest(webReq);
+            res.statusCode = webRes.status;
+            webRes.headers.forEach((value, key) => res.setHeader(key, value));
+            res.end(await webRes.text());
+          } catch (err) {
+            if (!res.headersSent && !res.writableEnded) {
+              res.statusCode = 500;
+              res.setHeader("Content-Type", "application/json");
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: err instanceof Error ? err.message : "Nearby hospitals handler failed.",
+                }),
+              );
+            }
+          }
+        })();
+      });
+    },
+  };
+}
+
 function spaFallback404Plugin() {
   let root = process.cwd();
   let clientOutDir = "dist";
@@ -278,6 +318,7 @@ export default defineConfig(
           webResearchDevPlugin(),
           ttsDevPlugin(),
           visionOcrDevPlugin(),
+          nearbyHospitalsDevPlugin(),
           offlineBackendProxyGuardPlugin(apiTarget),
         ],
       }
@@ -296,6 +337,7 @@ export default defineConfig(
           webResearchDevPlugin(),
           ttsDevPlugin(),
           visionOcrDevPlugin(),
+          nearbyHospitalsDevPlugin(),
           offlineBackendProxyGuardPlugin(apiTarget),
           spaFallback404Plugin(),
         ],

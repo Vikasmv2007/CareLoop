@@ -66,7 +66,12 @@ export function StaffDashboard() {
           {[
             { title: "symptoms", desc: "symptomSub", icon: MessageCircle },
             { title: "teleconsult", desc: "teleSub", icon: Stethoscope },
-            { title: "hospitals", desc: "nearbySub", icon: MapPin },
+            {
+              title: "hospitals",
+              desc: "Track your location to find real nearby hospitals. For an emergency, call 112.",
+              icon: MapPin,
+              literal: true,
+            },
           ].map((item) => (
             <div
               className="care-panel feature-card transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)]"
@@ -76,7 +81,7 @@ export function StaffDashboard() {
                 <item.icon />
               </span>
               <h2>{t(item.title as "symptoms")}</h2>
-              <p>{t(item.desc as "symptomSub")}</p>
+              <p>{"literal" in item && item.literal ? item.desc : t(item.desc as "symptomSub")}</p>
               <Go className="mt-5" view={item.title}>
                 {t("viewDetails")}
               </Go>

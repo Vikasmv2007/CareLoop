@@ -5,6 +5,7 @@ import { renderErrorPage } from "./lib/error-page";
 import { handleWebResearchRequest } from "./lib/careloop/web-research-handler";
 import { handleTtsRequest } from "./lib/careloop/tts-handler";
 import { handleVisionOcrRequest } from "./lib/careloop/vision-ocr-handler";
+import { handleNearbyHospitalsRequest } from "./lib/careloop/nearby-hospitals-handler";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -62,6 +63,9 @@ export default {
       }
       if (reqUrl.pathname === "/careloop-vision-ocr" && request.method === "POST") {
         return await handleVisionOcrRequest(request);
+      }
+      if (reqUrl.pathname === "/careloop-nearby-hospitals" && request.method === "GET") {
+        return await handleNearbyHospitalsRequest(request);
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
