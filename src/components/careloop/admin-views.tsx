@@ -28,7 +28,6 @@ import {
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
 import {
-  doctors,
   APPOINTMENT_SLOTS,
   formatLocalIsoDate,
   isPastIsoDate,
@@ -46,7 +45,7 @@ import { downloadJsonFile } from "@/lib/careloop/download";
 import type { TextKey } from "@/lib/careloop/translations";
 import { PageHeading, Section, Note, Status, Empty, Field, Trust, Go } from "./shared";
 export function CalendarView() {
-  const { state, dispatch, saveAppointment, t } = useCare();
+  const { state, dispatch, saveAppointment, t, allDoctors } = useCare();
   const todayIso = formatLocalIsoDate(0);
   const [date, setDate] = useState(() => formatLocalIsoDate(0));
   const [walkin, setWalkin] = useState(false);
@@ -134,7 +133,8 @@ export function CalendarView() {
                     {a.slot} · {a.patient}
                   </h3>
                   <p>
-                    {doctors.find((d) => d.id === a.doctorId)?.name} · {a.mode}
+                    {allDoctors.find((d) => d.id === a.doctorId)?.name ?? "Assigned clinician"} ·{" "}
+                    {a.mode}
                   </p>
                   <p className="tabular-nums">
                     {t("risk")}: <strong>{a.risk}%</strong>{" "}

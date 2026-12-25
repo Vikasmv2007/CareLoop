@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCare, deriveDisplayNameFromIdentifier } from "@/lib/careloop/store";
-import { doctors, formatRelativeDisplayDate } from "@/lib/careloop/data";
+import { formatRelativeDisplayDate } from "@/lib/careloop/data";
 import { Go, Section, Status, Avatar, Empty, AttentionStrip, type AttentionItem } from "./shared";
 import { StaffDashboard } from "./staff-dashboard";
 import { ScrollReveal } from "./motion-ui";
@@ -31,11 +31,12 @@ export function Dashboard() {
 }
 
 function PatientDashboard() {
-  const { state, dispatch, t, language, isRoleLocked, authUserName, authUserEmail } = useCare();
+  const { state, dispatch, t, language, isRoleLocked, authUserName, authUserEmail, allDoctors } =
+    useCare();
   const appointment = state.appointments.find(
     (a) => a.patient === state.patient.name && a.status === "confirmed",
   );
-  const doctor = doctors.find((d) => d.id === appointment?.doctorId);
+  const doctor = allDoctors.find((d) => d.id === appointment?.doctorId);
   const morning = state.medicines.filter((m) => m.active && m.system === "Allopathy");
   const taken = morning.filter((m) => m.status === "taken").length;
   const pendingDoses = morning.filter((m) => m.status === "pending").length;

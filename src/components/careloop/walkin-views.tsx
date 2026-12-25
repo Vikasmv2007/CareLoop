@@ -18,12 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useCare } from "@/lib/careloop/store";
-import {
-  doctors,
-  formatLocalIsoDate,
-  isPastIsoDate,
-  scoreMissedVisitRisk,
-} from "@/lib/careloop/data";
+import { formatLocalIsoDate, isPastIsoDate, scoreMissedVisitRisk } from "@/lib/careloop/data";
 import { triageBackendWalkin } from "@/lib/careloop/api";
 import { evaluateWalkinSymptoms, type TriageUrgency } from "@/lib/careloop/walkin-symptom-triage";
 import {
@@ -88,7 +83,7 @@ export function RegisterView() {
   );
 }
 export function TeleconsultView() {
-  const { state, saveAppointment, t } = useCare();
+  const { state, saveAppointment, t, allDoctors } = useCare();
   const todayIso = formatLocalIsoDate(0);
   const [doctor, setDoctor] = useState("meera");
   const [date, setDate] = useState(() => formatLocalIsoDate(0));
@@ -179,7 +174,7 @@ export function TeleconsultView() {
                     setTeleErrorField(null);
                   }}
                 >
-                  {doctors
+                  {allDoctors
                     .filter((d) => d.system === "Allopathy")
                     .map((d) => (
                       <option key={d.id} value={d.id}>

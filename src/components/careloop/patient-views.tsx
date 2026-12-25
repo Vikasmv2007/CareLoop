@@ -20,6 +20,7 @@ import {
   AlertTriangle,
   Leaf,
   Copy,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SquishSwitch } from "./motion-ui";
@@ -39,7 +40,6 @@ import {
 } from "./treatment-requests-panel";
 import { useCare, deriveDisplayNameFromIdentifier } from "@/lib/careloop/store";
 import {
-  doctors,
   APPOINTMENT_SLOTS,
   formatLocalIsoDate,
   formatRelativeDisplayDate,
@@ -76,7 +76,7 @@ const missedReasonChoices: { label: TextKey; value: string }[] = [
   { label: "unwell", value: "unwell" },
 ];
 export function AppointmentsView() {
-  const { state, dispatch, saveAppointment, saveReschedule, t } = useCare();
+  const { state, dispatch, saveAppointment, saveReschedule, t, allDoctors } = useCare();
   const todayIso = formatLocalIsoDate(0);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Appointment | null>(null);
@@ -226,7 +226,7 @@ export function AppointmentsView() {
           <Empty text={t("noAppointments")} />
         ) : (
           appointments.map((a) => {
-            const d = doctors.find((d) => d.id === a.doctorId);
+            const d = allDoctors.find((d) => d.id === a.doctorId);
             return (
               <div className="list-row" key={a.id}>
                 <Avatar initials={d?.initials} />
@@ -330,7 +330,7 @@ export function AppointmentsView() {
                   setBookingErrorField(null);
                 }}
               >
-                {doctors.map((d) => (
+                {allDoctors.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name} · {d.department}
                   </option>
@@ -426,7 +426,7 @@ export function AppointmentsView() {
             <DialogTitle>{t("whyMissed")}</DialogTitle>
             <DialogDescription>
               {missedAppt
-                ? `${doctors.find((d) => d.id === missedAppt.doctorId)?.name ?? "Assigned clinician"} · ${formatDate(missedAppt.date)} · ${missedAppt.slot}`
+                ? `${allDoctors.find((d) => d.id === missedAppt.doctorId)?.name ?? "Assigned clinician"} · ${formatDate(missedAppt.date)} · ${missedAppt.slot}`
                 : t("followupSub")}
             </DialogDescription>
           </DialogHeader>
@@ -978,7 +978,16 @@ export function ProfileView() {
   );
 }
 export function PrescriptionsView() {
-  const { state, dispatch, t, digitalPrescriptions, allDoctors } = useCare();
+  const {
+    state,
+    dispatch,
+    t,
+    digitalPrescriptions,
+    activeUser,
+    isRoleLocked,
+    authUserName,
+    authUserEmail,
+  } = useCare();
   const [explain, setExplain] = useState(false);
   const [refill, setRefill] = useState("");
   const [preferredPharmacy, setPreferredPharmacy] = useState(t("pharmacy1"));
@@ -989,6 +998,12 @@ export function PrescriptionsView() {
     doctorId?: string;
     doctorName?: string;
   } | null>(null);
+  const effectivePatientName = resolveEffectivePatientName(
+    state.patient.name,
+    isRoleLocked,
+    authUserName,
+    authUserEmail,
+  );
   const meds = state.medicines.filter((m) => m.active);
   const eligible = eligibleRefills(state.medicines);
   const pending = state.refills.some(
@@ -997,14 +1012,11 @@ export function PrescriptionsView() {
   const finalizedDigitalRx = digitalPrescriptions.filter(
     (rx) =>
       rx.status === "finalized" &&
-      (rx.patientName.toLowerCase() === state.patient.name.toLowerCase() ||
-        rx.patientId === "pat-ananya"),
+      (rx.patientName.toLowerCase() === effectivePatientName.toLowerCase() ||
+        (activeUser.id && rx.patientId === activeUser.id)),
   );
   const primaryRx = finalizedDigitalRx[0];
-  const latestDoctorName =
-    primaryRx?.doctorName ??
-    allDoctors.find((d) => d.system === "Allopathy")?.name ??
-    "Assigned clinician";
+  const latestDoctorName = primaryRx?.doctorName ?? "Pending clinician review";
   const openAyurvedaRequest = (rx?: typeof primaryRx) => {
     setSelectedRxForRequest({
       id: rx?.id,
@@ -1209,9 +1221,11 @@ export function MedicinesView() {
     authUserName,
     authUserEmail,
     addTargetedNotice,
+    saveConsent,
   } = useCare();
   const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [lastPreviewChannel, setLastPreviewChannel] = useState<"whatsapp" | "sms" | null>(null);
+  const [reminderPhone, setReminderPhone] = useState(() => state.patient.phone || "");
   const isSignedIn = isRoleLocked || sessionMode === "backend";
   const effectivePatientName = resolveEffectivePatientName(
     state.patient.name,
@@ -1225,6 +1239,19 @@ export function MedicinesView() {
       ? t("reminderMessage").replace(/Ananya|ಅನನ್ಯಾ|अनन्या/g, patientFirstName)
       : t("reminderMessage");
   const dueMedicines = state.medicines.filter((m) => m.active && m.status !== "taken");
+  const medsSummary =
+    dueMedicines.length > 0
+      ? dueMedicines.map((m) => `${m.name} · ${m.dose}`).join(", ")
+      : t("allDosesLogged");
+  const fullReminderMessage = `${personalizedReminder}\n${t("nextDueSchedule")}: ${medsSummary}`;
+  const rawDigits = reminderPhone.replace(/\D/g, "");
+  const whatsappNumber = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+  const whatsappHref = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(fullReminderMessage)}`
+    : `https://wa.me/?text=${encodeURIComponent(fullReminderMessage)}`;
+  const smsHref = rawDigits
+    ? `sms:${rawDigits}?body=${encodeURIComponent(fullReminderMessage)}`
+    : `sms:?body=${encodeURIComponent(fullReminderMessage)}`;
   return (
     <>
       <PageHeading title={t("medicines")} subtitle={t("medicineSub")} />
@@ -1313,14 +1340,38 @@ export function MedicinesView() {
               <small>{t(isSignedIn ? "automatedPreview" : "automated")}</small>
             </div>
           </div>
+          <Field label="Phone number (optional, 10 digits or with country code)">
+            <input
+              type="tel"
+              inputMode="tel"
+              value={reminderPhone}
+              onChange={(e) => setReminderPhone(e.target.value)}
+              placeholder="e.g., 9876543210 (leave blank to pick chat in WhatsApp)"
+            />
+          </Field>
           <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <a
+                href={channel === "whatsapp" ? whatsappHref : smsHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  dispatch({ type: "reminder", channel: "care" });
+                  toast.success(
+                    channel === "whatsapp"
+                      ? "Opening WhatsApp with your reminder message."
+                      : "Opening SMS app with your reminder message.",
+                  );
+                }}
+              >
+                <ExternalLink />
+                {channel === "whatsapp" ? "Open in WhatsApp" : "Open in SMS"}
+              </a>
+            </Button>
             <Button
+              variant="outline"
               disabled={!state.consent.reminders}
               onClick={() => {
-                const medsSummary =
-                  dueMedicines.length > 0
-                    ? dueMedicines.map((m) => `${m.name} · ${m.dose}`).join(", ")
-                    : t("allDosesLogged");
                 dispatch({ type: "reminder", channel: "care" });
                 addTargetedNotice({
                   recipientRole: "patient",
@@ -1342,14 +1393,9 @@ export function MedicinesView() {
               type="button"
               variant="outline"
               onClick={() => {
-                const medsSummary =
-                  dueMedicines.length > 0
-                    ? dueMedicines.map((m) => `${m.name} · ${m.dose}`).join(", ")
-                    : t("allDosesLogged");
-                const fullText = `${personalizedReminder}\n${t("nextDueSchedule")}: ${medsSummary}`;
                 if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
                   void navigator.clipboard
-                    .writeText(fullText)
+                    .writeText(fullReminderMessage)
                     .then(() => toast.success("Reminder message copied to clipboard."))
                     .catch(() => toast.error("Could not copy message in this browser."));
                 } else {
@@ -1364,23 +1410,54 @@ export function MedicinesView() {
           {lastPreviewChannel ? (
             <Note>
               {t(lastPreviewChannel)} · {t("reminderPreviewLogged")} Added to your notification bell
-              above — live WhatsApp/SMS delivery requires a connected messaging gateway.
+              above. Use &ldquo;Open in WhatsApp&rdquo; to send directly right now.
             </Note>
           ) : (
             <p className="small-copy mt-3">
-              Automated WhatsApp/SMS delivery isn&apos;t connected yet. Click above to save an
-              in-app reminder in your notification bell or copy the message.
+              Use <strong>Open in WhatsApp</strong> or <strong>Open in SMS</strong> to send this
+              reminder right now. Automated background scheduling requires a live WhatsApp Business
+              API or DLT SMS gateway.
             </p>
           )}
-          {!state.consent.reminders && <Note>{t("reminderOff")}</Note>}
+          {!state.consent.reminders && (
+            <Note>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t("reminderOff")}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const res = saveConsent("reminders", true);
+                    if (res.ok) {
+                      toast.success("Care reminders turned on.");
+                    } else {
+                      toast.error(res.error ?? "Could not update reminder consent.");
+                    }
+                  }}
+                >
+                  Turn on care reminders
+                </Button>
+              </div>
+            </Note>
+          )}
         </Section>
       </div>
     </>
   );
 }
 export function FollowupView() {
-  const { state, dispatch, t, language, isRoleLocked, sessionMode, authUserName, authUserEmail } =
-    useCare();
+  const {
+    state,
+    dispatch,
+    t,
+    language,
+    isRoleLocked,
+    sessionMode,
+    authUserName,
+    authUserEmail,
+    allDoctors,
+  } = useCare();
   const isSignedIn = isRoleLocked || sessionMode === "backend";
   const effectivePatientName = resolveEffectivePatientName(
     state.patient.name,
@@ -1417,7 +1494,7 @@ export function FollowupView() {
             <div>
               <h3>{formatRelativeDisplayDate(7, "medium", language)} · 10:30 AM</h3>
               <p>
-                {doctors.find(
+                {allDoctors.find(
                   (d) =>
                     d.id ===
                     state.appointments.find((a) => a.patient === state.patient.name)?.doctorId,
